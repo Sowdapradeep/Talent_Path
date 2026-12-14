@@ -1,0 +1,193 @@
+{
+  "_note": "Seed skill catalog. Role->technology edges are informed by ESCO/O*NET occupation profiles; concept breakdown is authored by Team Inspira.",
+  "roles": [
+    {"id": "full-stack-developer", "name": "Full Stack Developer", "description": "Builds web front ends, APIs and databases end to end.",
+     "technologies": {"html-css": 2, "javascript": 3, "react": 2, "nodejs": 2, "rest-api": 3, "auth": 2, "sql": 2, "docker": 2, "git": 2}},
+    {"id": "frontend-developer", "name": "Frontend Developer", "description": "Builds accessible, fast user interfaces.",
+     "technologies": {"html-css": 3, "javascript": 3, "typescript": 2, "react": 3, "testing": 2, "git": 2}},
+    {"id": "backend-developer", "name": "Backend Developer", "description": "Designs APIs, data models and services.",
+     "technologies": {"python": 3, "fastapi": 2, "rest-api": 3, "auth": 2, "sql": 3, "postgresql": 2, "docker": 2, "testing": 2, "git": 2}},
+    {"id": "ai-engineer", "name": "AI Engineer", "description": "Builds applications on top of ML models and LLMs.",
+     "technologies": {"python": 3, "pandas": 2, "ml-basics": 3, "fastapi": 2, "docker": 2, "git": 2}},
+    {"id": "data-scientist", "name": "Data Scientist", "description": "Models data to answer questions and make predictions.",
+     "technologies": {"python": 3, "pandas": 3, "ml-basics": 3, "sql": 2}},
+    {"id": "data-analyst", "name": "Data Analyst", "description": "Turns data into insight with SQL and analysis tools.",
+     "technologies": {"sql": 3, "python": 2, "pandas": 2}},
+    {"id": "cloud-engineer", "name": "Cloud Engineer", "description": "Designs and runs workloads on cloud platforms.",
+     "technologies": {"aws": 3, "linux": 2, "docker": 2, "security": 2, "python": 2}},
+    {"id": "devops-engineer", "name": "DevOps Engineer", "description": "Automates build, test and deployment pipelines.",
+     "technologies": {"linux": 2, "git": 3, "docker": 3, "cicd": 3, "aws": 2, "python": 2}},
+    {"id": "software-test-engineer", "name": "Software Test Engineer", "description": "Designs and automates software tests.",
+     "technologies": {"testing": 3, "python": 2, "javascript": 2, "rest-api": 2, "git": 2}},
+    {"id": "cybersecurity-engineer", "name": "Cybersecurity Engineer", "description": "Protects systems, applications and data.",
+     "technologies": {"security": 3, "linux": 2, "auth": 3, "python": 2, "aws": 2}}
+  ],
+  "technologies": [
+    {"id": "python", "name": "Python", "category": "Language", "executable_language": "python"},
+    {"id": "javascript", "name": "JavaScript", "category": "Language", "executable_language": "javascript"},
+    {"id": "typescript", "name": "TypeScript", "category": "Language", "practice_language": "javascript"},
+    {"id": "java", "name": "Java", "category": "Language"},
+    {"id": "html-css", "name": "HTML & CSS", "category": "Frontend"},
+    {"id": "react", "name": "React", "category": "Frontend"},
+    {"id": "angular", "name": "Angular", "category": "Frontend"},
+    {"id": "vue", "name": "Vue.js", "category": "Frontend"},
+    {"id": "nextjs", "name": "Next.js", "category": "Frontend"},
+    {"id": "nodejs", "name": "Node.js", "category": "Backend", "practice_language": "javascript"},
+    {"id": "fastapi", "name": "FastAPI", "category": "Backend", "practice_language": "python"},
+    {"id": "django", "name": "Django", "category": "Backend", "practice_language": "python"},
+    {"id": "spring-boot", "name": "Spring Boot", "category": "Backend"},
+    {"id": "rest-api", "name": "REST APIs", "category": "Backend", "practice_language": "python"},
+    {"id": "auth", "name": "Authentication & Authorization", "category": "Backend", "practice_language": "python"},
+    {"id": "sql", "name": "SQL", "category": "Data", "practice_language": "python"},
+    {"id": "postgresql", "name": "PostgreSQL", "category": "Data", "practice_language": "python"},
+    {"id": "mysql", "name": "MySQL", "category": "Data", "practice_language": "python"},
+    {"id": "pandas", "name": "pandas", "category": "Data"},
+    {"id": "ml-basics", "name": "Machine Learning Fundamentals", "category": "AI", "practice_language": "python"},
+    {"id": "git", "name": "Git", "category": "Tooling"},
+    {"id": "linux", "name": "Linux", "category": "Tooling"},
+    {"id": "docker", "name": "Docker", "category": "DevOps"},
+    {"id": "cicd", "name": "CI/CD", "category": "DevOps"},
+    {"id": "aws", "name": "AWS", "category": "Cloud"},
+    {"id": "azure", "name": "Azure", "category": "Cloud"},
+    {"id": "gcp", "name": "Google Cloud", "category": "Cloud"},
+    {"id": "testing", "name": "Software Testing", "category": "Quality", "practice_language": "python"},
+    {"id": "security", "name": "Security Fundamentals", "category": "Security", "practice_language": "python"}
+  ],
+  "concepts": [
+    {"id": "python.basics", "tech": "python", "name": "Variables, types and expressions", "difficulty": 1, "hours": 2, "notes": "Python names refer to objects. Core types: int, float, str, bool, None. Use type() to inspect a value."},
+    {"id": "python.control-flow", "tech": "python", "name": "Conditions and loops", "difficulty": 1, "hours": 2, "prereqs": ["python.basics"], "notes": "if/elif/else choose a branch; for iterates over any iterable; while repeats until a condition is false; break and continue change loop flow."},
+    {"id": "python.lists", "tech": "python", "name": "Lists and tuples", "difficulty": 1, "hours": 2, "prereqs": ["python.basics"], "notes": "Lists are ordered, mutable sequences indexed from 0. Tuples are immutable. Slicing a[i:j] returns a new list."},
+    {"id": "python.functions", "tech": "python", "name": "Functions", "difficulty": 1, "hours": 2, "prereqs": ["python.control-flow"], "notes": "def creates a function. Parameters can have defaults. return sends a value back; without return a function returns None."},
+    {"id": "python.dicts", "tech": "python", "name": "Dictionaries", "difficulty": 2, "hours": 3, "prereqs": ["python.lists"], "notes": "A dict maps unique, hashable keys to values. d[k] raises KeyError if k is missing; d.get(k, default) does not. Lookup by key is O(1) on average."},
+    {"id": "python.recursion", "tech": "python", "name": "Recursion", "difficulty": 2, "hours": 3, "prereqs": ["python.functions"], "notes": "A recursive function calls itself on a smaller input and must have a base case that stops the recursion. Python limits recursion depth (about 1000)."},
+    {"id": "python.oop", "tech": "python", "name": "Classes and objects", "difficulty": 2, "hours": 4, "prereqs": ["python.functions", "python.dicts"], "notes": "A class bundles data (attributes) and behaviour (methods). __init__ initialises a new instance; self is the instance."},
+    {"id": "python.errors", "tech": "python", "name": "Exceptions and error handling", "difficulty": 2, "hours": 2, "prereqs": ["python.functions"], "notes": "try/except catches exceptions; catch specific types (ValueError, KeyError), not bare except. finally always runs."},
+    {"id": "python.comprehensions", "tech": "python", "name": "Comprehensions and generators", "difficulty": 3, "hours": 3, "prereqs": ["python.lists", "python.dicts"], "notes": "[f(x) for x in xs if c(x)] builds a list in one expression; generators (yield) produce values lazily."},
+    {"id": "python.modules", "tech": "python", "name": "Modules and packages", "difficulty": 3, "hours": 2, "prereqs": ["python.functions"], "notes": "import loads a module once; packages are folders of modules; virtual environments isolate dependencies."},
+
+    {"id": "javascript.basics", "tech": "javascript", "name": "Values, let/const and operators", "difficulty": 1, "hours": 2, "notes": "Use const by default and let when reassigning. === compares without type coercion."},
+    {"id": "javascript.functions", "tech": "javascript", "name": "Functions and closures", "difficulty": 1, "hours": 3, "prereqs": ["javascript.basics"], "notes": "Functions are values. A closure remembers variables from the scope where it was created. Arrow functions do not bind their own this."},
+    {"id": "javascript.arrays-objects", "tech": "javascript", "name": "Arrays and objects", "difficulty": 1, "hours": 3, "prereqs": ["javascript.basics"], "notes": "Arrays have map, filter and reduce. Objects map string keys to values; Map allows any key type."},
+    {"id": "javascript.async", "tech": "javascript", "name": "Promises and async/await", "difficulty": 2, "hours": 4, "prereqs": ["javascript.functions"], "notes": "A Promise represents a future value. await pauses an async function until the promise settles; errors are caught with try/catch."},
+    {"id": "javascript.dom", "tech": "javascript", "name": "DOM and events", "difficulty": 2, "hours": 3, "prereqs": ["javascript.functions", "html-css.structure"], "notes": "document.querySelector finds elements; addEventListener reacts to user events; events bubble up the tree."},
+    {"id": "javascript.modules", "tech": "javascript", "name": "ES modules and tooling", "difficulty": 3, "hours": 2, "prereqs": ["javascript.functions"], "notes": "import/export split code into modules; bundlers like Vite resolve and bundle them."},
+
+    {"id": "html-css.structure", "tech": "html-css", "name": "Semantic HTML", "difficulty": 1, "hours": 2, "notes": "Use elements for their meaning: header, nav, main, button, label. Semantics drive accessibility."},
+    {"id": "html-css.layout", "tech": "html-css", "name": "CSS box model, Flexbox and Grid", "difficulty": 2, "hours": 3, "prereqs": ["html-css.structure"], "notes": "Every element is a box (content, padding, border, margin). Flexbox lays out in one direction, Grid in two."},
+    {"id": "html-css.responsive", "tech": "html-css", "name": "Responsive design", "difficulty": 3, "hours": 2, "prereqs": ["html-css.layout"], "notes": "Media queries and fluid units adapt layouts to screen size; design mobile first."},
+
+    {"id": "typescript.types", "tech": "typescript", "name": "Static types and interfaces", "difficulty": 1, "hours": 2, "prereqs": ["javascript.basics"], "notes": "TypeScript adds compile-time types to JavaScript. Interfaces and type aliases describe object shapes."},
+    {"id": "typescript.generics", "tech": "typescript", "name": "Generics and unions", "difficulty": 2, "hours": 3, "prereqs": ["typescript.types"], "notes": "Generics make reusable typed functions; union types and narrowing model values that can be one of several types."},
+    {"id": "typescript.tooling", "tech": "typescript", "name": "Strict mode and type checking", "difficulty": 3, "hours": 2, "prereqs": ["typescript.generics"], "notes": "strict mode catches null and implicit any errors; tsc --noEmit type-checks a project."},
+
+    {"id": "react.components", "tech": "react", "name": "Components and JSX", "difficulty": 1, "hours": 3, "prereqs": ["javascript.functions", "html-css.structure"], "notes": "A component is a function that returns JSX. Props pass data down; components re-render when props or state change."},
+    {"id": "react.state", "tech": "react", "name": "State and hooks", "difficulty": 2, "hours": 4, "prereqs": ["react.components"], "notes": "useState stores state; useEffect synchronises with external systems; hooks must be called at the top level."},
+    {"id": "react.data", "tech": "react", "name": "Fetching data and forms", "difficulty": 2, "hours": 3, "prereqs": ["react.state", "javascript.async"], "notes": "Fetch in effects or data libraries; handle loading and error states; controlled inputs keep form values in state."},
+    {"id": "react.routing", "tech": "react", "name": "Routing and app structure", "difficulty": 3, "hours": 3, "prereqs": ["react.state"], "notes": "A router maps URLs to components; lift shared state up or use context."},
+
+    {"id": "angular.components", "tech": "angular", "name": "Components and templates", "difficulty": 1, "hours": 3, "prereqs": ["typescript.types"], "notes": "An Angular component is a TypeScript class with a template; data binding connects the two."},
+    {"id": "angular.di", "tech": "angular", "name": "Services and dependency injection", "difficulty": 2, "hours": 3, "prereqs": ["angular.components"], "notes": "Services hold shared logic; Angular's injector creates them and injects them into constructors."},
+    {"id": "angular.routing", "tech": "angular", "name": "Routing and RxJS", "difficulty": 3, "hours": 4, "prereqs": ["angular.di"], "notes": "The Router maps URLs to components; Observables model asynchronous streams."},
+
+    {"id": "vue.components", "tech": "vue", "name": "Components and reactivity", "difficulty": 1, "hours": 3, "prereqs": ["javascript.functions"], "notes": "Vue single-file components combine template, script and style; ref and reactive make state reactive."},
+    {"id": "vue.routing", "tech": "vue", "name": "Vue Router and state", "difficulty": 2, "hours": 3, "prereqs": ["vue.components"], "notes": "Vue Router maps routes to components; Pinia stores shared state."},
+
+    {"id": "nextjs.routing", "tech": "nextjs", "name": "File-based routing and layouts", "difficulty": 1, "hours": 3, "prereqs": ["react.components"], "notes": "Folders under app/ become routes; layouts wrap pages and persist across navigation."},
+    {"id": "nextjs.server", "tech": "nextjs", "name": "Server components and data fetching", "difficulty": 2, "hours": 4, "prereqs": ["nextjs.routing", "react.data"], "notes": "Server components render on the server and can fetch data directly; client components handle interactivity."},
+
+    {"id": "nodejs.runtime", "tech": "nodejs", "name": "Node runtime and npm", "difficulty": 1, "hours": 2, "prereqs": ["javascript.async"], "notes": "Node runs JavaScript outside the browser on an event loop; npm manages packages."},
+    {"id": "nodejs.express", "tech": "nodejs", "name": "HTTP servers with Express", "difficulty": 2, "hours": 3, "prereqs": ["nodejs.runtime", "rest-api.http"], "notes": "Express routes map method+path to handlers; middleware runs in order for each request."},
+    {"id": "nodejs.data", "tech": "nodejs", "name": "Databases from Node", "difficulty": 3, "hours": 3, "prereqs": ["nodejs.express", "sql.select"], "notes": "Use a driver or ORM with parameterised queries; never build SQL by string concatenation."},
+
+    {"id": "fastapi.routes", "tech": "fastapi", "name": "Path operations and Pydantic models", "difficulty": 1, "hours": 3, "prereqs": ["python.functions", "rest-api.http"], "notes": "Decorators like @app.get map routes to functions; Pydantic models validate request bodies and shape responses."},
+    {"id": "fastapi.deps", "tech": "fastapi", "name": "Dependencies and authentication", "difficulty": 2, "hours": 3, "prereqs": ["fastapi.routes", "auth.tokens"], "notes": "Depends() injects shared resources like DB sessions or the current user into path operations."},
+    {"id": "fastapi.db", "tech": "fastapi", "name": "Databases with SQLAlchemy", "difficulty": 3, "hours": 4, "prereqs": ["fastapi.deps", "sql.select"], "notes": "Use one session per request; define models with SQLAlchemy and migrate schemas with Alembic."},
+
+    {"id": "django.mvt", "tech": "django", "name": "Models, views and templates", "difficulty": 1, "hours": 4, "prereqs": ["python.oop"], "notes": "Django models map to tables; views handle requests; templates render HTML."},
+    {"id": "django.orm", "tech": "django", "name": "Django ORM and admin", "difficulty": 2, "hours": 3, "prereqs": ["django.mvt", "sql.select"], "notes": "QuerySets are lazy; filter() and select_related() shape queries; the admin gives a CRUD UI for free."},
+
+    {"id": "java.basics", "tech": "java", "name": "Java syntax and types", "difficulty": 1, "hours": 3, "notes": "Java is statically typed and compiled to bytecode; every value has a declared type."},
+    {"id": "java.oop", "tech": "java", "name": "Classes, interfaces and inheritance", "difficulty": 2, "hours": 4, "prereqs": ["java.basics"], "notes": "Interfaces define contracts; classes implement them; prefer composition over deep inheritance."},
+    {"id": "java.collections", "tech": "java", "name": "Collections and streams", "difficulty": 2, "hours": 3, "prereqs": ["java.oop"], "notes": "List, Set and Map are the core collections; streams process them declaratively."},
+
+    {"id": "spring-boot.basics", "tech": "spring-boot", "name": "Spring Boot applications and beans", "difficulty": 1, "hours": 3, "prereqs": ["java.oop"], "notes": "Spring manages beans in an application context and wires them together by dependency injection."},
+    {"id": "spring-boot.rest", "tech": "spring-boot", "name": "REST controllers", "difficulty": 2, "hours": 3, "prereqs": ["spring-boot.basics", "rest-api.http"], "notes": "@RestController and @GetMapping map HTTP requests to methods; return objects are serialised to JSON."},
+    {"id": "spring-boot.data", "tech": "spring-boot", "name": "Spring Data JPA", "difficulty": 3, "hours": 4, "prereqs": ["spring-boot.rest", "sql.select"], "notes": "Repositories generate queries from method names; entities map to tables."},
+
+    {"id": "rest-api.http", "tech": "rest-api", "name": "HTTP methods and status codes", "difficulty": 1, "hours": 2, "notes": "GET reads, POST creates, PUT/PATCH update, DELETE removes. 2xx success, 4xx client error, 5xx server error."},
+    {"id": "rest-api.design", "tech": "rest-api", "name": "Resource design and JSON", "difficulty": 2, "hours": 2, "prereqs": ["rest-api.http"], "notes": "Model resources as nouns (/users/42); use JSON bodies; keep endpoints consistent and versioned."},
+    {"id": "rest-api.robustness", "tech": "rest-api", "name": "Validation, pagination and errors", "difficulty": 3, "hours": 2, "prereqs": ["rest-api.design"], "notes": "Validate input, paginate large lists, and return structured error bodies with the right status code."},
+
+    {"id": "auth.passwords", "tech": "auth", "name": "Password storage and sessions", "difficulty": 1, "hours": 2, "prereqs": ["rest-api.http"], "notes": "Never store plain passwords: hash with bcrypt or argon2. Sessions or tokens identify a logged-in user."},
+    {"id": "auth.tokens", "tech": "auth", "name": "JWT and OAuth basics", "difficulty": 2, "hours": 3, "prereqs": ["auth.passwords"], "notes": "A JWT is a signed token with claims; verify the signature and expiry on every request. OAuth delegates login to an identity provider."},
+    {"id": "auth.rbac", "tech": "auth", "name": "Role-based access control", "difficulty": 3, "hours": 2, "prereqs": ["auth.tokens"], "notes": "Authorize every request on the server: check the user's role and the data scope, not just the UI."},
+
+    {"id": "sql.select", "tech": "sql", "name": "SELECT, WHERE and ORDER BY", "difficulty": 1, "hours": 2, "notes": "SELECT columns FROM table WHERE condition ORDER BY column; filter rows before sorting."},
+    {"id": "sql.joins", "tech": "sql", "name": "Joins", "difficulty": 2, "hours": 3, "prereqs": ["sql.select"], "notes": "INNER JOIN keeps matching rows; LEFT JOIN keeps all left rows and fills missing right columns with NULL."},
+    {"id": "sql.aggregation", "tech": "sql", "name": "GROUP BY and aggregates", "difficulty": 2, "hours": 2, "prereqs": ["sql.select"], "notes": "GROUP BY collapses rows into groups; COUNT, SUM, AVG aggregate; HAVING filters groups."},
+    {"id": "sql.design", "tech": "sql", "name": "Schema design, indexes and transactions", "difficulty": 3, "hours": 3, "prereqs": ["sql.joins"], "notes": "Normalise to avoid duplication; indexes speed up lookups; transactions make multi-step changes atomic."},
+
+    {"id": "postgresql.features", "tech": "postgresql", "name": "PostgreSQL types and JSONB", "difficulty": 2, "hours": 2, "prereqs": ["sql.select"], "notes": "PostgreSQL adds rich types: JSONB, arrays, UUID, and extensions such as pgvector."},
+    {"id": "postgresql.performance", "tech": "postgresql", "name": "EXPLAIN and indexing", "difficulty": 3, "hours": 3, "prereqs": ["postgresql.features", "sql.design"], "notes": "EXPLAIN ANALYZE shows the query plan; B-tree indexes serve equality and range filters."},
+
+    {"id": "mysql.features", "tech": "mysql", "name": "MySQL engines and types", "difficulty": 2, "hours": 2, "prereqs": ["sql.select"], "notes": "InnoDB is the default transactional engine; MySQL has its own type and collation rules."},
+
+    {"id": "pandas.dataframes", "tech": "pandas", "name": "DataFrames and selection", "difficulty": 1, "hours": 3, "prereqs": ["python.lists", "python.dicts"], "notes": "A DataFrame is a table of columns; select with df['col'], df.loc[rows, cols] and boolean masks."},
+    {"id": "pandas.transform", "tech": "pandas", "name": "Grouping, merging and cleaning", "difficulty": 2, "hours": 3, "prereqs": ["pandas.dataframes"], "notes": "groupby().agg() summarises; merge joins tables; handle missing values with fillna or dropna."},
+    {"id": "pandas.analysis", "tech": "pandas", "name": "Exploratory analysis and plotting", "difficulty": 3, "hours": 3, "prereqs": ["pandas.transform"], "notes": "describe(), value_counts() and simple plots reveal distributions and outliers."},
+
+    {"id": "ml-basics.supervised", "tech": "ml-basics", "name": "Supervised learning", "difficulty": 1, "hours": 3, "prereqs": ["pandas.dataframes"], "notes": "A model learns a mapping from features to a label using labelled examples; regression predicts numbers, classification predicts classes."},
+    {"id": "ml-basics.evaluation", "tech": "ml-basics", "name": "Train/test split and metrics", "difficulty": 2, "hours": 3, "prereqs": ["ml-basics.supervised"], "notes": "Evaluate on data the model has not seen; accuracy, precision, recall and RMSE measure performance; watch for overfitting."},
+    {"id": "ml-basics.llm-apps", "tech": "ml-basics", "name": "Embeddings, RAG and LLM apps", "difficulty": 3, "hours": 4, "prereqs": ["ml-basics.evaluation"], "notes": "Embeddings map text to vectors; RAG retrieves relevant documents and passes them to an LLM as context."},
+
+    {"id": "git.basics", "tech": "git", "name": "Commits and history", "difficulty": 1, "hours": 2, "notes": "A commit snapshots staged changes; git log shows history; git diff shows changes."},
+    {"id": "git.branching", "tech": "git", "name": "Branches, merges and pull requests", "difficulty": 2, "hours": 2, "prereqs": ["git.basics"], "notes": "Branches isolate work; merges combine histories; pull requests enable review before merging."},
+    {"id": "git.advanced", "tech": "git", "name": "Rebase and conflict resolution", "difficulty": 3, "hours": 2, "prereqs": ["git.branching"], "notes": "Rebase replays commits on a new base; resolve conflicts by editing the marked regions and continuing."},
+
+    {"id": "linux.shell", "tech": "linux", "name": "Shell and filesystem", "difficulty": 1, "hours": 2, "notes": "Navigate with cd and ls; pipe commands with |; permissions control who can read, write and execute."},
+    {"id": "linux.processes", "tech": "linux", "name": "Processes, services and networking", "difficulty": 2, "hours": 3, "prereqs": ["linux.shell"], "notes": "ps and top inspect processes; systemd manages services; ports and firewalls control network access."},
+
+    {"id": "docker.images", "tech": "docker", "name": "Images and containers", "difficulty": 1, "hours": 2, "prereqs": ["linux.shell"], "notes": "An image is a read-only template built from a Dockerfile; a container is a running instance of an image."},
+    {"id": "docker.compose", "tech": "docker", "name": "Docker Compose and networking", "difficulty": 2, "hours": 3, "prereqs": ["docker.images"], "notes": "Compose defines multi-container apps in YAML; services reach each other by service name on a shared network."},
+    {"id": "docker.production", "tech": "docker", "name": "Volumes, layers and image hardening", "difficulty": 3, "hours": 2, "prereqs": ["docker.compose"], "notes": "Volumes persist data; order Dockerfile layers for caching; run as non-root with minimal base images."},
+
+    {"id": "cicd.pipelines", "tech": "cicd", "name": "CI pipelines", "difficulty": 1, "hours": 2, "prereqs": ["git.branching"], "notes": "CI runs build and tests automatically on every push, for example with GitHub Actions workflows."},
+    {"id": "cicd.deploy", "tech": "cicd", "name": "Continuous delivery and environments", "difficulty": 2, "hours": 3, "prereqs": ["cicd.pipelines", "docker.images"], "notes": "CD promotes tested artifacts through environments; secrets come from the CI secret store, never from the repo."},
+    {"id": "cicd.iac", "tech": "cicd", "name": "Infrastructure as code", "difficulty": 3, "hours": 3, "prereqs": ["cicd.deploy"], "notes": "Tools like Terraform describe infrastructure declaratively so it can be reviewed and versioned."},
+
+    {"id": "aws.core", "tech": "aws", "name": "IAM, regions and core services", "difficulty": 1, "hours": 3, "notes": "IAM controls who can do what; resources live in regions; EC2 is compute, S3 is object storage."},
+    {"id": "aws.compute", "tech": "aws", "name": "Compute, networking and databases", "difficulty": 2, "hours": 4, "prereqs": ["aws.core"], "notes": "VPCs isolate networks; Lambda runs functions; RDS runs managed relational databases."},
+    {"id": "aws.architecture", "tech": "aws", "name": "Well-architected design", "difficulty": 3, "hours": 3, "prereqs": ["aws.compute"], "notes": "Design for failure across availability zones, least privilege, and cost awareness."},
+
+    {"id": "azure.core", "tech": "azure", "name": "Azure core services", "difficulty": 1, "hours": 3, "prereqs": ["aws.core"], "notes": "Resource groups organise resources; Entra ID manages identity; App Service and Functions run code."},
+    {"id": "gcp.core", "tech": "gcp", "name": "Google Cloud core services", "difficulty": 1, "hours": 3, "prereqs": ["aws.core"], "notes": "Projects contain resources; IAM controls access; Cloud Run and Compute Engine run workloads."},
+
+    {"id": "testing.unit", "tech": "testing", "name": "Unit testing", "difficulty": 1, "hours": 2, "prereqs": ["python.functions"], "notes": "A unit test checks one behaviour with arrange-act-assert; pytest discovers test_* functions."},
+    {"id": "testing.integration", "tech": "testing", "name": "Integration and API testing", "difficulty": 2, "hours": 3, "prereqs": ["testing.unit", "rest-api.http"], "notes": "Integration tests exercise real components together, such as an API with a test database."},
+    {"id": "testing.e2e", "tech": "testing", "name": "End-to-end and test strategy", "difficulty": 3, "hours": 3, "prereqs": ["testing.integration"], "notes": "E2E tests drive the real UI (for example with Playwright); keep them few and focused on critical journeys."},
+
+    {"id": "security.fundamentals", "tech": "security", "name": "CIA triad and threat modelling", "difficulty": 1, "hours": 2, "notes": "Confidentiality, integrity and availability; threat modelling lists assets, attackers and attack paths."},
+    {"id": "security.web", "tech": "security", "name": "OWASP Top 10", "difficulty": 2, "hours": 3, "prereqs": ["security.fundamentals", "rest-api.http"], "notes": "Injection, broken access control and XSS are common web flaws; validate input and authorize on the server."},
+    {"id": "security.ops", "tech": "security", "name": "Secrets, logging and incident response", "difficulty": 3, "hours": 3, "prereqs": ["security.web"], "notes": "Keep secrets in a vault, log security events, and rehearse incident response."}
+  ],
+  "relations": [
+    {"from": "react", "to": "angular", "reason": "Both are component-based UI frameworks; your component and state thinking carries over."},
+    {"from": "react", "to": "vue", "reason": "Vue's components and reactivity map closely to React components and hooks."},
+    {"from": "react", "to": "nextjs", "reason": "Next.js is built on React, so you only learn routing and server rendering on top."},
+    {"from": "javascript", "to": "typescript", "reason": "TypeScript is JavaScript plus static types."},
+    {"from": "javascript", "to": "nodejs", "reason": "Node.js runs the JavaScript you already know on the server."},
+    {"from": "javascript", "to": "react", "reason": "React components are JavaScript functions."},
+    {"from": "java", "to": "spring-boot", "reason": "Spring Boot is the standard Java framework for services."},
+    {"from": "python", "to": "fastapi", "reason": "FastAPI uses plain Python functions and type hints."},
+    {"from": "python", "to": "django", "reason": "Django is a batteries-included Python web framework."},
+    {"from": "python", "to": "pandas", "reason": "pandas is Python's main data analysis library."},
+    {"from": "pandas", "to": "ml-basics", "reason": "ML work starts from the DataFrames you already handle."},
+    {"from": "mysql", "to": "postgresql", "reason": "Both are relational SQL databases; most SQL transfers directly."},
+    {"from": "sql", "to": "postgresql", "reason": "PostgreSQL speaks standard SQL with extra features."},
+    {"from": "aws", "to": "azure", "reason": "Cloud concepts (identity, compute, storage, networking) map across providers."},
+    {"from": "aws", "to": "gcp", "reason": "Cloud concepts (identity, compute, storage, networking) map across providers."},
+    {"from": "docker", "to": "cicd", "reason": "Containers are the unit that CI/CD pipelines build and deploy."},
+    {"from": "linux", "to": "docker", "reason": "Containers are built on Linux processes and filesystems."},
+    {"from": "rest-api", "to": "auth", "reason": "Securing APIs is the next step after designing them."}
+  ]
+}

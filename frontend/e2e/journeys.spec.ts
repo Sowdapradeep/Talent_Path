@@ -1,0 +1,224 @@
+import { expect, test, type Page } from "@playwright/test";
+
+// A few critical journeys (agreed test seam 3). Run: npm run test:e2e
+
+/** Answer an open diagnostic to the end: first option for choices, starter code for coding items. */
+async function finishDiagnostic(page: Page) {
+  const complete = page.getByText("Diagnostic complete");
+  const heading = page.getByRole("heading", { name: /^Question \d+$/ });
+  for (let n = 1; n <= 20; n++) {
+    // Wait for the server's response to render: either a question or the result.
+    await expect(heading.or(complete)).toBeVisible();
+    if (await complete.isVisible()) break;
+    const current = await heading.textContent();
+    // Option items: pick the first option. Coding items: submit the starter code as it is.
+    if (await page.getByLabel("Your code").isVisible()) {
+      await expect(page.getByText("Expected output").first()).toBeVisible();
+    } else {
+      await page.locator("button.block").first().click();
+    }
+    await page.getByRole("button", { name: "Submit answer" }).click();
+    // the next question has a new number; do not read the old one again
+    await expect(page.getByRole("heading", { name: current ?? "", exact: true })).toHaveCount(0);
+  }
+}
+
+test("student: choose a technology, take the diagnostic, get a roadmap", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByTestId("demo-student").click();
+  await expect(page.getByText("Welcome,")).toBeVisible();
+  await page.getByRole("link", { name: "Explore technologies" }).click();
+  await page.getByRole("tab", { name: /Technology stack/ }).click();
+  await page.getByRole("button", { name: /^Python/ }).click();
+  await page.getByRole("button", { name: /Start with 1/ }).click();
+  await expect(page.getByRole("heading", { name: "Diagnostic assessment" })).toBeVisible();
+  await finishDiagnostic(page);
+  await expect(page.getByText("Diagnostic complete")).toBeVisible();
+  await page.getByRole("button", { name: "See my personalised roadmap" }).click();
+  await expect(page.getByText("Gap analysis")).toBeVisible();
+  await expect(page.getByText(/Independent assessment: Python/)).toBeVisible();
+  // the Studio opens on a "what is in progress" page; Continue goes to the next roadmap topic
+  await page.getByRole("link", { name: "Learning Studio" }).first().click();
+  await expect(page.getByText("Current goal")).toBeVisible();
+  await page.getByTestId("studio-continue").click();
+  await expect(page).toHaveURL(/\/studio\/python\./);
+  await expect(page.getByText("AI Tutor").first()).toBeVisible({ timeout: 15_000 });
+  await page.getByTestId("studio-back").click(); // back to the Studio home to pick something else
+  await expect(page.getByText("Current goal").first()).toBeVisible();
+});
+
+test("student: studio tutor understands the failing code", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByTestId("demo-student").click();
+  await expect(page.getByText("Welcome,")).toBeVisible(); // signed in before navigating
+  await page.goto("/studio/python.dicts");
+  await expect(page.getByText("AI Tutor").first()).toBeVisible({ timeout: 15_000 }); // Monaco loads on first visit
+  await page.getByTestId("run-code").click();
+  await expect(page.getByText(/tests passed/)).toBeVisible();
+  await page.getByPlaceholder(/Ask the tutor/).fill("why does my code fail?");
+  await page.getByRole("button", { name: "Ask" }).click();
+  await expect(page.getByText(/What happened|Explanation:/).first()).toBeVisible();
+});
+
+test("student: the tutor opens a new topic by name and the Learn tab gives theory and the task", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByTestId("demo-student").click();
+  await expect(page.getByText("Welcome,")).toBeVisible();
+  await page.goto("/studio/python.lists");
+  await expect(page.getByText(/Let's start/).first()).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("heading", { name: "Theory" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Key points" })).toBeVisible();
+  const task = page.getByTestId("lesson-task");
+  await expect(task).toContainText("Your task in the editor");
+  await page.waitForTimeout(500);
+});
+
+test("student: a Java beginner gets step-by-step syntax and the quiz moves on", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByTestId("demo-student").click();
+  await expect(page.getByText("Welcome,")).toBeVisible();
+  await page.goto("/studio/java.basics");
+  const steps = page.getByTestId("lesson-steps");
+  await expect(steps).toContainText("1. Your first program", { timeout: 15_000 });
+  await expect(steps).toContainText("public static void main(String[] args)");
+  await expect(page.getByTestId("lesson-task")).toContainText("Expected output");
+  await page.getByRole("tab", { name: "Quiz", exact: true }).click();
+  await expect(page.getByTestId("quiz-progress")).toHaveText(/Question 1 of [5-9]/);
+  await page.getByRole("radio").first().check();
+  await page.getByRole("button", { name: "Check", exact: true }).click();
+  await page.getByTestId("quiz-next").click();
+  await expect(page.getByTestId("quiz-progress")).toHaveText(/Question 2 of/);
+  await page.getByRole("tab", { name: "Learn", exact: true }).click();
+  await expect(page.getByTestId("lesson-why")).toContainText("Why we use it");
+  // the topics discussed with the tutor download as notes
+  await page.getByTestId("notes-download").click();
+  const [file] = await Promise.all([page.waitForEvent("download"), page.getByTestId("notes-topic").click()]);
+  expect(file.suggestedFilename()).toBe("talentpath-notes-java-syntax-and-types.html");
+});
+
+test("manager: candidates are ranked on verified skills", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByTestId("demo-manager").click();
+  await page.getByRole("link", { name: "Project talent selection" }).click();
+  await expect(page.getByText(/SYNTHETIC: Retail Analytics Portal/).first()).toBeVisible();
+  await expect(page.getByText(/verified/).first()).toBeVisible();
+  await expect(page.getByText(/claims L2 \(unverified\)/).first()).toBeVisible();
+});
+
+test("mentor: sees only own college", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByTestId("demo-mentor").click();
+  await page.getByRole("link", { name: "College monitoring" }).click();
+  await expect(page.getByText("Asha (synthetic student)")).toBeVisible();
+  await expect(page.getByText("Chitra (synthetic student)")).toHaveCount(0);
+});
+
+test("student: proctored assessment and viva can be ended early", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByTestId("demo-student").click();
+  await expect(page.getByText("Welcome,")).toBeVisible();
+  await page.goto("/assessment");
+  await page.getByTestId("start-python").click();
+  const shell = page.getByTestId("proctored");
+  await expect(shell).toBeVisible();
+  await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
+  // each problem reads as a question: the task, how input and output work, and a worked example
+  await expect(page.getByRole("heading", { name: "Task" }).first()).toBeVisible();
+  await expect(page.getByTestId("assessment-example").first()).toContainText("Expected output");
+
+  // paste into the editor is blocked and recorded
+  await page.locator(".monaco-editor").first().click();
+  await page.keyboard.press("Control+V");
+  await expect(page.getByText("Pasting is disabled during the assessment")).toBeVisible();
+  await expect(shell).toContainText("1 integrity event recorded");
+
+  await page.getByRole("button", { name: "Submit" }).first().click();
+  await expect(page.getByText(/tests \(incl. hidden\)/).first()).toBeVisible({ timeout: 20_000 });
+  await page.getByTestId("finish-assessment").click();
+  await page.getByTestId("confirm-finish").click();
+
+  await expect(page.getByText("AI technical viva")).toBeVisible();
+  await expect(page.getByTestId("proctored")).toContainText("1 integrity event recorded"); // carried over from the assessment
+  await expect(page.getByTestId("viva-progress")).toContainText(/Question 1 of 15 · Round 1 of 6/);
+  await page.getByTestId("end-viva").click();
+  await page.getByTestId("confirm-end-viva").click();
+  await expect(page.getByText("Competency verification")).toBeVisible();
+  await expect(page.getByText(/1 blocked copy\/paste attempt/)).toBeVisible();
+  await expect(page.getByTestId("proctored")).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(false);
+  // below 85%: round scores, a re-teach of the weak rounds, then a retake with new questions
+  await expect(page.getByTestId("viva-rounds")).toContainText("Viva not passed yet");
+  await expect(page.getByTestId("reteach")).toContainText("Why we use it");
+  while (await page.getByTestId("reteach-next").count()) await page.getByTestId("reteach-next").click();
+  await page.getByTestId("reteach-retake").click();
+  await expect(page.getByTestId("viva-progress")).toContainText("Question 1 of 15");
+});
+
+test("student: two goals run side by side, each with its own roadmap", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByTestId("demo-student").click();
+  await expect(page.getByText("Welcome,")).toBeVisible();
+  for (const tech of ["Python", "JavaScript"]) {
+    await page.goto("/start?tab=technology");
+    await page.getByRole("button", { name: new RegExp(`^${tech}`) }).click();
+    await page.getByRole("button", { name: /Start with 1/ }).click();
+    // a new goal opens its diagnostic; a goal already in progress opens its roadmap instead of starting twice
+    await expect(page.getByRole("heading", { name: "Diagnostic assessment" }).or(page.getByRole("heading", { name: "My roadmaps" }))).toBeVisible();
+  }
+  await page.goto("/roadmap");
+  await expect(page.getByRole("tab", { name: "Overall" })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Python" })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "JavaScript" })).toBeVisible();
+  await page.getByRole("tab", { name: "JavaScript" }).click();
+  await expect(page.getByText("Gap analysis")).toBeVisible();
+  await page.goto("/studio");
+  await expect(page.getByText(/Technology stacks · [2-9]/)).toBeVisible();
+  await expect(page.getByText(/Career roles · \d/)).toBeVisible();
+});
+
+test("student: asking the chatbot in a topic check makes it practice, with an analysis and a re-teach", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByTestId("demo-student").click();
+  await expect(page.getByText("Welcome,")).toBeVisible();
+  await page.goto("/start?tab=technology");
+  await page.getByRole("button", { name: /^Python/ }).click();
+  await page.getByRole("button", { name: /Start with 1/ }).click();
+  await expect(page.getByRole("heading", { name: "Diagnostic assessment" }).or(page.getByRole("heading", { name: "My roadmaps" }))).toBeVisible();
+  await page.goto("/roadmap");
+  await page.getByRole("tab", { name: /Python/ }).click();
+  await expect(page.getByText("What Python needs, by technology")).toBeVisible();
+  // the roadmap is built from the diagnostic: finish it first if this database has not yet
+  const pending = page.getByRole("button", { name: "Continue the diagnostic" }).first();
+  await expect(pending.or(page.getByTestId("take-check").first())).toBeVisible();
+  if (await pending.isVisible()) {
+    await pending.click();
+    await finishDiagnostic(page);
+    await page.goto("/roadmap");
+    await page.getByRole("tab", { name: /Python/ }).click();
+    await expect(page.getByText("What Python needs, by technology")).toBeVisible();
+  }
+  await page.getByTestId("take-check").first().click();
+  await expect(page.getByText(/only an attempt without it completes the topic/)).toBeVisible();
+  // the chatbot is there, but using it turns the attempt into practice
+  await page.getByLabel("Ask the chatbot").fill("What does this question mean?");
+  await page.getByTestId("check-help").click();
+  await expect(page.getByText(/this attempt is now practice/)).toBeVisible();
+  // answer every multiple-choice question; a coding task is left for the finish warning
+  for (let n = 0; n < 8; n++) {
+    const option = page.getByRole("radio").first();
+    if (!(await option.isVisible()) || !(await option.isEnabled())) break;
+    await option.click();
+    await page.getByTestId("check-submit").click();
+    await page.waitForTimeout(300);
+  }
+  await page.getByTestId("check-finish").click();
+  await page.getByTestId("check-confirm-finish").click();
+  await expect(page.getByTestId("check-score")).toBeVisible();
+  await expect(page.getByTestId("check-analysis")).not.toBeEmpty();
+  await expect(page.getByTestId("topic-summary")).toContainText(/Strong|Needs practice|Weak/);
+  await expect(page.getByText("Practice attempt: the chatbot was used")).toBeVisible();
+  // the re-teach goes one topic at a time, then offers the retake
+  await expect(page.getByTestId("reteach")).toContainText("Why we use it");
+  for (let n = 0; n < 8 && (await page.getByTestId("reteach-next").isVisible()); n++) await page.getByTestId("reteach-next").click();
+  await expect(page.getByTestId("reteach-retake")).toBeVisible();
+});

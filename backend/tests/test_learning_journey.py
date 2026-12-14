@@ -1,0 +1,97 @@
+"""Entry option → diagnostic (agent-prepared) → gaps → roadmap (agent-generated)."""
+from app.core import catalog
+
+# Reference solutions for the diagnostic coding problems (kept in tests, never in the item bank).
+DIAGNOSTIC_SOLUTIONS = {
+    "code.py.diag.even-sum": "nums = [int(x) for x in input().split()]\nprint(sum(n for n in nums if n % 2 == 0))\n",
+    "code.py.diag.initials": "def initials(name):\n    return ''.join(w[0].upper() for w in name.split())\n\n"
+                             "print(initials(input()))\n",
+    "code.js.diag.longest-word": "const words = require('fs').readFileSync(0, 'utf8').trim().split(/\\s+/);\n"
+                                 "console.log(words.reduce((a, w) => (w.length > a.length ? w : a)));\n",
+    "code.js.diag.clamp": "function clamp(x, lo, hi) { return Math.min(hi, Math.max(lo, x)); }\n"
+                          "const [x, lo, hi] = require('fs').readFileSync(0, 'utf8').trim().split(/\\s+/).map(Number);\n"
+                          "console.log(clamp(x, lo, hi));\n",
+}
+
+
+def _answer_all(client, h, session_id, correct_for: set[str]):
+    state = client.get(f"/api/diagnostic/{session_id}", headers=h).json()
+    item = state["item"]
+    out = None
+    while item:
+        tech = item["concept"].split(".")[0]
+        if item["type"] == "coding":
+            code = DIAGNOSTIC_SOLUTIONS[item["id"]] if tech in correct_for else item["starter"]
+            out = client.post(f"/api/diagnostic/{session_id}/answer", json={"item_id": item["id"], "code": code},
+                              headers=h).json()
+            item = None if out["done"] else out["next"]
+            continue
+        if item["id"].startswith("gen."):
+            answer = _generated_answer(item)
+        else:
+            answer = catalog.question(item["id"])["answer"]
+        choice = answer if tech in correct_for else (answer + 1) % len(item["options"])
+        out = client.post(f"/api/diagnostic/{session_id}/answer", json={"item_id": item["id"], "choice": choice},
+                          headers=h).json()
+        item = None if out["done"] else out["next"]
+    return out
+
+
+def _generated_answer(item):
+    # the correct generated option is the concept's own first sentence
+    notes = next(c["notes"] for c in catalog._load("catalog.json")["concepts"] if c["id"] == item["concept"])
+    first = notes.split(". ")[0].rstrip(".") + "."
+    return item["options"].index(first)
+
+
+def test_role_entry_runs_full_agent_chain(client, as_user):
+    h = as_user("student@demo.talentpath.dev")
+    goal = client.post("/api/goals", json={"entry_option": "role", "role_id": "full-stack-developer"}, headers=h).json()
+    # A5 Assessment Agent prepared the diagnostic autonomously on goal.selected
+    active = client.get("/api/goals/active", headers=h).json()
+    assert active["diagnostic"]["status"] == "open"
+    sid = active["diagnostic"]["session_id"]
+
+    result = _answer_all(client, h, sid, correct_for={"html-css", "javascript", "react"})
+    assert result["done"]
+
+    # A1 → profile.assessed → A2 gap.analyzed → A3 roadmap.created
+    rm = client.get("/api/roadmap", headers=h).json()
+    concepts = [i["concept_id"] for i in rm["items"] if i["kind"] == "learn"]
+    assert concepts, "roadmap must contain learning items"
+    assert not any(c and c.startswith(("react.components", "html-css.structure")) for c in concepts), \
+        "already-demonstrated concepts must not be repeated"
+    assert any(c.startswith(("rest-api", "auth", "sql", "nodejs")) for c in concepts)
+    # prerequisites come first
+    pos = {c: i for i, c in enumerate(concepts)}
+    if "auth.tokens" in pos and "auth.passwords" in pos:
+        assert pos["auth.passwords"] < pos["auth.tokens"]
+    kinds = {i["kind"] for i in rm["items"]}
+    assert {"assessment", "viva"} & kinds
+
+    topics = [a["topic"] for a in client.get("/api/me/agent-activity", headers=h).json()]
+    for t in ("goal.selected", "diagnostic.ready", "diagnostic.completed", "profile.assessed", "gap.analyzed",
+              "roadmap.created"):
+        assert t in topics, t
+    gaps = client.get(f"/api/goals/{goal['id']}/gaps", headers=h).json()
+    assert gaps["summary"]["gap_concepts"] > 0
+
+
+def test_recommendations_are_explained_and_related_knowledge_is_not_verified(client, as_user):
+    h = as_user("associate@demo.talentpath.dev")  # claims React/JS
+    recs = client.get("/api/recommendations", headers=h).json()
+    ids = [t["technology_id"] for t in recs["technologies"]]
+    assert {"angular", "vue", "nextjs", "typescript"} & set(ids)
+    assert all(t["reasons"] for t in recs["technologies"])
+    profile = client.get("/api/me/skill-profile", headers=h).json()
+    assert "angular" not in {v["technology_id"] for v in profile["verified"]}
+
+
+def test_associate_roadmap_respects_bench_days(client, as_user):
+    h = as_user("associate@demo.talentpath.dev")  # 20 bench days
+    client.post("/api/goals", json={"entry_option": "technology", "technology_ids": ["angular"]}, headers=h)
+    sid = client.get("/api/goals/active", headers=h).json()["diagnostic"]["session_id"]
+    _answer_all(client, h, sid, correct_for=set())
+    rm = client.get("/api/roadmap", headers=h).json()
+    assert rm["deadline"] is not None
+    assert any("bench days" in n for n in rm["notes"])

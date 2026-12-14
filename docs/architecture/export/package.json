@@ -1,0 +1,12 @@
+{
+  "name": "talentpath-architecture-export",
+  "private": true,
+  "type": "module",
+  "description": "Builds the Virtusa-format Word document from docs/architecture/ARCHITECTURE.md",
+  "scripts": {
+    "export": "node export_docx.mjs"
+  },
+  "dependencies": {
+    "docx": "^9.5.0"
+  }
+}

@@ -1,0 +1,10 @@
+# Netlify: the React frontend. Set these in Netlify → Site configuration → Environment variables:
+#   TALENTPATH_API_URL  the backend URL, e.g. https://talentpath-api.onrender.com (API calls are forwarded to it)
+#   VITE_WS_URL         the backend WebSocket, e.g. wss://talentpath-api.onrender.com/ws (Netlify cannot forward WebSockets)
+[build]
+  base = "frontend"
+  command = "npm run build && node scripts/netlify-redirects.mjs"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"

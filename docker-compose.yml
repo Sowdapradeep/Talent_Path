@@ -1,0 +1,137 @@
+# TalentPath — production-like deployment (Architecture Document Section 4.6, Figure 7).
+#   cp .env.example .env   # set the secrets
+#   docker compose up --build
+# Open http://localhost:8080. Development without Docker: see README.md.
+#
+# Status: written to match the architecture; not yet run end to end (see Section 6, C18/C22).
+
+x-backend-env: &backend-env
+  TALENTPATH_ENV: production
+  TALENTPATH_DATABASE_URL: postgresql+psycopg://talentpath:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/talentpath
+  TALENTPATH_JWT_SECRET: ${TALENTPATH_JWT_SECRET:?set TALENTPATH_JWT_SECRET in .env}
+  TALENTPATH_LLM: ${TALENTPATH_LLM:-fake}
+  XAI_API_KEY: ${XAI_API_KEY:-}            # Grok, the main model
+  XAI_MODEL: ${XAI_MODEL:-grok-4}
+  GEMINI_API_KEY: ${GEMINI_API_KEY:-}      # Gemini, the backup model
+  GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+  TALENTPATH_CODE_RUNNER: judge0
+  JUDGE0_URL: http://judge0:2358
+  TALENTPATH_EVENT_BUS: redis
+  REDIS_URL: redis://redis:6379/0
+  WHISPER_URL: http://whisper:8000
+  EMBEDDINGS_URL: http://embeddings:80   # BGE-M3 embeddings for tutor retrieval (C25)
+  TALENTPATH_MCP_TOKEN: ${TALENTPATH_MCP_TOKEN:?set TALENTPATH_MCP_TOKEN in .env}
+  LRS_URL: http://lrs:8080          # the agent worker forwards xAPI statements here (C23)
+  LRS_API_KEY: ${LRS_API_KEY:-talentpath}
+  LRS_API_SECRET: ${LRS_API_SECRET}
+
+services:
+  web:
+    build: ./frontend
+    ports: ["8080:80"]
+    depends_on: [api]
+    restart: unless-stopped
+
+  api:
+    build: ./backend
+    environment: *backend-env
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_started }
+    restart: unless-stopped
+
+  agents:
+    build: ./backend
+    command: ["python", "-m", "app.agents.worker"]
+    environment: *backend-env
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_started }
+      api: { condition: service_started }   # the API creates the schema and loads the catalog
+    restart: unless-stopped
+
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_DB: talentpath
+      POSTGRES_USER: talentpath
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U talentpath -d talentpath"]
+      interval: 5s
+      retries: 20
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: [redisdata:/data]
+    restart: unless-stopped
+
+  # ---- Judge0 CE code-execution sandbox (GPL-3.0, separate service; TalentPath only calls its HTTP API)
+  judge0:
+    image: judge0/judge0:1.13.1
+    privileged: true
+    environment: &judge0-env
+      REDIS_HOST: judge0-redis
+      REDIS_PASSWORD: ${JUDGE0_REDIS_PASSWORD:?set JUDGE0_REDIS_PASSWORD in .env}
+      POSTGRES_HOST: judge0-db
+      POSTGRES_DB: judge0
+      POSTGRES_USER: judge0
+      POSTGRES_PASSWORD: ${JUDGE0_DB_PASSWORD:?set JUDGE0_DB_PASSWORD in .env}
+      ENABLE_NETWORK: "false"
+      CPU_TIME_LIMIT: "2"
+      MEMORY_LIMIT: "256000"
+    depends_on: [judge0-db, judge0-redis]
+    restart: unless-stopped
+  judge0-workers:
+    image: judge0/judge0:1.13.1
+    command: ["./scripts/workers"]
+    privileged: true
+    environment: *judge0-env
+    depends_on: [judge0-db, judge0-redis]
+    restart: unless-stopped
+  judge0-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: judge0
+      POSTGRES_USER: judge0
+      POSTGRES_PASSWORD: ${JUDGE0_DB_PASSWORD}
+    volumes: [judge0db:/var/lib/postgresql/data]
+    restart: unless-stopped
+  judge0-redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--requirepass", "${JUDGE0_REDIS_PASSWORD}"]
+    restart: unless-stopped
+
+  # ---- Speech-to-text (OpenAI-compatible /v1/audio/transcriptions)
+  whisper:
+    image: fedirz/faster-whisper-server:latest-cpu
+    restart: unless-stopped
+
+  # ---- Embeddings for RAG (Text Embeddings Inference serving BAAI/bge-m3; /embed API)
+  embeddings:
+    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.8
+    command: ["--model-id", "BAAI/bge-m3"]
+    volumes: ["embeddings-models:/data"]
+    restart: unless-stopped
+
+  # ---- xAPI Learning Record Store (receives Evidence statements from the agent worker, C23)
+  lrs:
+    image: yetanalytics/lrsql:latest
+    command: ["/lrsql/bin/run_sqlite.sh"]
+    environment:
+      LRSQL_API_KEY_DEFAULT: ${LRS_API_KEY:-talentpath}
+      LRSQL_API_SECRET_DEFAULT: ${LRS_API_SECRET:?set LRS_API_SECRET in .env}
+      LRSQL_ADMIN_USER_DEFAULT: admin
+      LRSQL_ADMIN_PASS_DEFAULT: ${LRS_ADMIN_PASSWORD:?set LRS_ADMIN_PASSWORD in .env}
+    volumes: [lrsdata:/lrsql/db]
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  redisdata:
+  judge0db:
+  lrsdata:
+  embeddings-models:

@@ -1,0 +1,30 @@
+# Render Blueprint: the TalentPath backend (FastAPI + the seven agents, one instance).
+# Render → New → Blueprint → this repository. Fill in the values marked sync: false when asked.
+services:
+  - type: web
+    name: talentpath-api
+    runtime: docker
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    plan: starter            # the free plan works, but sleeps after 15 minutes idle
+    numInstances: 1          # agents and the event bus run in this process: keep exactly one instance
+    envVars:
+      - key: TALENTPATH_ENV
+        value: production
+      - key: TALENTPATH_DATABASE_URL       # Supabase session pooler, port 5432, ?sslmode=require
+        sync: false
+      - key: TALENTPATH_JWT_SECRET
+        generateValue: true
+      - key: TALENTPATH_CORS_ORIGINS       # the Netlify site, e.g. https://talentpath.netlify.app
+        sync: false
+      - key: TALENTPATH_SEED_DEMO          # true creates the synthetic demo accounts
+        value: "true"
+      - key: TALENTPATH_CODE_RUNNER
+        value: judge0
+      - key: JUDGE0_URL                    # your Judge0 server, e.g. https://judge0.example.com
+        sync: false
+      - key: JUDGE0_AUTH_TOKEN             # the AUTHN_TOKEN set in judge0.conf
+        sync: false
+      - key: TALENTPATH_LLM                # fake (offline tutor) or live (needs XAI_API_KEY and/or GEMINI_API_KEY)
+        value: fake

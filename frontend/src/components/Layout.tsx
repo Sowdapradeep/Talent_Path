@@ -1,0 +1,385 @@
+import { useEffect, useMemo, useState } from "react";
+import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import {
+  Activity, ArrowLeft, Bell, BookOpen, Briefcase, Building2, ChevronsLeft, ChevronsRight, Code2, Compass, GraduationCap, LayoutDashboard,
+  LogOut, Map, Menu, Monitor, Moon, Search, ShieldCheck, Sparkles, Sun, Target, Users, X, type LucideIcon,
+} from "lucide-react";
+import { SearchPalette, type SearchTarget } from "@/components/SearchPalette";
+import { tokenStore, type User } from "@/lib/api";
+import { useApi, useAuth } from "@/lib/auth";
+import { useTheme, type ThemeChoice } from "@/lib/theme";
+import { agentName, describeEvent } from "@/lib/topics";
+import { cn } from "@/lib/utils";
+
+interface Notice { id: string; topic: string; payload: Record<string, unknown>; source: string; read?: boolean }
+
+/** Agent notifications over the WebSocket; reconnects with backoff if the connection drops. */
+function useNotifications() {
+  const [items, setItems] = useState<Notice[]>([]);
+  const [toasts, setToasts] = useState<Notice[]>([]);
+  useEffect(() => {
+    let ws: WebSocket | null = null;
+    let retry = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let closed = false;
+    const connect = () => {
+      const token = tokenStore.get();
+      if (!token || closed) return;
+      // Netlify cannot forward WebSockets, so a deployed frontend connects to the backend directly (VITE_WS_URL).
+      const proto = location.protocol === "https:" ? "wss" : "ws";
+      const base = (import.meta.env.VITE_WS_URL as string | undefined)?.replace(/\/$/, "") || `${proto}://${location.host}/ws`;
+      ws = new WebSocket(`${base}?token=${encodeURIComponent(token)}`);
+      ws.onopen = () => { retry = 0; };
+      ws.onmessage = (e) => {
+        const n = JSON.parse(e.data) as Notice;
+        setItems((prev) => [n, ...prev].slice(0, 30));
+        setToasts((prev) => [n, ...prev].slice(0, 3));
+        setTimeout(() => setToasts((prev) => prev.filter((t) => t.id !== n.id)), 7000);
+      };
+      ws.onclose = () => {
+        if (closed) return;
+        timer = setTimeout(connect, Math.min(30_000, 1000 * 2 ** retry++));
+      };
+    };
+    connect();
+    return () => { closed = true; clearTimeout(timer); ws?.close(); };
+  }, []);
+  return {
+    items,
+    toasts,
+    unread: items.filter((n) => !n.read).length,
+    markRead: () => setItems((p) => p.map((n) => ({ ...n, read: true }))),
+    dismiss: (id: string) => setToasts((p) => p.filter((n) => n.id !== id)),
+  };
+}
+
+function initials(name: string) {
+  return name.split(/\s+/).filter((w) => /^[A-Za-z]/.test(w)).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");
+}
+
+type NavItem = { to: string; label: string; icon: LucideIcon; end?: boolean };
+type Mode = { id: string; label: string; home: string; icon: LucideIcon; prefixes: string[]; items: NavItem[] };
+
+const PERSONAL: NavItem[] = [
+  { to: "/", label: "Overview", icon: LayoutDashboard, end: true },
+  { to: "/start?tab=role", label: "Explore roles", icon: Briefcase },
+  { to: "/start?tab=technology", label: "Explore technologies", icon: Code2 },
+  { to: "/start?tab=recommendation", label: "AI recommendations", icon: Sparkles },
+  { to: "/roadmap", label: "Learning roadmap", icon: Map },
+  { to: "/studio", label: "Learning Studio", icon: Compass },
+  { to: "/assessment", label: "Assessment & viva", icon: ShieldCheck },
+  { to: "/profile", label: "My skills", icon: GraduationCap },
+  { to: "/activity", label: "Agent activity", icon: Activity },
+];
+
+/** The modes a role can switch between (Section 4.2): everyone learns; mentors and managers also monitor. */
+function modesFor(user: User): Mode[] {
+  const personal: Mode = { id: "learning", label: "Personal learning", home: "/", icon: GraduationCap, prefixes: [], items: PERSONAL };
+  if (user.role === "mentor") {
+    return [personal, { id: "college", label: "College monitoring", home: "/college", icon: Building2, prefixes: ["/college"],
+      items: [{ to: "/college", label: "College overview", icon: Building2, end: true }] }];
+  }
+  if (user.role === "manager") {
+    return [
+      personal,
+      { id: "academic", label: "Academic analytics", home: "/manager/academic", icon: BookOpen, prefixes: ["/manager/academic", "/college"],
+        items: [{ to: "/manager/academic", label: "College comparison", icon: BookOpen }, { to: "/college", label: "College drill-down", icon: Building2, end: true }] },
+      { id: "associates", label: "Associate analytics", home: "/manager/associates", icon: Users, prefixes: ["/manager/associates"],
+        items: [{ to: "/manager/associates", label: "Associate directory", icon: Users }] },
+      { id: "projects", label: "Project talent selection", home: "/manager/projects", icon: Briefcase, prefixes: ["/manager/projects"],
+        items: [{ to: "/manager/projects", label: "Projects & candidates", icon: Briefcase }] },
+    ];
+  }
+  return [personal];
+}
+
+const THEME_NEXT: Record<ThemeChoice, ThemeChoice> = { light: "dark", dark: "system", system: "light" };
+const THEME_ICON: Record<ThemeChoice, LucideIcon> = { light: Sun, dark: Moon, system: Monitor };
+
+export function Layout() {
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const notes = useNotifications();
+  const theme = useTheme();
+  const goals = useApi<any[]>(user ? "/api/goals" : null, [location.pathname]);
+  const [drawer, setDrawer] = useState(false);
+  const [bell, setBell] = useState(false);
+  const [search, setSearch] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem("talentpath.sidebar") === "collapsed");
+
+  // In a Studio topic the sidebar folds to an icon rail so the workspace gets the width; it can be opened for this visit.
+  const [peek, setPeek] = useState(false);
+  useEffect(() => { setDrawer(false); setBell(false); setPeek(false); }, [location.pathname, location.search]);
+  useEffect(() => { localStorage.setItem("talentpath.sidebar", collapsed ? "collapsed" : "open"); }, [collapsed]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setSearch(true); }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
+  useEffect(() => {
+    if (!bell) return;
+    const onDown = (e: MouseEvent) => { if (!(e.target as Element).closest?.("[data-bell]")) setBell(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setBell(false); };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("mousedown", onDown); document.removeEventListener("keydown", onKey); };
+  }, [bell]);
+  useEffect(() => {
+    if (!drawer) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setDrawer(false); };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [drawer]);
+
+  const modes = useMemo(() => (user ? modesFor(user) : []), [user]);
+  const pages: SearchTarget[] = useMemo(
+    () => modes.flatMap((m) => m.items.map((i) => ({ label: i.label, hint: m.label, to: i.to, kind: "page" as const }))),
+    [modes],
+  );
+  if (!user) return null;
+
+  const path = location.pathname;
+  const mode = modes.find((m) => m.prefixes.some((p) => path === p || path.startsWith(`${p}/`))) ?? modes[0]!;
+  const isActive = (item: NavItem) => {
+    const [p, qs] = item.to.split("?");
+    if (qs) return path === p && location.search.includes(qs);
+    if (p === "/start") return path === p && !location.search.includes("tab=");
+    return item.end ? path === p : path === p || path.startsWith(`${p}/`);
+  };
+  const goalList: any[] = goals.data ?? [];
+  const goalLabel = goalList.length ? goalList.map((g) => g.label).join(", ") : null;
+  const ThemeIcon = THEME_ICON[theme.choice];
+  const signOut = () => { logout(); navigate("/login"); };
+
+  const navList = (compact: boolean) => (
+    <nav className="flex-1 overflow-y-auto" aria-label={mode.label}>
+      {modes.length > 1 && !compact && <div className="mb-1 px-2.5 text-xs font-semibold uppercase tracking-wide text-slate-400">{mode.label}</div>}
+      {mode.items.map((l) => (
+        <NavLink key={l.to} to={l.to} title={l.label} aria-current={isActive(l) ? "page" : undefined}
+          className={cn(
+            "flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500",
+            compact && "justify-center px-0",
+            isActive(l) ? "bg-brand-50 font-medium text-brand-700" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
+          )}>
+          <l.icon size={17} aria-hidden className="shrink-0" /> {!compact && <span className="truncate">{l.label}</span>}
+          {compact && <span className="sr-only">{l.label}</span>}
+        </NavLink>
+      ))}
+    </nav>
+  );
+
+  const brand = (compact: boolean) => (
+    <Link to="/" className={cn("mb-6 flex items-center gap-2 px-2.5", compact && "justify-center px-0")}>
+      <img src="/logo-mark.png" alt="" aria-hidden className={cn("shrink-0 object-contain", compact ? "h-10 w-10" : "h-12 w-12")} />
+      {!compact && (
+        <div>
+          <div className="font-logo text-xl font-bold leading-tight text-[#6E1F6F] dark:text-[#E7B6E8]">TalentPath</div>
+          <div className="text-xs text-slate-500">Learn · Adapt · Verify</div>
+        </div>
+      )}
+    </Link>
+  );
+
+  const userBlock = (compact: boolean) => (
+    <div className={cn("flex items-center gap-2.5 border-t border-slate-100 px-2 pt-3", compact && "flex-col px-0")}>
+      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-semibold text-slate-600" title={user.name} aria-hidden>{initials(user.name)}</div>
+      {!compact && (
+        <div className="min-w-0 flex-1 text-sm">
+          <div className="truncate font-medium" title={user.name}>{user.name}</div>
+          <div className="text-xs text-slate-500"><span className="capitalize">{user.role}</span>{user.is_synthetic ? " · demo" : ""}</div>
+        </div>
+      )}
+      <button className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900" onClick={signOut} aria-label="Sign out" title="Sign out">
+        <LogOut size={16} />
+      </button>
+    </div>
+  );
+
+  const inStudio = /^\/studio\/./.test(path);
+  const rail = inStudio ? !peek : collapsed;
+  const toggleRail = () => (inStudio ? setPeek((v) => !v) : setCollapsed((c) => !c));
+
+  const modeSwitch = (compact: boolean) => modes.length > 1 && (
+    <nav aria-label="Mode" className={cn("mb-3 space-y-0.5 border-b border-slate-100 pb-3", compact && "flex flex-col items-center")}>
+      {!compact && <div className="mb-1 px-2.5 text-xs font-semibold uppercase tracking-wide text-slate-400">Mode</div>}
+      {modes.map((m) => (
+        <Link key={m.id} to={m.home} title={m.label} aria-current={m.id === mode.id ? "true" : undefined}
+              className={cn("flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors",
+                compact && "justify-center px-0 py-2 w-10",
+                m.id === mode.id ? "bg-slate-100 text-slate-900" : "text-slate-500 hover:bg-slate-50 hover:text-slate-900")}>
+          <m.icon size={15} aria-hidden className="shrink-0" />{compact ? <span className="sr-only">{m.label}</span> : <span className="truncate">{m.label}</span>}
+        </Link>
+      ))}
+    </nav>
+  );
+
+  const searchButton = (compact: boolean) => (
+    <button onClick={() => setSearch(true)} aria-label="Search (Ctrl+K)" title="Search (Ctrl+K)"
+            className={cn("mb-2 flex h-9 items-center gap-2 rounded-md border border-slate-200 text-sm text-slate-500 hover:bg-slate-50",
+              compact ? "mx-auto w-10 justify-center" : "w-full px-2.5")}>
+      <Search size={15} aria-hidden className="shrink-0" />
+      {!compact && <><span className="flex-1 text-left">Search…</span><kbd className="rounded border border-slate-200 px-1 text-[10px]">Ctrl K</kbd></>}
+    </button>
+  );
+
+  const goalChip = (compact: boolean) => goalLabel && (
+    <Link to="/roadmap" title={`Goals in progress: ${goalLabel}`}
+          className={cn("mb-3 flex items-center gap-2 rounded-md border border-slate-200 text-xs text-slate-600 hover:bg-slate-50",
+            compact ? "mx-auto h-9 w-10 justify-center" : "px-2.5 py-1.5")}>
+      <Target size={14} className="shrink-0 text-brand-600" aria-hidden />
+      {compact ? <span className="sr-only">Goals in progress: {goalLabel}</span> : (
+        <span className="min-w-0">
+          <span className="block text-[10px] uppercase tracking-wide text-slate-400">{goalList.length > 1 ? `${goalList.length} goals in progress` : "Current goal"}</span>
+          <span className="block truncate font-medium">{goalLabel}</span>
+        </span>
+      )}
+    </Link>
+  );
+
+  const themeButton = (
+    <button onClick={() => theme.setTheme(THEME_NEXT[theme.choice])} className="rounded-md p-2 text-slate-600 hover:bg-slate-100"
+            aria-label={`Theme: ${theme.choice}. Switch to ${THEME_NEXT[theme.choice]}`} title={`Theme: ${theme.choice}`}>
+      <ThemeIcon size={17} />
+    </button>
+  );
+
+  const bellButton = (popover: string) => (
+    <div className="relative" data-bell>
+      <button
+        className="relative rounded-md p-2 text-slate-600 hover:bg-slate-100"
+        aria-label={notes.unread ? `Agent notifications, ${notes.unread} unread` : "Agent notifications"}
+        title="Agent notifications"
+        aria-expanded={bell}
+        onClick={() => { setBell((b) => !b); notes.markRead(); }}
+      >
+        <Bell size={17} />
+        {notes.unread > 0 && (
+          <span className="absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-semibold text-white">{notes.unread}</span>
+        )}
+      </button>
+      {bell && (
+        <div className={cn("absolute z-50 w-80 max-w-[calc(100vw-1.5rem)] rounded-lg border border-slate-200 bg-surface shadow-lg", popover)}>
+          <div className="flex items-center justify-between border-b border-slate-100 px-4 py-2.5 text-sm">
+            <span className="font-semibold">Agent notifications</span>
+            <Link to="/activity" className="text-xs text-brand-600 hover:underline">All activity</Link>
+          </div>
+          <div className="max-h-96 overflow-y-auto">
+            {notes.items.length === 0 && <div className="px-4 py-6 text-center text-sm text-slate-500">Nothing new this session. Agents notify you here as they work.</div>}
+            {notes.items.map((n) => (
+              <div key={n.id} className="border-b border-slate-50 px-4 py-2.5 text-sm last:border-0">
+                <div>{describeEvent(n.topic, n.payload)}</div>
+                <div className="mt-0.5 text-xs text-slate-400">{agentName(n.source)}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+
+  return (
+    <div className="flex h-full">
+      <a href="#main" className="sr-only z-[70] rounded-md bg-surface px-3 py-2 text-sm shadow focus:not-sr-only focus:fixed focus:left-3 focus:top-3">Skip to content</a>
+
+      {/* Desktop sidebar (collapsible to icons) */}
+      <aside data-testid="sidebar" className={cn("hidden shrink-0 flex-col border-r border-slate-200 bg-surface py-4 transition-[width] duration-200 lg:flex", rail ? "w-16 px-2" : "w-56 px-2")}>
+        {brand(rail)}
+        {modeSwitch(rail)}
+        {searchButton(rail)}
+        {goalChip(rail)}
+        {navList(rail)}
+        <div className={cn("mb-2 flex items-center gap-1", rail ? "flex-col" : "px-0.5")}>
+          {themeButton}
+          {bellButton("bottom-0 left-full ml-2")}
+          <button onClick={toggleRail} aria-label={rail ? "Expand sidebar" : "Collapse sidebar"} title={rail ? "Expand sidebar" : "Collapse sidebar"}
+                  className={cn("flex items-center gap-1.5 rounded-md p-2 text-xs text-slate-500 hover:bg-slate-100", !rail && "ml-auto")}>
+            {rail ? <ChevronsRight size={16} /> : <><ChevronsLeft size={16} /> Collapse</>}
+          </button>
+        </div>
+        {userBlock(rail)}
+      </aside>
+
+      {/* Mobile drawer */}
+      {drawer && (
+        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation">
+          <div className="absolute inset-0 bg-black/50" onClick={() => setDrawer(false)} />
+          <aside className="absolute inset-y-0 left-0 flex w-64 max-w-[85%] flex-col bg-surface px-2 py-5 shadow-xl">
+            <button className="absolute right-3 top-4 rounded-md p-1.5 text-slate-500 hover:bg-slate-100" onClick={() => setDrawer(false)} aria-label="Close navigation"><X size={18} /></button>
+            {brand(false)}
+            {modeSwitch(false)}
+            {goalChip(false)}
+            {navList(false)}
+            {userBlock(false)}
+          </aside>
+        </div>
+      )}
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* Phones and tablets only: on wide screens everything lives in the sidebar. */}
+        <header className="flex h-14 shrink-0 items-center gap-1 border-b border-slate-200 bg-surface px-3 sm:px-4 lg:hidden">
+          <button className="rounded-md p-2 text-slate-600 hover:bg-slate-100" onClick={() => setDrawer(true)} aria-label="Open navigation"><Menu size={20} /></button>
+          <div className="flex items-center gap-1.5"><img src="/logo-mark.png" alt="" aria-hidden className="h-9 w-9 object-contain" /><span className="font-logo text-lg font-bold text-[#6E1F6F] dark:text-[#E7B6E8]">TalentPath</span></div>
+          <button onClick={() => setSearch(true)} aria-label="Search (Ctrl+K)" className="ml-auto rounded-md p-2 text-slate-600 hover:bg-slate-100"><Search size={18} /></button>
+          {themeButton}
+          {!drawer && bellButton("right-0 mt-2")}
+        </header>
+        <main id="main" className="min-h-0 flex-1 overflow-auto" tabIndex={-1}>
+          <Outlet />
+        </main>
+      </div>
+
+      <SearchPalette open={search} onClose={() => setSearch(false)} pages={pages} />
+
+      <div className="pointer-events-none fixed bottom-4 right-4 z-50 flex w-[min(24rem,calc(100vw-2rem))] flex-col gap-2" aria-live="polite">
+        {notes.toasts.map((n) => (
+          <div key={n.id} className="pointer-events-auto flex items-start gap-3 rounded-lg border border-slate-200 bg-surface p-3 text-sm shadow-lg">
+            <Bell size={16} className="mt-0.5 shrink-0 text-brand-600" aria-hidden />
+            <div className="flex-1">
+              <div>{describeEvent(n.topic, n.payload)}</div>
+              <div className="mt-0.5 text-xs text-slate-400">via {agentName(n.source)} · A2A event {n.topic}</div>
+            </div>
+            <button onClick={() => notes.dismiss(n.id)} aria-label="Dismiss" className="text-slate-400 hover:text-slate-700"><X size={14} /></button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Page title bar. `back` adds a Back button: it returns to the previous screen in this tab,
+ * or to the given path when the page was opened directly.
+ */
+export function PageHeader({ title, subtitle, action, back }: { title: string; subtitle?: string; action?: React.ReactNode; back?: string }) {
+  const navigate = useNavigate();
+  useEffect(() => {
+    document.title = `${title} · TalentPath`;
+  }, [title]);
+  const goBack = () => {
+    if (back && (window.history.state?.idx ?? 0) > 0) navigate(-1);
+    else if (back) navigate(back);
+  };
+  return (
+    <div className="flex flex-col gap-2 border-b border-slate-200 bg-surface px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-8">
+      <div className="flex min-w-0 items-center gap-3">
+        {back && (
+          <button onClick={goBack} aria-label="Back" title="Back" data-testid="page-back"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-slate-900">
+            <ArrowLeft size={16} />
+          </button>
+        )}
+        <div className="min-w-0">
+          <h1 className="truncate font-heading text-lg font-bold leading-tight">{title}</h1>
+          {subtitle && <p className="mt-0.5 max-w-3xl text-xs text-slate-500 sm:text-sm">{subtitle}</p>}
+        </div>
+      </div>
+      {action && <div className="flex shrink-0 flex-wrap items-center gap-2">{action}</div>}
+    </div>
+  );
+}
+
+/** Standard page body padding, narrower on phones. */
+export const pageBody = "space-y-6 p-4 sm:p-8";

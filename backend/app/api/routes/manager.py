@@ -1,0 +1,115 @@
+"""Manager modes: academic analysis, associate analysis, project talent selection."""
+from __future__ import annotations
+
+from datetime import date
+
+from fastapi import APIRouter, Depends
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.agents.runtime import AgentRuntime
+from app.api.deps import current_user, get_db, get_runtime
+from app.core import access, analytics, profiling, talent_selection
+from app.core.errors import NotFound
+from app.db.models import College, Project, User
+
+router = APIRouter(prefix="/api/manager", tags=["manager"])
+
+
+@router.get("/colleges")
+def colleges(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    access.require(user, "college.compare")
+    ids = access.granted_college_ids(db, user)
+    return [{"id": c.id, "name": c.name, "city": c.city} for c in db.scalars(select(College).where(College.id.in_(ids or {-1})))]
+
+
+@router.get("/colleges/compare")
+def compare(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return analytics.compare_colleges(db, user)
+
+
+@router.get("/associates")
+def associates(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return analytics.associate_summaries(db, user)
+
+
+@router.get("/associates/{uid}")
+def associate(uid: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    access.require(user, "associates.monitor")
+    a = db.get(User, uid)
+    if a is None or a.role != "associate":
+        raise NotFound("Associate not found")
+    return {"summary": analytics.student_summary(db, a), "profile": profiling.skill_profile(db, a),
+            "analytics": analytics.personal(db, a)}
+
+
+@router.get("/workforce")
+def workforce(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return analytics.workforce(db, user)
+
+
+class RequirementIn(BaseModel):
+    technology_id: str
+    required_level: int = Field(ge=1, le=4)
+
+
+class ProjectIn(BaseModel):
+    name: str = Field(min_length=2, max_length=200)
+    role_id: str | None = None
+    start_date: date
+    duration_weeks: int = Field(ge=1, le=260)
+    location: str
+    headcount: int = Field(ge=1, le=100)
+    requirements: list[RequirementIn]
+
+
+def project_out(db: Session, p: Project) -> dict:
+    return {"id": p.id, "name": p.name, "role_id": p.role_id, "start_date": p.start_date.isoformat(),
+            "duration_weeks": p.duration_weeks, "location": p.location, "headcount": p.headcount,
+            "selected_user_ids": p.selected_user_ids,
+            "requirements": [{"technology_id": r.technology_id, "required_level": r.required_level}
+                             for r in talent_selection.requirements(db, p)]}
+
+
+@router.get("/projects")
+def projects(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    access.require(user, "project.create")
+    return [project_out(db, p) for p in db.scalars(select(Project).where(Project.manager_id == user.id)
+                                                   .order_by(Project.start_date))]
+
+
+@router.post("/projects", status_code=201)
+def create_project(body: ProjectIn, user: User = Depends(current_user), db: Session = Depends(get_db),
+                   rt: AgentRuntime = Depends(get_runtime)):
+    p = talent_selection.create_project(db, user, name=body.name, role_id=body.role_id, start_date=body.start_date,
+                                        duration_weeks=body.duration_weeks, location=body.location,
+                                        headcount=body.headcount,
+                                        requirements=[r.model_dump() for r in body.requirements])
+    db.commit()
+    rt.publish("project.created", {"project_id": p.id}, user_id=user.id)
+    return project_out(db, p)
+
+
+def _project(db: Session, user: User, pid: int) -> Project:
+    p = db.get(Project, pid)
+    if p is None or p.manager_id != user.id:
+        raise NotFound("Project not found")
+    return p
+
+
+@router.get("/projects/{pid}/candidates")
+def candidates(pid: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    p = _project(db, user, pid)
+    return {"project": project_out(db, p), "candidates": talent_selection.rank_candidates(db, user, p),
+            "note": "Ranked by verified competencies, availability and location. The final decision is yours."}
+
+
+class SelectIn(BaseModel):
+    user_ids: list[int]
+
+
+@router.post("/projects/{pid}/select")
+def select_candidates(pid: int, body: SelectIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    p = talent_selection.select_candidates(db, user, _project(db, user, pid), body.user_ids)
+    return project_out(db, p)

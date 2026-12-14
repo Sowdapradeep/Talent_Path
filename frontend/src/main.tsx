@@ -1,0 +1,115 @@
+import { Component, lazy, StrictMode, Suspense, type ReactNode } from "react";
+import { createRoot } from "react-dom/client";
+import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import "./index.css";
+import { AuthProvider, useAuth } from "@/lib/auth";
+import { Layout } from "@/components/Layout";
+import { ToastProvider } from "@/components/toast";
+import { Button } from "@/components/ui/button";
+import { PageSkeleton, Spinner } from "@/components/ui/primitives";
+import LoginPage from "@/pages/LoginPage";
+import DashboardPage from "@/pages/DashboardPage";
+
+// Screens other than sign-in and the dashboard load on first visit, so the Monaco editor
+// and most of the chart code are not in the first download.
+const StartLearningPage = lazy(() => import("@/pages/StartLearningPage"));
+const DiagnosticPage = lazy(() => import("@/pages/DiagnosticPage"));
+const CheckPage = lazy(() => import("@/pages/CheckPage"));
+const RoadmapPage = lazy(() => import("@/pages/RoadmapPage"));
+const StudioPage = lazy(() => import("@/features/studio/StudioPage"));
+const StudioLauncher = lazy(() => import("@/features/studio/StudioLauncher"));
+const ActivityPage = lazy(() => import("@/pages/ActivityPage"));
+const AssessmentPage = lazy(() => import("@/pages/AssessmentPage"));
+const VivaPage = lazy(() => import("@/features/viva/VivaPage"));
+const ProfilePage = lazy(() => import("@/pages/ProfilePage"));
+const CollegePage = lazy(() => import("@/pages/CollegePage"));
+const StudentDetailPage = lazy(() => import("@/pages/StudentDetailPage"));
+const AcademicPage = lazy(() => import("@/pages/manager/AcademicPage"));
+const AssociatesPage = lazy(() => import("@/pages/manager/AssociatesPage"));
+const ProjectsPage = lazy(() => import("@/pages/manager/ProjectsPage"));
+
+/** Keeps one broken screen from blanking the whole app. */
+class ErrorBoundary extends Component<{ children: ReactNode; resetKey: string }, { error: Error | null }> {
+  state = { error: null as Error | null };
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+  componentDidUpdate(prev: { resetKey: string }) {
+    if (prev.resetKey !== this.props.resetKey && this.state.error) this.setState({ error: null });
+  }
+  render() {
+    if (!this.state.error) return this.props.children;
+    return (
+      <div className="mx-auto max-w-lg p-8 text-center" role="alert">
+        <h1 className="font-heading text-lg font-bold">Something went wrong on this screen</h1>
+        <p className="mt-2 text-sm text-slate-500">{this.state.error.message}</p>
+        <div className="mt-4 flex justify-center gap-2">
+          <Button onClick={() => this.setState({ error: null })}>Try again</Button>
+          <Link to="/"><Button variant="outline">Go to dashboard</Button></Link>
+        </div>
+      </div>
+    );
+  }
+}
+
+function Screen({ children }: { children: ReactNode }) {
+  const { pathname } = useLocation();
+  return (
+    <ErrorBoundary resetKey={pathname}>
+      <Suspense fallback={<div className="p-4 sm:p-8"><PageSkeleton /></div>}>{children}</Suspense>
+    </ErrorBoundary>
+  );
+}
+
+function NotFound() {
+  return (
+    <div className="mx-auto max-w-lg p-8 text-center">
+      <h1 className="font-heading text-lg font-bold">Page not found</h1>
+      <p className="mt-2 text-sm text-slate-500">This address does not match any TalentPath screen.</p>
+      <Link to="/"><Button className="mt-4">Go to dashboard</Button></Link>
+    </div>
+  );
+}
+
+function Protected() {
+  const { user, loading } = useAuth();
+  const location = useLocation();
+  if (loading) return <div className="flex h-full items-center justify-center text-slate-500"><Spinner className="mr-2" /> Loading…</div>;
+  if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+  return <Layout />;
+}
+
+const s = (el: ReactNode) => <Screen>{el}</Screen>;
+
+createRoot(document.getElementById("root")!).render(
+  <StrictMode>
+    <AuthProvider>
+      <ToastProvider>
+        <BrowserRouter>
+          <Routes>
+            <Route path="/login" element={<LoginPage />} />
+            <Route element={<Protected />}>
+              <Route index element={s(<DashboardPage />)} />
+              <Route path="start" element={s(<StartLearningPage />)} />
+              <Route path="diagnostic/:id" element={s(<DiagnosticPage />)} />
+              <Route path="check/:id" element={s(<CheckPage />)} />
+              <Route path="roadmap" element={s(<RoadmapPage />)} />
+              <Route path="studio" element={s(<StudioLauncher />)} />
+              <Route path="studio/:conceptId" element={s(<StudioPage />)} />
+              <Route path="activity" element={s(<ActivityPage />)} />
+              <Route path="assessment" element={s(<AssessmentPage />)} />
+              <Route path="viva/:id" element={s(<VivaPage />)} />
+              <Route path="profile" element={s(<ProfilePage />)} />
+              <Route path="college" element={s(<CollegePage />)} />
+              <Route path="college/students/:id" element={s(<StudentDetailPage />)} />
+              <Route path="manager/academic" element={s(<AcademicPage />)} />
+              <Route path="manager/associates" element={s(<AssociatesPage />)} />
+              <Route path="manager/projects" element={s(<ProjectsPage />)} />
+              <Route path="*" element={<NotFound />} />
+            </Route>
+          </Routes>
+        </BrowserRouter>
+      </ToastProvider>
+    </AuthProvider>
+  </StrictMode>,
+);

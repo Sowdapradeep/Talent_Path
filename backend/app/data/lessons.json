@@ -1,0 +1,1749 @@
+{
+  "_note": "Curated beginner lessons, step by step. Each section teaches one piece of syntax: body (markdown), optional code (lines) and the output it prints. 'try' is the exercise the learner writes themselves, with the output to expect. Concepts without an entry fall back to the catalog note, analogies and starters.",
+  "lessons": {
+    "java.basics": {
+      "language": "java",
+      "intro": "Java is a compiled, statically typed language: you write code in a .java file, the compiler (javac) checks it and turns it into bytecode, and the Java Virtual Machine (JVM) runs it. 'Statically typed' means every variable has a type that is fixed when you write the code, and the compiler refuses code that mixes types wrongly. This lesson starts from zero.",
+      "sections": [
+        {
+          "heading": "1. Your first program",
+          "body": "Every Java program lives inside a **class**. Execution starts at the **main method**. Type this exactly, including capital letters: Java is case-sensitive.",
+          "code": [
+            "public class Main {",
+            "    public static void main(String[] args) {",
+            "        System.out.println(\"Hello, Java!\");",
+            "    }",
+            "}"
+          ],
+          "output": "Hello, Java!",
+          "notes": [
+            "`public class Main` declares a class named Main. The file must be called `Main.java`.",
+            "`public static void main(String[] args)` is the entry point. Memorise this line; you write it in every program.",
+            "`System.out.println(...)` prints a line. `print` (without ln) prints without a new line.",
+            "Every statement ends with `;`. Blocks of code go inside `{ }`."
+          ]
+        },
+        {
+          "heading": "2. Variables and types",
+          "body": "A variable is declared as **type name = value;**. The type says what kind of value it holds, and it can never change.",
+          "code": [
+            "int age = 21;            // whole numbers",
+            "double price = 99.50;    // decimal numbers",
+            "boolean isMember = true; // true or false",
+            "char grade = 'A';        // one character, single quotes",
+            "String name = \"Pradeep\"; // text, double quotes",
+            "",
+            "System.out.println(name + \" is \" + age);",
+            "age = 22;                // change the value (same type)",
+            "final double TAX = 0.18; // final: can never change"
+          ],
+          "output": "Pradeep is 21",
+          "notes": [
+            "`int`, `double`, `boolean` and `char` are **primitive** types (lower case). `String` is a class (capital S).",
+            "`//` starts a comment. The compiler ignores it.",
+            "`age = \"twenty\";` would not compile: an int cannot hold text. That is static typing protecting you."
+          ]
+        },
+        {
+          "heading": "3. Arithmetic and strings",
+          "body": "The usual operators `+ - * /` work, plus `%` (remainder). Watch out for **integer division**: two ints divide to an int.",
+          "code": [
+            "int a = 7, b = 2;",
+            "System.out.println(a / b);    // 3   (fraction dropped)",
+            "System.out.println(a % b);    // 1   (remainder)",
+            "System.out.println(7.0 / b);  // 3.5 (one double makes it decimal)",
+            "",
+            "String first = \"Java\";",
+            "System.out.println(first + \" \" + 17);      // + joins text: Java 17",
+            "System.out.println(first.length());         // 4",
+            "System.out.println(first.equals(\"Java\"));  // true: compare text with equals"
+          ],
+          "output": "3\n1\n3.5\nJava 17\n4\ntrue",
+          "notes": [
+            "Compare Strings with `.equals(...)`, never `==`. `==` checks whether two variables point to the same object.",
+            "`x++` adds 1 to x; `x += 5` adds 5."
+          ]
+        },
+        {
+          "heading": "4. Making decisions: if / else",
+          "body": "Conditions go in round brackets and must be `boolean`. Comparisons: `== != < > <= >=`. Combine with `&&` (and), `||` (or), `!` (not).",
+          "code": [
+            "int marks = 72;",
+            "if (marks >= 90) {",
+            "    System.out.println(\"Grade A\");",
+            "} else if (marks >= 60) {",
+            "    System.out.println(\"Grade B\");",
+            "} else {",
+            "    System.out.println(\"Keep practising\");",
+            "}"
+          ],
+          "output": "Grade B",
+          "notes": [
+            "Only the first branch whose condition is true runs.",
+            "`if (marks = 90)` is a compile error in Java: `=` assigns, `==` compares."
+          ]
+        },
+        {
+          "heading": "5. Loops: for and while",
+          "body": "A `for` loop has three parts: start; condition; step. A `while` loop repeats while its condition is true.",
+          "code": [
+            "for (int i = 1; i <= 3; i++) {",
+            "    System.out.println(\"Round \" + i);",
+            "}",
+            "",
+            "int n = 10;",
+            "while (n > 0) {",
+            "    n = n - 4;",
+            "}",
+            "System.out.println(n);"
+          ],
+          "output": "Round 1\nRound 2\nRound 3\n-2",
+          "notes": [
+            "`int i = 1` creates the counter once, before the first round.",
+            "`i <= 3` is checked before every round: rounds run for i = 1, 2, 3, then it is false and the loop stops.",
+            "`i++` adds 1 after each round. The while loop works the same way by hand: n goes 10, 6, 2, -2, then `n > 0` is false.",
+            "`i` exists only inside the for loop, and if the condition never becomes false the loop runs forever."
+          ]
+        },
+        {
+          "heading": "6. Arrays",
+          "body": "An array holds a fixed number of values of one type. Indexes start at **0**.",
+          "code": [
+            "int[] scores = {80, 95, 70};",
+            "System.out.println(scores[0]);      // 80",
+            "System.out.println(scores.length);  // 3",
+            "",
+            "int total = 0;",
+            "for (int s : scores) {   // for-each: s takes each value in turn",
+            "    total += s;",
+            "}",
+            "System.out.println(total);          // 245"
+          ],
+          "output": "80\n3\n245",
+          "notes": [
+            "`scores[3]` crashes with ArrayIndexOutOfBoundsException: the last index is length - 1.",
+            "An array cannot grow. For a list that grows, use ArrayList (in Collections)."
+          ]
+        },
+        {
+          "heading": "7. Methods",
+          "body": "A method is a named, reusable block. Its header says what it returns and what it takes: **returnType name(parameters)**. `void` means it returns nothing.",
+          "code": [
+            "public class Main {",
+            "    static int square(int x) {",
+            "        return x * x;",
+            "    }",
+            "",
+            "    static void greet(String name) {",
+            "        System.out.println(\"Hi \" + name);",
+            "    }",
+            "",
+            "    public static void main(String[] args) {",
+            "        greet(\"Asha\");",
+            "        System.out.println(square(5));",
+            "    }",
+            "}"
+          ],
+          "output": "Hi Asha\n25",
+          "notes": [
+            "Methods live inside the class. `static` lets main call them without creating an object (objects come in the next topic).",
+            "The returned value must match the return type: `square` must return an int."
+          ]
+        },
+        {
+          "heading": "8. Reading input",
+          "body": "`Scanner` reads what the user types (standard input). Import it at the top of the file.",
+          "code": [
+            "import java.util.Scanner;",
+            "",
+            "public class Main {",
+            "    public static void main(String[] args) {",
+            "        Scanner in = new Scanner(System.in);",
+            "        String name = in.nextLine();   // a whole line",
+            "        int age = in.nextInt();        // a whole number",
+            "        System.out.println(name + \" will be \" + (age + 1) + \" next year\");",
+            "    }",
+            "}"
+          ],
+          "output": "(input: Ravi then 24)\nRavi will be 25 next year",
+          "notes": [
+            "Brackets matter: `\"\" + age + 1` gives \"241\" (text joining), `(age + 1)` adds first."
+          ]
+        }
+      ],
+      "try": {
+        "title": "Write your first Java program",
+        "statement": "Write a program with a method `static int square(int x)`. In main, use a for loop to print the numbers 1 to 5 with their squares, one per line, as `n squared is s`.",
+        "expected": "1 squared is 1\n2 squared is 4\n3 squared is 9\n4 squared is 16\n5 squared is 25"
+      }
+    },
+    "java.oop": {
+      "language": "java",
+      "intro": "Object-oriented programming groups data and the code that works on it. A **class** is the blueprint; an **object** is one thing built from it. Java is built around classes, so this is the core of the language.",
+      "sections": [
+        {
+          "heading": "1. A class with fields and a constructor",
+          "body": "Fields hold an object's data. The **constructor** has the class's name and no return type; it runs when you write `new`.",
+          "code": [
+            "class Student {",
+            "    String name;",
+            "    int marks;",
+            "",
+            "    Student(String name, int marks) {",
+            "        this.name = name;   // this.name is the field, name is the parameter",
+            "        this.marks = marks;",
+            "    }",
+            "",
+            "    boolean passed() {",
+            "        return marks >= 40;",
+            "    }",
+            "}",
+            "",
+            "// in main:",
+            "Student s = new Student(\"Asha\", 72);",
+            "System.out.println(s.name + \" passed: \" + s.passed());"
+          ],
+          "output": "Asha passed: true",
+          "notes": [
+            "Each `new Student(...)` creates a separate object with its own name and marks.",
+            "Methods without `static` belong to an object, so you call them on one: `s.passed()`."
+          ]
+        },
+        {
+          "heading": "2. Encapsulation: private fields",
+          "body": "Make fields `private` so outside code cannot put the object in a bad state. Expose methods that check the rules.",
+          "code": [
+            "class Account {",
+            "    private double balance;",
+            "",
+            "    void deposit(double amount) {",
+            "        if (amount <= 0) {",
+            "            throw new IllegalArgumentException(\"Amount must be positive\");",
+            "        }",
+            "        balance += amount;",
+            "    }",
+            "",
+            "    double getBalance() {",
+            "        return balance;",
+            "    }",
+            "}",
+            "",
+            "Account a = new Account();",
+            "a.deposit(500);",
+            "System.out.println(a.getBalance());",
+            "// a.balance = -100;   does not compile: balance is private"
+          ],
+          "output": "500.0"
+        },
+        {
+          "heading": "3. Interfaces: a contract",
+          "body": "An **interface** lists methods without bodies. A class that `implements` it promises to provide them. Code can then work with any class that keeps the promise.",
+          "code": [
+            "interface Shape {",
+            "    double area();",
+            "}",
+            "",
+            "class Circle implements Shape {",
+            "    private final double r;",
+            "    Circle(double r) { this.r = r; }",
+            "    public double area() { return Math.PI * r * r; }",
+            "}",
+            "",
+            "class Square implements Shape {",
+            "    private final double side;",
+            "    Square(double side) { this.side = side; }",
+            "    public double area() { return side * side; }",
+            "}",
+            "",
+            "Shape[] shapes = { new Circle(1), new Square(2) };",
+            "for (Shape sh : shapes) {",
+            "    System.out.printf(\"%.2f%n\", sh.area());",
+            "}"
+          ],
+          "output": "3.14\n4.00",
+          "notes": [
+            "Interface methods are public, so the implementing methods must be `public` too.",
+            "The loop does not care which shape it has: that is **polymorphism**."
+          ]
+        },
+        {
+          "heading": "4. Inheritance: extends and @Override",
+          "body": "A class can `extend` one other class and reuse its fields and methods, replacing (overriding) the ones that differ.",
+          "code": [
+            "class Animal {",
+            "    String sound() { return \"...\"; }",
+            "    void speak() { System.out.println(sound()); }",
+            "}",
+            "",
+            "class Dog extends Animal {",
+            "    @Override",
+            "    String sound() { return \"Woof\"; }",
+            "}",
+            "",
+            "Animal pet = new Dog();",
+            "pet.speak();"
+          ],
+          "output": "Woof",
+          "notes": [
+            "`@Override` asks the compiler to check you really are overriding a parent method.",
+            "Java allows only one parent class, but many interfaces."
+          ]
+        },
+        {
+          "heading": "5. Composition over deep inheritance",
+          "body": "Use inheritance only for a true **is-a** relationship (a Dog is an Animal). For **has-a**, keep the other object in a field: it is simpler to change and test.",
+          "code": [
+            "class Engine {",
+            "    void start() { System.out.println(\"Engine on\"); }",
+            "}",
+            "",
+            "class Car {",
+            "    private final Engine engine = new Engine();  // a Car HAS an Engine",
+            "    void drive() {",
+            "        engine.start();",
+            "        System.out.println(\"Driving\");",
+            "    }",
+            "}"
+          ],
+          "output": "Engine on\nDriving"
+        }
+      ],
+      "try": {
+        "title": "Model a bank account",
+        "statement": "Write a class `BankAccount` with a private `balance`, methods `deposit(double)` and `withdraw(double)` (refuse to go below zero by printing `Insufficient funds`), and `getBalance()`. In main: deposit 1000, withdraw 300, withdraw 900, then print the balance.",
+        "expected": "Insufficient funds\n700.0"
+      }
+    },
+    "java.collections": {
+      "language": "java",
+      "intro": "Arrays have a fixed size. The **Collections** library gives you structures that grow: List (ordered), Set (no duplicates) and Map (key to value). Streams then let you filter and transform them in one expression.",
+      "sections": [
+        {
+          "heading": "1. List: an ordered, growing list",
+          "body": "Declare with the interface type `List` and create an `ArrayList`. The type in `< >` (a **generic**) says what it holds.",
+          "code": [
+            "import java.util.*;",
+            "",
+            "List<String> fruits = new ArrayList<>();",
+            "fruits.add(\"apple\");",
+            "fruits.add(\"mango\");",
+            "fruits.add(\"apple\");          // duplicates are allowed",
+            "System.out.println(fruits);       // [apple, mango, apple]",
+            "System.out.println(fruits.get(1)); // mango",
+            "System.out.println(fruits.size()); // 3",
+            "fruits.remove(\"mango\");"
+          ],
+          "output": "[apple, mango, apple]\nmango\n3",
+          "notes": [
+            "Generics need an object type: `List<Integer>`, not `List<int>`. Java converts int to Integer for you (autoboxing).",
+            "`List.of(1, 2, 3)` makes a quick list that cannot be changed."
+          ]
+        },
+        {
+          "heading": "2. Set: no duplicates",
+          "body": "A `HashSet` keeps each value once and answers `contains` very fast.",
+          "code": [
+            "Set<String> seen = new HashSet<>();",
+            "seen.add(\"ravi\");",
+            "seen.add(\"asha\");",
+            "seen.add(\"ravi\");                   // ignored",
+            "System.out.println(seen.size());       // 2",
+            "System.out.println(seen.contains(\"asha\")); // true"
+          ],
+          "output": "2\ntrue",
+          "notes": [
+            "HashSet has no order. Use `TreeSet` for sorted order or `LinkedHashSet` for insertion order."
+          ]
+        },
+        {
+          "heading": "3. Map: key to value",
+          "body": "A `HashMap` stores pairs. Looking up by key is fast.",
+          "code": [
+            "Map<String, Integer> stock = new HashMap<>();",
+            "stock.put(\"apple\", 3);",
+            "stock.put(\"mango\", 5);",
+            "stock.put(\"apple\", 4);                       // replaces 3",
+            "System.out.println(stock.get(\"apple\"));        // 4",
+            "System.out.println(stock.get(\"pear\"));         // null",
+            "System.out.println(stock.getOrDefault(\"pear\", 0)); // 0",
+            "",
+            "for (Map.Entry<String, Integer> e : stock.entrySet()) {",
+            "    System.out.println(e.getKey() + \" = \" + e.getValue());",
+            "}"
+          ],
+          "output": "4\nnull\n0\napple = 4\nmango = 5  (order not guaranteed)",
+          "notes": [
+            "Counting pattern: `counts.merge(word, 1, Integer::sum);` adds 1, starting from 1 for a new word."
+          ]
+        },
+        {
+          "heading": "4. Sorting",
+          "body": "`Collections.sort` or `list.sort` orders a list. A **Comparator** says how to compare.",
+          "code": [
+            "List<String> names = new ArrayList<>(List.of(\"Ravi\", \"Asha\", \"Ganapathi\"));",
+            "names.sort(Comparator.naturalOrder());",
+            "System.out.println(names);  // [Asha, Ganapathi, Ravi]",
+            "names.sort(Comparator.comparing(String::length));",
+            "System.out.println(names);  // [Asha, Ravi, Ganapathi]"
+          ],
+          "output": "[Asha, Ganapathi, Ravi]\n[Asha, Ravi, Ganapathi]"
+        },
+        {
+          "heading": "5. Streams: filter, map, collect",
+          "body": "A stream processes a collection as a pipeline. `filter` keeps items, `map` transforms them, and `toList()` (Java 16+) collects the result. `n -> n % 2 == 0` is a **lambda**: a small function written inline.",
+          "code": [
+            "List<Integer> nums = List.of(1, 2, 3, 4, 5, 6);",
+            "List<Integer> evensTimesTen = nums.stream()",
+            "    .filter(n -> n % 2 == 0)",
+            "    .map(n -> n * 10)",
+            "    .toList();",
+            "System.out.println(evensTimesTen);   // [20, 40, 60]",
+            "",
+            "int sum = nums.stream().mapToInt(Integer::intValue).sum();",
+            "System.out.println(sum);             // 21"
+          ],
+          "output": "[20, 40, 60]\n21",
+          "notes": [
+            "A stream does not change the original list; it produces a new result.",
+            "Use a plain for loop when the steps are complicated; streams shine for short pipelines."
+          ]
+        }
+      ],
+      "try": {
+        "title": "Count words",
+        "statement": "Given `String text = \"to be or not to be\";`, split it with `text.split(\" \")`, count each word in a `Map<String, Integer>`, then print the words that appear more than once in alphabetical order (use a TreeMap or sort the keys), as `word: count`.",
+        "expected": "be: 2\nto: 2"
+      }
+    },
+    "python.basics": {
+      "language": "python",
+      "intro": "A **variable** is a name for a value. Python works out the type for you: whole numbers (`int`), decimals (`float`), text (`str`), `True`/`False` (`bool`) and `None` (no value).",
+      "sections": [
+        {
+          "heading": "1. Variables and types",
+          "body": "Give a value a name with `=`. `type()` tells you what kind of value it is.",
+          "code": [
+            "name = \"Asha\"",
+            "age = 21",
+            "height = 1.62",
+            "is_student = True",
+            "print(name, age)",
+            "print(type(age), type(height))",
+            "print(type(name), type(is_student))"
+          ],
+          "output": "Asha 21\n<class 'int'> <class 'float'>\n<class 'str'> <class 'bool'>",
+          "notes": [
+            "`=` gives a name to a value; it does not mean \"equals\".",
+            "Names are case-sensitive: `age` and `Age` are two different variables."
+          ]
+        },
+        {
+          "heading": "2. Expressions and operators",
+          "body": "An **expression** combines values with operators and produces a new value.",
+          "code": [
+            "a = 7",
+            "b = 2",
+            "print(a + b, a - b, a * b)",
+            "print(a / b)    # always a float",
+            "print(a // b)   # whole-number division",
+            "print(a % b)    # remainder",
+            "print(a ** b)   # power"
+          ],
+          "output": "9 5 14\n3.5\n3\n1\n49",
+          "notes": [
+            "`/` always gives a float; `//` drops the decimal part.",
+            "`%` (remainder) answers questions like \"is n even?\": `n % 2 == 0`."
+          ]
+        },
+        {
+          "heading": "3. Strings and conversion",
+          "body": "Text is a **string**. Join strings with `+`, and convert between types with `int()`, `float()` and `str()`.",
+          "code": [
+            "first = \"Ravi\"",
+            "greeting = \"Hello, \" + first",
+            "print(greeting)",
+            "print(f\"{first} has {len(first)} letters\")",
+            "n = int(\"42\") + 1",
+            "print(n)",
+            "print(str(3.5) + \" kg\")"
+          ],
+          "output": "Hello, Ravi\nRavi has 4 letters\n43\n3.5 kg",
+          "notes": [
+            "`input()` always returns a string: convert it with `int()` or `float()` before doing maths.",
+            "f-strings (`f\"...{x}...\"`) are the easiest way to put values into text."
+          ]
+        },
+        {
+          "heading": "4. Common mistakes",
+          "body": "These are the errors beginners hit most often with basic types.",
+          "code": [
+            "age = \"21\"            # text, as input() gives it",
+            "# print(age + 1)      # TypeError: can only concatenate str",
+            "print(int(age) + 1)   # convert first",
+            "print(0.1 + 0.2)      # floats are approximate",
+            "print(round(0.1 + 0.2, 2))"
+          ],
+          "output": "22\n0.30000000000000004\n0.3",
+          "notes": [
+            "Mixing a string and a number with `+` raises TypeError.",
+            "Compare floats with `round()` or a small tolerance, never exact `==`."
+          ]
+        }
+      ],
+      "try": {
+        "title": "Try it: a bill splitter",
+        "statement": "Read the total bill and the number of friends, then print each person's share with 2 decimals.",
+        "expected": "For 1000 and 3: 333.33"
+      }
+    },
+    "python.control-flow": {
+      "language": "python",
+      "intro": "Programs make decisions with **if** and repeat work with **loops**. `for` goes through each item of a sequence; `while` repeats as long as a condition is true.",
+      "sections": [
+        {
+          "heading": "1. if / elif / else",
+          "body": "Python checks each condition from the top and runs the first branch that is true.",
+          "code": [
+            "marks = 72",
+            "if marks >= 90:",
+            "    print(\"A\")",
+            "elif marks >= 60:",
+            "    print(\"B\")",
+            "else:",
+            "    print(\"C\")"
+          ],
+          "output": "B",
+          "notes": [
+            "Only the first true branch runs.",
+            "Indentation (4 spaces) marks which lines belong inside the `if`."
+          ]
+        },
+        {
+          "heading": "2. for loops",
+          "body": "`for` takes each item in turn. `range(n)` gives the numbers 0 to n - 1.",
+          "code": [
+            "for i in range(3):",
+            "    print(\"round\", i)",
+            "total = 0",
+            "for n in [4, 5, 6]:",
+            "    total += n",
+            "print(\"total\", total)"
+          ],
+          "output": "round 0\nround 1\nround 2\ntotal 15",
+          "notes": [
+            "`range(3)` gives 0, 1, 2: it stops before 3.",
+            "`total += n` is short for `total = total + n`."
+          ]
+        },
+        {
+          "heading": "3. while, break and continue",
+          "body": "`while` repeats until its condition is false. `continue` skips to the next round; `break` leaves the loop.",
+          "code": [
+            "n = 10",
+            "steps = 0",
+            "while n > 1:",
+            "    n = n // 2",
+            "    steps += 1",
+            "print(steps)",
+            "for x in [1, 2, 3, 4, 5]:",
+            "    if x == 2:",
+            "        continue",
+            "    if x == 4:",
+            "        break",
+            "    print(x)"
+          ],
+          "output": "3\n1\n3",
+          "notes": [
+            "Use `while` when you do not know in advance how many rounds you need.",
+            "Trace small loops on paper: write each variable's value after every round."
+          ]
+        },
+        {
+          "heading": "4. Common mistakes",
+          "body": "Loops go wrong in a few predictable ways.",
+          "code": [
+            "i = 0",
+            "while i < 3:",
+            "    print(i)",
+            "    i += 1        # without this line the loop never ends",
+            "nums = [1, 2, 3]",
+            "for i in range(len(nums)):",
+            "    print(nums[i] * 10)"
+          ],
+          "output": "0\n1\n2\n10\n20\n30",
+          "notes": [
+            "Forgetting to change the loop variable makes an infinite loop.",
+            "`range(len(nums) + 1)` goes one step too far and raises IndexError.",
+            "Use `==` to compare; a single `=` assigns."
+          ]
+        }
+      ],
+      "try": {
+        "title": "Try it: FizzBuzz",
+        "statement": "Print the numbers 1 to 15, but print Fizz for multiples of 3, Buzz for multiples of 5 and FizzBuzz for multiples of both.",
+        "expected": "1, 2, Fizz, 4, Buzz, ... 14, FizzBuzz"
+      }
+    },
+    "python.lists": {
+      "language": "python",
+      "intro": "A **list** keeps items in order and can change. A **tuple** is like a list that cannot change. Both are indexed from 0.",
+      "sections": [
+        {
+          "heading": "1. Creating and indexing",
+          "body": "Square brackets make a list. `[0]` is the first item and `[-1]` the last.",
+          "code": [
+            "fruits = [\"apple\", \"mango\", \"kiwi\"]",
+            "print(fruits[0])",
+            "print(fruits[-1])",
+            "print(len(fruits))",
+            "fruits[1] = \"banana\"",
+            "print(fruits)"
+          ],
+          "output": "apple\nkiwi\n3\n['apple', 'banana', 'kiwi']",
+          "notes": [
+            "Indexes start at 0, so the last index is `len(fruits) - 1`.",
+            "Lists can be changed in place: `fruits[1] = ...` replaces one item."
+          ]
+        },
+        {
+          "heading": "2. Adding, removing, searching",
+          "body": "Lists have methods that change them: `append`, `insert`, `remove`, `sort`.",
+          "code": [
+            "nums = [3, 1, 2]",
+            "nums.append(5)",
+            "nums.insert(0, 9)",
+            "nums.remove(1)",
+            "print(nums)",
+            "print(3 in nums, nums.index(2))",
+            "nums.sort()",
+            "print(nums)"
+          ],
+          "output": "[9, 3, 2, 5]\nTrue 2\n[2, 3, 5, 9]",
+          "notes": [
+            "`append` adds at the end; `insert(i, x)` adds at position i.",
+            "`x in nums` checks every item, so it is slow for very long lists: use a set for fast membership."
+          ]
+        },
+        {
+          "heading": "3. Slicing and tuples",
+          "body": "A **slice** `[start:stop]` copies part of a list. A tuple groups fixed values.",
+          "code": [
+            "letters = [\"a\", \"b\", \"c\", \"d\", \"e\"]",
+            "print(letters[1:3])",
+            "print(letters[:2], letters[3:])",
+            "print(letters[::-1])",
+            "point = (3, 4)",
+            "x, y = point",
+            "print(x + y)"
+          ],
+          "output": "['b', 'c']\n['a', 'b'] ['d', 'e']\n['e', 'd', 'c', 'b', 'a']\n7",
+          "notes": [
+            "A slice includes the start index but stops before the stop index.",
+            "Unpack a tuple into names: `x, y = point`."
+          ]
+        },
+        {
+          "heading": "4. Common mistakes",
+          "body": "Two list behaviours surprise almost everyone.",
+          "code": [
+            "a = [1, 2]",
+            "b = a            # same list, two names",
+            "b.append(3)",
+            "print(a)",
+            "c = a.copy()     # a real copy",
+            "c.append(4)",
+            "print(a, c)",
+            "result = [3, 1, 2].sort()",
+            "print(result)    # sort() changes the list and returns None",
+            "print(sorted([3, 1, 2]))"
+          ],
+          "output": "[1, 2, 3]\n[1, 2, 3] [1, 2, 3, 4]\nNone\n[1, 2, 3]",
+          "notes": [
+            "`b = a` does not copy: both names point to the same list. Use `a.copy()` or `a[:]`.",
+            "`list.sort()` returns None; use `sorted(list)` when you need a new sorted list."
+          ]
+        }
+      ],
+      "try": {
+        "title": "Try it: second largest",
+        "statement": "Read numbers separated by spaces and print the second largest distinct number.",
+        "expected": "For 4 9 2 9 7: 7"
+      }
+    },
+    "python.functions": {
+      "language": "python",
+      "intro": "A **function** is a named block of code you can run many times. It takes **parameters**, does its work and **returns** a result.",
+      "sections": [
+        {
+          "heading": "1. def and return",
+          "body": "`def` creates the function; `return` sends a value back to the caller.",
+          "code": [
+            "def square(n):",
+            "    return n * n",
+            "",
+            "print(square(4))",
+            "result = square(3) + square(2)",
+            "print(result)"
+          ],
+          "output": "16\n13",
+          "notes": [
+            "A function runs only when you call it: `square(4)`.",
+            "The value after `return` replaces the call in the expression."
+          ]
+        },
+        {
+          "heading": "2. Default and keyword arguments",
+          "body": "Parameters can have **default** values, and callers can name arguments.",
+          "code": [
+            "def greet(name, greeting=\"Hello\"):",
+            "    return f\"{greeting}, {name}!\"",
+            "",
+            "print(greet(\"Asha\"))",
+            "print(greet(\"Ravi\", \"Hi\"))",
+            "print(greet(greeting=\"Welcome\", name=\"Kavi\"))"
+          ],
+          "output": "Hello, Asha!\nHi, Ravi!\nWelcome, Kavi!",
+          "notes": [
+            "Parameters with defaults must come after those without.",
+            "Keyword arguments make calls easier to read: `greet(name=\"Kavi\")`."
+          ]
+        },
+        {
+          "heading": "3. Scope: local variables",
+          "body": "Variables created inside a function are **local**: they exist only while it runs.",
+          "code": [
+            "count = 0",
+            "",
+            "def add_one(x):",
+            "    count = x + 1     # a new, local count",
+            "    return count",
+            "",
+            "print(add_one(5))",
+            "print(count)"
+          ],
+          "output": "6\n0",
+          "notes": [
+            "The `count` inside the function is a different variable from the one outside.",
+            "Return a value instead of changing global variables: functions stay easy to test."
+          ]
+        },
+        {
+          "heading": "4. Common mistakes",
+          "body": "Printing is not returning, and a list as a default value is shared between calls.",
+          "code": [
+            "def total(nums):",
+            "    s = 0",
+            "    for n in nums:",
+            "        s += n",
+            "    print(s)          # prints, but returns None",
+            "",
+            "r = total([1, 2])",
+            "print(r)",
+            "",
+            "def add(item, bag=None):   # never use [] as a default",
+            "    bag = [] if bag is None else bag",
+            "    bag.append(item)",
+            "    return bag",
+            "",
+            "print(add(1), add(2))"
+          ],
+          "output": "3\nNone\n[1] [2]",
+          "notes": [
+            "A function without `return` gives back None.",
+            "A default like `bag=[]` is created once and shared by every call: use `None` and make the list inside."
+          ]
+        }
+      ],
+      "try": {
+        "title": "Try it: is_prime",
+        "statement": "Write is_prime(n) that returns True or False, then use it to print the primes below 20.",
+        "expected": "2 3 5 7 11 13 17 19"
+      }
+    },
+    "python.dicts": {
+      "language": "python",
+      "intro": "A **dictionary** stores **key: value** pairs. You look a value up by its key, which is very fast, however big the dictionary is.",
+      "sections": [
+        {
+          "heading": "1. Creating and looking up",
+          "body": "Curly braces make a dictionary. `d[key]` reads or sets a value.",
+          "code": [
+            "price = {\"apple\": 30, \"mango\": 50}",
+            "print(price[\"apple\"])",
+            "price[\"kiwi\"] = 20",
+            "price[\"apple\"] = 35",
+            "print(price)",
+            "print(len(price), \"mango\" in price)"
+          ],
+          "output": "30\n{'apple': 35, 'mango': 50, 'kiwi': 20}\n3 True",
+          "notes": [
+            "Each key appears once; assigning to an existing key replaces its value.",
+            "`key in d` checks the keys, not the values."
+          ]
+        },
+        {
+          "heading": "2. Looping over a dictionary",
+          "body": "`items()` gives key and value together; `keys()` and `values()` give one side.",
+          "code": [
+            "marks = {\"asha\": 82, \"ravi\": 74}",
+            "for name, m in marks.items():",
+            "    print(name, m)",
+            "print(list(marks.keys()))",
+            "print(sum(marks.values()))"
+          ],
+          "output": "asha 82\nravi 74\n['asha', 'ravi']\n156",
+          "notes": [
+            "Dictionaries keep the order in which keys were added."
+          ]
+        },
+        {
+          "heading": "3. Counting with get",
+          "body": "`d.get(key, default)` returns the default when the key is missing: perfect for counting.",
+          "code": [
+            "counts = {}",
+            "for ch in \"banana\":",
+            "    counts[ch] = counts.get(ch, 0) + 1",
+            "print(counts)"
+          ],
+          "output": "{'b': 1, 'a': 3, 'n': 2}",
+          "notes": [
+            "`counts.get(ch, 0)` avoids KeyError the first time a character appears.",
+            "This counting pattern is one of the most common in coding tests."
+          ]
+        },
+        {
+          "heading": "4. Common mistakes",
+          "body": "Missing keys and changing a dictionary while looping over it.",
+          "code": [
+            "stock = {\"pen\": 3, \"ink\": 0}",
+            "# print(stock[\"pencil\"])   # KeyError: missing key",
+            "print(stock.get(\"pencil\", 0))",
+            "for item in list(stock):   # loop over a copy of the keys",
+            "    if stock[item] == 0:",
+            "        del stock[item]",
+            "print(stock)"
+          ],
+          "output": "0\n{'pen': 3}",
+          "notes": [
+            "Deleting keys while looping over the dictionary itself raises RuntimeError: loop over `list(d)`.",
+            "Keys must be unchangeable (hashable): str, int and tuple work, a list does not."
+          ]
+        }
+      ],
+      "try": {
+        "title": "Try it: word count",
+        "statement": "Read a sentence and print each word with how many times it appears, in alphabetical order.",
+        "expected": "For \"the cat the\": cat 1, then the 2"
+      }
+    },
+    "python.recursion": {
+      "language": "python",
+      "intro": "A **recursive** function calls itself on a smaller version of the same problem. It needs a **base case** that stops the calls.",
+      "sections": [
+        {
+          "heading": "1. Base case and recursive case",
+          "body": "Every recursive function has two parts: when to stop, and how to make the problem smaller.",
+          "code": [
+            "def factorial(n):",
+            "    if n <= 1:                    # base case",
+            "        return 1",
+            "    return n * factorial(n - 1)   # smaller problem",
+            "",
+            "print(factorial(5))"
+          ],
+          "output": "120",
+          "notes": [
+            "factorial(5) = 5 * factorial(4) = 5 * 4 * factorial(3) ... until factorial(1) returns 1."
+          ]
+        },
+        {
+          "heading": "2. How the calls unfold",
+          "body": "Each call waits for the smaller call to finish, like a stack of plates.",
+          "code": [
+            "def countdown(n):",
+            "    if n == 0:",
+            "        print(\"go!\")",
+            "        return",
+            "    print(n)",
+            "    countdown(n - 1)",
+            "",
+            "countdown(3)"
+          ],
+          "output": "3\n2\n1\ngo!",
+          "notes": [
+            "Python keeps every unfinished call on the **call stack** until its smaller call returns."
+          ]
+        },
+        {
+          "heading": "3. Recursion on lists and nested data",
+          "body": "Recursion shines when data contains smaller copies of itself, like nested lists or folders.",
+          "code": [
+            "def total(items):",
+            "    if not items:",
+            "        return 0",
+            "    return items[0] + total(items[1:])",
+            "",
+            "def depth(x):",
+            "    if not isinstance(x, list):",
+            "        return 0",
+            "    return 1 + max((depth(v) for v in x), default=0)",
+            "",
+            "print(total([4, 5, 6]))",
+            "print(depth([1, [2, [3]]]))"
+          ],
+          "output": "15\n3",
+          "notes": [
+            "The empty list is the natural base case for list recursion.",
+            "Nested structures (trees, JSON, folders) are where recursion is clearer than loops."
+          ]
+        },
+        {
+          "heading": "4. Common mistakes",
+          "body": "No base case, and repeating the same work many times.",
+          "code": [
+            "import sys",
+            "",
+            "def fib(n):",
+            "    if n < 2:",
+            "        return n",
+            "    return fib(n - 1) + fib(n - 2)",
+            "",
+            "print(fib(10))",
+            "print(sys.getrecursionlimit())"
+          ],
+          "output": "55\n1000",
+          "notes": [
+            "Without a base case you get RecursionError: Python stops after about 1000 nested calls.",
+            "Plain fib(n) recomputes the same values again and again: remember results (memoisation) or use a loop for large n."
+          ]
+        }
+      ],
+      "try": {
+        "title": "Try it: sum of digits",
+        "statement": "Write a recursive digit_sum(n) that adds the digits of n.",
+        "expected": "digit_sum(4721) is 14"
+      }
+    },
+    "python.oop": {
+      "language": "python",
+      "intro": "A **class** is a blueprint; an **object** is one thing built from it. The class bundles data (**attributes**) and actions (**methods**) that belong together.",
+      "sections": [
+        {
+          "heading": "1. A class with __init__",
+          "body": "`__init__` runs when an object is created and sets its starting attributes.",
+          "code": [
+            "class Account:",
+            "    def __init__(self, owner, balance=0):",
+            "        self.owner = owner",
+            "        self.balance = balance",
+            "",
+            "    def deposit(self, amount):",
+            "        self.balance += amount",
+            "",
+            "a = Account(\"Asha\")",
+            "a.deposit(500)",
+            "print(a.owner, a.balance)"
+          ],
+          "output": "Asha 500",
+          "notes": [
+            "`self` is the object the method is working on.",
+            "`a.deposit(500)` is the same as `Account.deposit(a, 500)`."
+          ]
+        },
+        {
+          "heading": "2. Many objects, one class",
+          "body": "Each object keeps its own attributes.",
+          "code": [
+            "class Counter:",
+            "    def __init__(self):",
+            "        self.value = 0",
+            "",
+            "    def tick(self):",
+            "        self.value += 1",
+            "        return self.value",
+            "",
+            "c1 = Counter()",
+            "c2 = Counter()",
+            "c1.tick()",
+            "c1.tick()",
+            "print(c1.value, c2.value)"
+          ],
+          "output": "2 0",
+          "notes": [
+            "Changing one object does not change the others."
+          ]
+        },
+        {
+          "heading": "3. Inheritance and __str__",
+          "body": "A child class reuses its parent's code and can **override** methods. `__str__` controls how an object prints.",
+          "code": [
+            "class Animal:",
+            "    def __init__(self, name):",
+            "        self.name = name",
+            "",
+            "    def speak(self):",
+            "        return \"...\"",
+            "",
+            "    def __str__(self):",
+            "        return f\"{self.name} says {self.speak()}\"",
+            "",
+            "class Dog(Animal):",
+            "    def speak(self):",
+            "        return \"woof\"",
+            "",
+            "print(Dog(\"Rex\"))",
+            "print(Animal(\"Generic\"))"
+          ],
+          "output": "Rex says woof\nGeneric says ...",
+          "notes": [
+            "`Dog(Animal)` means a Dog is an Animal and gets all its methods.",
+            "Override only what differs; everything else is inherited."
+          ]
+        },
+        {
+          "heading": "4. Common mistakes",
+          "body": "Attributes defined on the class are shared by every object.",
+          "code": [
+            "class Cart:",
+            "    items = []                 # shared by every cart!",
+            "",
+            "class SafeCart:",
+            "    def __init__(self):",
+            "        self.items = []        # one list per cart",
+            "",
+            "a, b = Cart(), Cart()",
+            "a.items.append(\"pen\")",
+            "print(b.items)",
+            "x, y = SafeCart(), SafeCart()",
+            "x.items.append(\"pen\")",
+            "print(y.items)"
+          ],
+          "output": "['pen']\n[]",
+          "notes": [
+            "Create per-object data in `__init__` with `self.`.",
+            "Forgetting `self` as the first parameter gives TypeError: takes 0 positional arguments but 1 was given."
+          ]
+        }
+      ],
+      "try": {
+        "title": "Try it: a Rectangle class",
+        "statement": "Write a Rectangle class with width and height, and methods area() and perimeter(). Print both for a 3 x 4 rectangle.",
+        "expected": "12 14"
+      }
+    },
+    "python.errors": {
+      "language": "python",
+      "intro": "An **exception** is Python's signal that something went wrong. `try`/`except` lets your program handle it instead of crashing.",
+      "sections": [
+        {
+          "heading": "1. try and except",
+          "body": "Put the line that can fail in `try`; handle the specific error in `except`.",
+          "code": [
+            "for text in [\"42\", \"abc\"]:",
+            "    try:",
+            "        n = int(text)",
+            "        print(\"number\", n)",
+            "    except ValueError:",
+            "        print(\"not a number:\", text)"
+          ],
+          "output": "number 42\nnot a number: abc",
+          "notes": [
+            "`int(\"abc\")` raises ValueError; the except block runs instead of the program crashing."
+          ]
+        },
+        {
+          "heading": "2. else and finally",
+          "body": "`else` runs when nothing failed; `finally` always runs, for clean-up.",
+          "code": [
+            "def divide(a, b):",
+            "    try:",
+            "        result = a / b",
+            "    except ZeroDivisionError:",
+            "        return \"cannot divide by zero\"",
+            "    else:",
+            "        return result",
+            "    finally:",
+            "        print(\"done\", a, b)",
+            "",
+            "print(divide(6, 3))",
+            "print(divide(1, 0))"
+          ],
+          "output": "done 6 3\n2.0\ndone 1 0\ncannot divide by zero",
+          "notes": [
+            "`finally` runs even when the function returns: use it to close files or connections."
+          ]
+        },
+        {
+          "heading": "3. Raising your own errors",
+          "body": "`raise` stops the function and reports a problem to the caller.",
+          "code": [
+            "def withdraw(balance, amount):",
+            "    if amount > balance:",
+            "        raise ValueError(\"insufficient balance\")",
+            "    return balance - amount",
+            "",
+            "try:",
+            "    withdraw(100, 500)",
+            "except ValueError as e:",
+            "    print(\"error:\", e)"
+          ],
+          "output": "error: insufficient balance",
+          "notes": [
+            "Raise an error when the input makes no sense, rather than returning a wrong answer."
+          ]
+        },
+        {
+          "heading": "4. Common mistakes",
+          "body": "Catching everything hides real bugs.",
+          "code": [
+            "data = {\"a\": 1}",
+            "try:",
+            "    print(data[\"b\"])",
+            "except KeyError as e:          # catch the specific error",
+            "    print(\"missing key\", e)",
+            "# except:  pass   <- hides every bug, never do this"
+          ],
+          "output": "missing key 'b'",
+          "notes": [
+            "A bare `except:` also catches typing mistakes, so bugs disappear silently.",
+            "Keep the `try` block small: only the lines that can actually fail."
+          ]
+        }
+      ],
+      "try": {
+        "title": "Try it: safe input",
+        "statement": "Keep asking for an age until the user types a whole number, then print it.",
+        "expected": "abc gives \"try again\"; 21 prints 21"
+      }
+    },
+    "python.comprehensions": {
+      "language": "python",
+      "intro": "A **comprehension** builds a list, set or dictionary in one line. A **generator** produces values one at a time, so it saves memory.",
+      "sections": [
+        {
+          "heading": "1. List comprehensions",
+          "body": "Read it as: give me this expression, for each item, if a condition holds.",
+          "code": [
+            "nums = [1, 2, 3, 4, 5]",
+            "squares = [n * n for n in nums]",
+            "evens = [n for n in nums if n % 2 == 0]",
+            "print(squares)",
+            "print(evens)"
+          ],
+          "output": "[1, 4, 9, 16, 25]\n[2, 4]",
+          "notes": [
+            "`[n * n for n in nums]` is a short way to write a loop that appends to a new list."
+          ]
+        },
+        {
+          "heading": "2. Dict and set comprehensions",
+          "body": "Curly braces build a dictionary (with `key: value`) or a set.",
+          "code": [
+            "words = [\"apple\", \"kiwi\", \"fig\"]",
+            "lengths = {w: len(w) for w in words}",
+            "print(lengths)",
+            "print(sorted({len(w) for w in words}))"
+          ],
+          "output": "{'apple': 5, 'kiwi': 4, 'fig': 3}\n[3, 4, 5]",
+          "notes": [
+            "A set comprehension removes duplicates automatically."
+          ]
+        },
+        {
+          "heading": "3. Generators",
+          "body": "`yield` hands out one value and pauses until the next one is asked for.",
+          "code": [
+            "def count_up(limit):",
+            "    n = 1",
+            "    while n <= limit:",
+            "        yield n",
+            "        n += 1",
+            "",
+            "for x in count_up(3):",
+            "    print(x)",
+            "print(sum(n * n for n in range(4)))"
+          ],
+          "output": "1\n2\n3\n14",
+          "notes": [
+            "Generators never build the whole list, so they work for huge or endless data.",
+            "`sum(n * n for n in ...)` uses a generator expression: round brackets, no list."
+          ]
+        },
+        {
+          "heading": "4. Common mistakes",
+          "body": "A generator can be used only once, and long comprehensions are hard to read.",
+          "code": [
+            "gen = (n for n in range(3))",
+            "print(list(gen))",
+            "print(list(gen))       # a generator is used up after one pass",
+            "matrix = [[1, 2], [3, 4]]",
+            "flat = [x for row in matrix for x in row]",
+            "print(flat)"
+          ],
+          "output": "[0, 1, 2]\n[]\n[1, 2, 3, 4]",
+          "notes": [
+            "Make a new generator (or a list) if you need the values twice.",
+            "If a comprehension needs several conditions or nested loops, a normal loop is clearer."
+          ]
+        }
+      ],
+      "try": {
+        "title": "Try it: vowels",
+        "statement": "Use a comprehension to collect the vowels in a word, then print how many there are.",
+        "expected": "For \"education\": 5"
+      }
+    },
+    "python.modules": {
+      "language": "python",
+      "intro": "A **module** is a Python file you can **import**. Python ships with many (math, random, collections), and `pip` installs more.",
+      "sections": [
+        {
+          "heading": "1. import and from",
+          "body": "`import math` loads a module; `from collections import Counter` takes one name from it.",
+          "code": [
+            "import math",
+            "from collections import Counter",
+            "",
+            "print(math.sqrt(16))",
+            "print(math.pi > 3)",
+            "print(Counter(\"hello\").most_common(1))"
+          ],
+          "output": "4.0\nTrue\n[('l', 2)]",
+          "notes": [
+            "Use `module.name` after `import module`, or the bare name after `from module import name`."
+          ]
+        },
+        {
+          "heading": "2. Your own module",
+          "body": "Any .py file is a module. Put shared functions in one file and import them elsewhere.",
+          "code": [
+            "# shapes.py",
+            "def area(w, h):",
+            "    return w * h",
+            "",
+            "# main.py would say: from shapes import area",
+            "print(area(3, 4))"
+          ],
+          "output": "12",
+          "notes": [
+            "Python runs a module's top-level code once, the first time it is imported.",
+            "Both files must be in the same folder (or in a package) for the import to find it."
+          ]
+        },
+        {
+          "heading": "3. __name__ and packages",
+          "body": "`if __name__ == \"__main__\":` runs code only when the file is run directly, not when it is imported.",
+          "code": [
+            "def main():",
+            "    print(\"running as a script\")",
+            "",
+            "if __name__ == \"__main__\":",
+            "    main()"
+          ],
+          "output": "running as a script",
+          "notes": [
+            "A **package** is a folder of modules; `pip install requests` adds a third-party package.",
+            "A virtual environment (`python -m venv .venv`) keeps each project's packages separate."
+          ]
+        },
+        {
+          "heading": "4. Common mistakes",
+          "body": "Name clashes and star imports cause confusing errors.",
+          "code": [
+            "import random",
+            "",
+            "random.seed(1)",
+            "print(random.randint(1, 6) in range(1, 7))",
+            "# Do not name your own file random.py: it would hide this module"
+          ],
+          "output": "True",
+          "notes": [
+            "Naming your file like a standard module (random.py, math.py) breaks the import.",
+            "`from module import *` hides where names come from: import only what you need."
+          ]
+        }
+      ],
+      "try": {
+        "title": "Try it: dice statistics",
+        "statement": "Use random and collections.Counter to roll a die 600 times and print how often each face appears.",
+        "expected": "Six counts, each close to 100"
+      }
+    },
+    "javascript.basics": {
+      "language": "javascript",
+      "intro": "JavaScript keeps values in variables made with **const** (cannot be reassigned) or **let** (can change). Its main types are number, string, boolean, null, undefined and object.",
+      "sections": [
+        {
+          "heading": "1. let and const",
+          "body": "Use `const` by default and `let` only when the value must change.",
+          "code": [
+            "const name = \"Asha\";",
+            "let score = 10;",
+            "score = score + 5;",
+            "console.log(name, score);",
+            "console.log(typeof name, typeof score);"
+          ],
+          "output": "Asha 15\nstring number",
+          "notes": [
+            "`typeof` tells you a value's type.",
+            "Avoid the old `var`: it ignores block scope."
+          ]
+        },
+        {
+          "heading": "2. Operators and comparison",
+          "body": "Arithmetic works as in maths. Compare with `===`, which also checks the type.",
+          "code": [
+            "console.log(7 / 2, 7 % 2, 2 ** 3);",
+            "console.log(5 === 5, 5 === \"5\");",
+            "console.log(5 == \"5\");   // loose: converts types first",
+            "console.log(true && false, true || false, !true);"
+          ],
+          "output": "3.5 1 8\ntrue false\ntrue\nfalse true false",
+          "notes": [
+            "There is one number type: `7 / 2` is 3.5, not 3.",
+            "`&&` is and, `||` is or, `!` is not."
+          ]
+        },
+        {
+          "heading": "3. Strings and template literals",
+          "body": "Backticks make a **template literal**: put values inside with `${...}`.",
+          "code": [
+            "const first = \"Ravi\";",
+            "console.log(`Hello, ${first}! You have ${first.length} letters.`);",
+            "console.log(Number(\"42\") + 1, String(7) + \"1\");",
+            "console.log(first.toUpperCase(), first.includes(\"av\"));"
+          ],
+          "output": "Hello, Ravi! You have 4 letters.\n43 71\nRAVI true",
+          "notes": [
+            "Convert text to a number with `Number()` before doing maths."
+          ]
+        },
+        {
+          "heading": "4. Common mistakes",
+          "body": "JavaScript converts types silently, which causes surprising results.",
+          "code": [
+            "console.log(\"5\" + 1);     // + joins strings",
+            "console.log(\"5\" - 1);     // - converts to a number",
+            "console.log(0.1 + 0.2 === 0.3);",
+            "let total;                 // declared, no value yet",
+            "console.log(total);"
+          ],
+          "output": "51\n4\nfalse\nundefined",
+          "notes": [
+            "Always use `===`; `==` converts types and surprises you.",
+            "`const` stops reassignment, but a const array or object can still be changed inside."
+          ]
+        }
+      ],
+      "try": {
+        "title": "Try it: temperature converter",
+        "statement": "Convert 37 degrees Celsius to Fahrenheit (F = C * 9 / 5 + 32) and print it with a template literal.",
+        "expected": "37°C is 98.6°F"
+      }
+    },
+    "javascript.functions": {
+      "language": "javascript",
+      "intro": "Functions are values in JavaScript: you can store them, pass them and return them. A **closure** is a function that remembers the variables from where it was created.",
+      "sections": [
+        {
+          "heading": "1. Three ways to write a function",
+          "body": "A function declaration, a function expression and an **arrow function** all do the same job.",
+          "code": [
+            "function add(a, b) {",
+            "  return a + b;",
+            "}",
+            "const multiply = function (a, b) {",
+            "  return a * b;",
+            "};",
+            "const square = (n) => n * n;",
+            "console.log(add(2, 3), multiply(2, 3), square(4));"
+          ],
+          "output": "5 6 16",
+          "notes": [
+            "An arrow function with no braces returns its expression automatically."
+          ]
+        },
+        {
+          "heading": "2. Passing functions",
+          "body": "Because functions are values, you can hand one to another function.",
+          "code": [
+            "const nums = [1, 2, 3];",
+            "const doubled = nums.map((n) => n * 2);",
+            "console.log(doubled);",
+            "function apply(fn, value) {",
+            "  return fn(value);",
+            "}",
+            "console.log(apply(Math.sqrt, 49));"
+          ],
+          "output": "[ 2, 4, 6 ]\n7",
+          "notes": [
+            "A function passed to another is called a **callback**: `map` calls it once per item."
+          ]
+        },
+        {
+          "heading": "3. Closures",
+          "body": "An inner function keeps access to the variables of the function that made it, even after that function returned.",
+          "code": [
+            "function makeCounter() {",
+            "  let count = 0;",
+            "  return () => {",
+            "    count += 1;",
+            "    return count;",
+            "  };",
+            "}",
+            "const next = makeCounter();",
+            "next();",
+            "console.log(next(), next());",
+            "const other = makeCounter();",
+            "console.log(other());"
+          ],
+          "output": "2 3\n1",
+          "notes": [
+            "Each call to makeCounter creates a fresh `count` that only its returned function can reach.",
+            "Closures power event handlers, React hooks and private state."
+          ]
+        },
+        {
+          "heading": "4. Common mistakes",
+          "body": "Arrow functions with braces need an explicit return.",
+          "code": [
+            "function greet(name = \"friend\") {",
+            "  return `Hi, ${name}`;",
+            "}",
+            "console.log(greet());",
+            "const noReturn = (n) => { n * 2; };   // braces: needs return",
+            "const withReturn = (n) => n * 2;",
+            "console.log(noReturn(4), withReturn(4));"
+          ],
+          "output": "Hi, friend\nundefined 8",
+          "notes": [
+            "`(n) => { n * 2; }` returns undefined: write `return n * 2;` or drop the braces.",
+            "Default parameters (`name = \"friend\"`) replace `undefined` arguments."
+          ]
+        }
+      ],
+      "try": {
+        "title": "Try it: once",
+        "statement": "Write once(fn) that returns a new function which runs fn only the first time it is called.",
+        "expected": "The first call runs fn; later calls return undefined"
+      }
+    },
+    "javascript.arrays-objects": {
+      "language": "javascript",
+      "intro": "An **array** is an ordered list; an **object** groups named properties. `map`, `filter` and `reduce` transform arrays without writing loops by hand.",
+      "sections": [
+        {
+          "heading": "1. Arrays",
+          "body": "Arrays grow with `push` and are indexed from 0.",
+          "code": [
+            "const fruits = [\"apple\", \"mango\"];",
+            "fruits.push(\"kiwi\");",
+            "console.log(fruits.length, fruits[0], fruits.at(-1));",
+            "console.log(fruits.indexOf(\"mango\"), fruits.includes(\"fig\"));"
+          ],
+          "output": "3 apple kiwi\n1 false",
+          "notes": [
+            "`at(-1)` reads the last item.",
+            "`indexOf` returns -1 when the item is missing."
+          ]
+        },
+        {
+          "heading": "2. map, filter, reduce",
+          "body": "`map` changes every item, `filter` keeps some, `reduce` combines them into one value.",
+          "code": [
+            "const prices = [120, 40, 300];",
+            "console.log(prices.map((p) => p * 2));",
+            "console.log(prices.filter((p) => p > 100));",
+            "console.log(prices.reduce((sum, p) => sum + p, 0));"
+          ],
+          "output": "[ 240, 80, 600 ]\n[ 120, 300 ]\n460",
+          "notes": [
+            "`map` and `filter` return new arrays; the original is unchanged.",
+            "Always give `reduce` a starting value (the `0`)."
+          ]
+        },
+        {
+          "heading": "3. Objects and destructuring",
+          "body": "Objects map names to values. **Destructuring** copies properties into variables.",
+          "code": [
+            "const user = { name: \"Asha\", age: 21 };",
+            "user.city = \"Chennai\";",
+            "console.log(user.name, user[\"age\"]);",
+            "const { name, city } = user;",
+            "console.log(`${name} lives in ${city}`);",
+            "console.log(Object.keys(user));"
+          ],
+          "output": "Asha 21\nAsha lives in Chennai\n[ 'name', 'age', 'city' ]",
+          "notes": [
+            "Use `user[key]` when the property name is in a variable."
+          ]
+        },
+        {
+          "heading": "4. Common mistakes",
+          "body": "Number sorting and accidental sharing.",
+          "code": [
+            "const a = [3, 1, 10, 2];",
+            "console.log([...a].sort());                // sorts as text!",
+            "console.log([...a].sort((x, y) => x - y));",
+            "const same = a;                            // not a copy",
+            "same.push(0);",
+            "console.log(a.length);"
+          ],
+          "output": "[ 1, 10, 2, 3 ]\n[ 1, 2, 3, 10 ]\n5",
+          "notes": [
+            "`sort()` without a compare function sorts numbers as strings.",
+            "Assigning an array or object copies the reference, not the data: use `[...a]` or `{ ...obj }` to copy."
+          ]
+        }
+      ],
+      "try": {
+        "title": "Try it: cart total",
+        "statement": "Given items like { name, price, qty }, use reduce to print the cart total.",
+        "expected": "For pen 10 x 3 and book 120 x 1: 150"
+      }
+    },
+    "javascript.async": {
+      "language": "javascript",
+      "intro": "Some work takes time: reading a file, calling an API. A **Promise** stands for a value that will arrive later; **async/await** lets you write that code top to bottom.",
+      "sections": [
+        {
+          "heading": "1. A Promise",
+          "body": "A Promise is resolved later; `.then` runs your code when the value arrives.",
+          "code": [
+            "const wait = (ms, value) => new Promise((resolve) => setTimeout(() => resolve(value), ms));",
+            "wait(100, \"ready\").then((v) => console.log(v));",
+            "console.log(\"waiting...\");"
+          ],
+          "output": "waiting...\nready",
+          "notes": [
+            "`.then` runs later, so the line after it prints first."
+          ]
+        },
+        {
+          "heading": "2. async and await",
+          "body": "Inside an `async` function, `await` pauses until the Promise has its value.",
+          "code": [
+            "const wait = (ms, value) => new Promise((resolve) => setTimeout(() => resolve(value), ms));",
+            "async function main() {",
+            "  console.log(\"start\");",
+            "  const a = await wait(50, 2);",
+            "  const b = await wait(50, 3);",
+            "  console.log(\"sum\", a + b);",
+            "}",
+            "main();"
+          ],
+          "output": "start\nsum 5",
+          "notes": [
+            "`await` only works inside an `async` function (or at the top of a module).",
+            "An async function always returns a Promise."
+          ]
+        },
+        {
+          "heading": "3. Errors and running in parallel",
+          "body": "Catch rejected Promises with try/catch; run independent work together with `Promise.all`.",
+          "code": [
+            "const fail = () => Promise.reject(new Error(\"network down\"));",
+            "const wait = (ms, v) => new Promise((r) => setTimeout(() => r(v), ms));",
+            "async function main() {",
+            "  try {",
+            "    await fail();",
+            "  } catch (e) {",
+            "    console.log(\"caught:\", e.message);",
+            "  }",
+            "  const results = await Promise.all([wait(30, \"a\"), wait(10, \"b\")]);",
+            "  console.log(results);",
+            "}",
+            "main();"
+          ],
+          "output": "caught: network down\n[ 'a', 'b' ]",
+          "notes": [
+            "`Promise.all` keeps the results in the order you passed them, not the order they finished."
+          ]
+        },
+        {
+          "heading": "4. Common mistakes",
+          "body": "Forgetting `await` gives you the Promise instead of the value.",
+          "code": [
+            "const wait = (ms, v) => new Promise((r) => setTimeout(() => r(v), ms));",
+            "async function main() {",
+            "  const p = wait(10, 5);",
+            "  console.log(p instanceof Promise);   // forgot await: a Promise, not 5",
+            "  console.log(await p);",
+            "}",
+            "main();"
+          ],
+          "output": "true\n5",
+          "notes": [
+            "If you print `[object Promise]` or `Promise { <pending> }`, an `await` is missing.",
+            "An unhandled rejected Promise crashes Node: always catch errors."
+          ]
+        }
+      ],
+      "try": {
+        "title": "Try it: two users at once",
+        "statement": "Write an async function that waits for two fake API calls with Promise.all and prints both names.",
+        "expected": "Asha Ravi"
+      }
+    },
+    "javascript.dom": {
+      "language": "javascript",
+      "intro": "The **DOM** is the web page as objects that JavaScript can read and change. You find elements, change them, and react to **events** such as clicks. These examples run in a browser page, not in Node.",
+      "sections": [
+        {
+          "heading": "1. Finding and changing elements",
+          "body": "`document.querySelector` finds the first element that matches a CSS selector.",
+          "code": [
+            "// HTML: <h1 id=\"title\">Hello</h1>",
+            "const title = document.querySelector(\"#title\");",
+            "title.textContent = \"Welcome, Asha\";",
+            "title.classList.add(\"highlight\");"
+          ],
+          "output": null,
+          "notes": [
+            "querySelector takes any CSS selector: `#id`, `.class`, `button`.",
+            "Use `textContent` for text; `innerHTML` with user input can run an attacker's code."
+          ]
+        },
+        {
+          "heading": "2. Events",
+          "body": "`addEventListener` runs your function every time the event happens.",
+          "code": [
+            "// HTML: <button id=\"like\">Like</button> <span id=\"count\">0</span>",
+            "const button = document.querySelector(\"#like\");",
+            "const count = document.querySelector(\"#count\");",
+            "let likes = 0;",
+            "button.addEventListener(\"click\", () => {",
+            "  likes += 1;",
+            "  count.textContent = likes;",
+            "});"
+          ],
+          "output": null,
+          "notes": [
+            "Common events: click, input, submit, keydown.",
+            "The page changes only where you change the DOM; nothing reloads."
+          ]
+        },
+        {
+          "heading": "3. Creating elements from data",
+          "body": "Build elements with `createElement` and add them with `append`.",
+          "code": [
+            "// HTML: <ul id=\"skills\"></ul>",
+            "const items = [\"Python\", \"Java\", \"SQL\"];",
+            "const list = document.querySelector(\"#skills\");",
+            "for (const item of items) {",
+            "  const li = document.createElement(\"li\");",
+            "  li.textContent = item;",
+            "  list.append(li);",
+            "}"
+          ],
+          "output": null,
+          "notes": [
+            "This is how lists, tables and cards are drawn from data you fetched."
+          ]
+        },
+        {
+          "heading": "4. Common mistakes",
+          "body": "Running before the page exists, and forms that reload the page.",
+          "code": [
+            "// Script runs before the HTML exists: querySelector returns null.",
+            "// Fix: put <script> at the end of <body>, use defer, or wait:",
+            "document.addEventListener(\"DOMContentLoaded\", () => {",
+            "  const form = document.querySelector(\"form\");",
+            "  form.addEventListener(\"submit\", (event) => {",
+            "    event.preventDefault();   // stop the page reloading",
+            "    console.log(\"submitted\");",
+            "  });",
+            "});"
+          ],
+          "output": null,
+          "notes": [
+            "`Cannot read properties of null` usually means the element was not found.",
+            "Call `event.preventDefault()` in a submit handler, or the browser reloads the page."
+          ]
+        }
+      ],
+      "try": {
+        "title": "Try it: a to-do list",
+        "statement": "Make an input and an Add button; each click adds the typed text as a new list item and clears the input.",
+        "expected": "Typing \"Read\" and clicking Add shows a new item: Read"
+      }
+    },
+    "javascript.modules": {
+      "language": "javascript",
+      "intro": "**Modules** split code into files. Each file `export`s what others may use and `import`s what it needs. Tools like Vite then bundle the modules for the browser.",
+      "sections": [
+        {
+          "heading": "1. export and import",
+          "body": "Mark what a file shares with `export`; bring it in elsewhere with `import`.",
+          "code": [
+            "// math.js",
+            "export function add(a, b) {",
+            "  return a + b;",
+            "}",
+            "export const PI = 3.14159;",
+            "export default function square(n) {",
+            "  return n * n;",
+            "}",
+            "",
+            "// main.js",
+            "import square, { add, PI } from \"./math.js\";",
+            "console.log(add(2, 3), square(4), PI);"
+          ],
+          "output": "5 16 3.14159",
+          "notes": [
+            "Anything not exported stays private to its file.",
+            "Run with `node main.js` when package.json has `\"type\": \"module\"`."
+          ]
+        },
+        {
+          "heading": "2. Named and default exports",
+          "body": "A file has at most one **default** export and any number of **named** exports.",
+          "code": [
+            "// main.js",
+            "import square from \"./math.js\";           // default: any name works",
+            "import { add as plus } from \"./math.js\";  // named: rename with as",
+            "console.log(plus(1, 1), square(3));"
+          ],
+          "output": "2 9",
+          "notes": [
+            "Named imports must match the exported name (or rename with `as`)."
+          ]
+        },
+        {
+          "heading": "3. npm packages and tooling",
+          "body": "`npm install` adds a package from the registry; you import it by its name.",
+          "code": [
+            "// terminal: npm install dayjs",
+            "import dayjs from \"dayjs\";",
+            "console.log(dayjs(\"2026-01-15\").format(\"DD MMM YYYY\"));"
+          ],
+          "output": "15 Jan 2026",
+          "notes": [
+            "package.json lists your dependencies; node_modules holds them (never commit it).",
+            "Vite runs a dev server and bundles your modules for production with `npm run build`."
+          ]
+        },
+        {
+          "heading": "4. Common mistakes",
+          "body": "Most module errors come from configuration, not code.",
+          "code": [
+            "// 1. Node needs \"type\": \"module\" in package.json (or a .mjs file) to use import.",
+            "// 2. In the browser, write the extension: \"./math.js\", not \"./math\".",
+            "// 3. Load your entry file as a module:",
+            "//    <script type=\"module\" src=\"main.js\"></script>",
+            "// 4. Two modules importing each other (a cycle) can see undefined values."
+          ],
+          "output": null,
+          "notes": [
+            "`Cannot use import statement outside a module` means \"type\": \"module\" or type=\"module\" is missing."
+          ]
+        }
+      ],
+      "try": {
+        "title": "Try it: split a file",
+        "statement": "Move a helper function into utils.js, export it, and import it in main.js.",
+        "expected": "main.js prints the same result as before"
+      }
+    }
+  }
+}

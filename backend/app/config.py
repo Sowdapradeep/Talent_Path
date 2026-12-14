@@ -1,0 +1,54 @@
+"""Runtime settings, read once from environment variables (prefix TALENTPATH_)."""
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+
+
+@dataclass(frozen=True)
+class Settings:
+    env: str = field(default_factory=lambda: os.getenv("TALENTPATH_ENV", "development"))
+    database_url: str = field(
+        default_factory=lambda: os.getenv("TALENTPATH_DATABASE_URL", "sqlite:///./talentpath.db")
+    )
+    jwt_secret: str = field(default_factory=lambda: os.getenv("TALENTPATH_JWT_SECRET", "dev-only-secret-change-me-before-any-deployment"))
+    jwt_minutes: int = field(default_factory=lambda: int(os.getenv("TALENTPATH_JWT_MINUTES", "720")))
+    # AI provider: "fake" (deterministic, no key needed) or "live" (Grok main, Gemini backup;
+    # each used only when its API key is set). Any value other than "fake" means live.
+    llm_provider: str = field(default_factory=lambda: os.getenv("TALENTPATH_LLM", "fake"))
+    xai_api_key: str = field(default_factory=lambda: os.getenv("XAI_API_KEY", ""))
+    xai_model: str = field(default_factory=lambda: os.getenv("XAI_MODEL", "grok-4"))
+    xai_base_url: str = field(default_factory=lambda: os.getenv("XAI_BASE_URL", "https://api.x.ai/v1"))
+    gemini_api_key: str = field(default_factory=lambda: os.getenv("GEMINI_API_KEY", ""))
+    gemini_model: str = field(default_factory=lambda: os.getenv("GEMINI_MODEL", "gemini-2.5-flash"))
+    # Code execution: "local" (development only) or "judge0"
+    code_runner: str = field(default_factory=lambda: os.getenv("TALENTPATH_CODE_RUNNER", "local"))
+    judge0_url: str = field(default_factory=lambda: os.getenv("JUDGE0_URL", "http://judge0:2358"))
+    # Event bus: "memory" (in-process, deterministic) or "redis"
+    event_bus: str = field(default_factory=lambda: os.getenv("TALENTPATH_EVENT_BUS", "memory"))
+    redis_url: str = field(default_factory=lambda: os.getenv("REDIS_URL", "redis://redis:6379/0"))
+    whisper_url: str = field(default_factory=lambda: os.getenv("WHISPER_URL", ""))
+    # Embeddings for RAG: a Text Embeddings Inference server running BAAI/bge-m3 (production);
+    # empty = deterministic hashing embedder (development and tests)
+    embeddings_url: str = field(default_factory=lambda: os.getenv("EMBEDDINGS_URL", ""))
+    # xAPI Learning Record Store (C23). Empty URL = statements stay in the Evidence table only.
+    lrs_url: str = field(default_factory=lambda: os.getenv("LRS_URL", ""))
+    lrs_api_key: str = field(default_factory=lambda: os.getenv("LRS_API_KEY", ""))
+    lrs_api_secret: str = field(default_factory=lambda: os.getenv("LRS_API_SECRET", ""))
+    # Service token for the MCP endpoint (C20). Empty = the /mcp endpoint refuses tool calls.
+    mcp_token: str = field(default_factory=lambda: os.getenv("TALENTPATH_MCP_TOKEN", ""))
+    # Browser origins allowed to call the API directly, comma-separated (for example the Netlify site).
+    cors_origins: tuple[str, ...] = field(default_factory=lambda: tuple(
+        o.strip().rstrip("/") for o in os.getenv("TALENTPATH_CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173").split(",")
+        if o.strip()))
+    # Create the synthetic demo accounts (known password) at start-up. Switch off on a public deployment.
+    seed_demo: bool = field(default_factory=lambda: os.getenv("TALENTPATH_SEED_DEMO", "true").lower() in ("1", "true", "yes"))
+    # Judge0 authentication token (Judge0's AUTHN_TOKEN), sent as X-Auth-Token. Empty = no header.
+    judge0_auth_token: str = field(default_factory=lambda: os.getenv("JUDGE0_AUTH_TOKEN", ""))
+
+    @property
+    def is_production(self) -> bool:
+        return self.env == "production"
+
+
+settings = Settings()

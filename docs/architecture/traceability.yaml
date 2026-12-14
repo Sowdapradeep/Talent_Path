@@ -1,0 +1,216 @@
+# Traceability matrix: architecture document <-> code <-> tests.
+# Checked by scripts/check_sync.py (CI). Status values:
+#   implemented — built and covered by automated tests
+#   partial     — built and tested for the development configuration; the noted part is not yet exercised
+#   planned     — designed in the document, not built yet
+# The "Current implementation limitations" table in ARCHITECTURE.md Section 6 is generated from this file.
+
+components:
+  - id: C01
+    name: Web client
+    section: "4.2"
+    status: implemented
+    code: [frontend/src/main.tsx, frontend/src/components/Layout.tsx, frontend/src/components/toast.tsx, frontend/src/components/charts.tsx, frontend/src/components/ui/primitives.tsx, frontend/src/pages/, frontend/src/lib/api.ts, frontend/src/lib/topics.ts, frontend/src/lib/theme.ts, frontend/src/components/SearchPalette.tsx, frontend/src/pages/ActivityPage.tsx]
+    tests: [frontend/e2e/journeys.spec.ts]
+  - id: C02
+    name: REST API
+    section: "4.2"
+    status: implemented
+    code: [backend/app/main.py, backend/app/api/deps.py, backend/app/api/routes/, backend/app/core/errors.py, backend/app/config.py]
+    tests: [backend/tests/test_access_policy.py, backend/tests/test_learning_journey.py]
+  - id: C03
+    name: Authentication & RBAC (college scope, Assessment Mode lock)
+    section: "5.3"
+    status: implemented
+    code: [backend/app/core/access.py, backend/app/api/security.py]
+    tests: [backend/tests/test_access_policy.py, backend/tests/test_topic_checks.py]
+  - id: C04
+    name: Catalog & knowledge graph
+    section: "4.2"
+    status: partial
+    limitation: Catalog is authored seed data informed by ESCO/O*NET; automated ESCO/O*NET import is planned.
+    code: [backend/app/core/catalog.py, backend/app/core/knowledge_graph.py, backend/app/data/catalog.json]
+    tests: [backend/tests/test_learning_journey.py]
+  - id: C05
+    name: Recommendation (entry option 3)
+    section: "4.2"
+    status: implemented
+    code: [backend/app/core/recommendation.py]
+    tests: [backend/tests/test_learning_journey.py]
+  - id: C06
+    name: Skill profile & concept mastery
+    section: "4.2"
+    status: implemented
+    code: [backend/app/core/profiling.py, backend/app/core/mastery.py, backend/app/api/routes/auth.py, frontend/src/components/AboutYouCard.tsx]
+    tests: [backend/tests/test_mastery_and_weakness.py, backend/tests/test_verification_flow.py, backend/tests/test_studio_workspace.py]
+  - id: C07
+    name: Assessment engine (adaptive diagnostic, independent assessment)
+    section: "4.2"
+    status: partial
+    limitation: Coding items (in the diagnostic and in practical verification) cover the executable technologies, Python and JavaScript; other technologies are assessed with option items only.
+    code: [backend/app/core/assessment.py, backend/app/data/questions.json, backend/app/data/problems.json, frontend/src/pages/DiagnosticPage.tsx, frontend/src/pages/AssessmentPage.tsx, frontend/src/components/Proctor.tsx, frontend/src/components/QuestionText.tsx, backend/app/core/topic_check.py, backend/app/core/help_review.py, backend/app/api/routes/checks.py, frontend/src/pages/CheckPage.tsx]
+    tests: [backend/tests/test_learning_journey.py, backend/tests/test_verification_flow.py, backend/tests/test_diagnostic_coding.py, backend/tests/test_proctoring.py, backend/tests/test_topic_checks.py, frontend/e2e/journeys.spec.ts]
+  - id: C08
+    name: Gap analysis
+    section: "4.2"
+    status: implemented
+    code: [backend/app/core/gap_analysis.py]
+    tests: [backend/tests/test_learning_journey.py]
+  - id: C09
+    name: Roadmap scheduler
+    section: "4.2"
+    status: implemented
+    code: [backend/app/core/roadmap.py, backend/app/core/profiling.py, frontend/src/pages/RoadmapPage.tsx]
+    tests: [backend/tests/test_learning_journey.py, backend/tests/test_adaptive_loop.py, backend/tests/test_studio_home.py, backend/tests/test_topic_checks.py]
+  - id: C10
+    name: Learning Studio shared context
+    section: "4.2"
+    status: implemented
+    code: [backend/app/core/studio.py, backend/app/api/routes/studio.py, frontend/src/features/studio/StudioPage.tsx, frontend/src/features/studio/StudioLauncher.tsx, frontend/src/features/studio/Markdown.tsx, backend/app/data/starters.json, backend/app/data/lessons.json, backend/app/data/why.json, backend/app/core/notes_export.py, backend/app/core/section_pack.py]
+    tests: [backend/tests/test_adaptive_loop.py, backend/tests/test_studio_workspace.py, backend/tests/test_studio_home.py, frontend/e2e/journeys.spec.ts]
+  - id: C11
+    name: Code runner
+    section: "5.7"
+    status: partial
+    limitation: The local development runner is tested; the Judge0 adapter (request, decoding, retry, service-fault handling) is tested against a stand-in Judge0, not yet a real Judge0 server.
+    code: [backend/app/core/code_runner.py]
+    tests: [backend/tests/test_code_runner.py, backend/tests/test_service_adapters.py]
+  - id: C12
+    name: Weakness detection
+    section: "4.2"
+    status: implemented
+    code: [backend/app/core/weakness.py]
+    tests: [backend/tests/test_mastery_and_weakness.py, backend/tests/test_adaptive_loop.py]
+  - id: C13
+    name: Viva engine
+    section: "4.5"
+    status: implemented
+    code: [backend/app/core/viva.py, backend/app/core/viva_plan.py, frontend/src/features/viva/VivaPage.tsx]
+    tests: [backend/tests/test_verification_flow.py, backend/tests/test_proctoring.py]
+  - id: C14
+    name: Verification
+    section: "4.5"
+    status: implemented
+    code: [backend/app/core/verification.py, backend/app/core/policy.py]
+    tests: [backend/tests/test_verification_flow.py, backend/tests/test_proctoring.py]
+  - id: C15
+    name: Talent selection
+    section: "4.3"
+    status: implemented
+    code: [backend/app/core/talent_selection.py, frontend/src/pages/manager/ProjectsPage.tsx]
+    tests: [backend/tests/test_manager_and_agents.py]
+  - id: C16
+    name: Analytics
+    section: "4.2"
+    status: implemented
+    code: [backend/app/core/analytics.py]
+    tests: [backend/tests/test_manager_and_agents.py, backend/tests/test_access_policy.py]
+  - id: C17
+    name: LLM provider
+    section: "4.2"
+    status: partial
+    limitation: Grok (main) then Gemini (backup) then curated content is tested with stand-in HTTP responses; it has not yet run against the live xAI and Gemini APIs (needs XAI_API_KEY and GEMINI_API_KEY).
+    code: [backend/app/ai/llm.py, backend/app/ai/teaching.py, backend/app/ai/reply_format.py]
+    tests: [backend/tests/test_adaptive_loop.py, backend/tests/test_llm_chain.py, backend/tests/test_topic_checks.py]
+  - id: C18
+    name: Event bus
+    section: "5.2"
+    status: partial
+    limitation: The Redis Streams bus (delivery, retry, dead letter, replica takeover, API + separate worker) is tested against an in-memory Redis (fakeredis); it has not yet run against a real Redis server.
+    code: [backend/app/agents/bus.py, backend/app/agents/worker.py, backend/app/main.py]
+    tests: [backend/tests/test_learning_journey.py, backend/tests/test_redis_bus.py]
+  - id: C19
+    name: A2A layer (Agent Cards, JSON-RPC message/send)
+    section: "5.2"
+    status: implemented
+    code: [backend/app/agents/a2a.py, backend/app/api/routes/agents.py]
+    tests: [backend/tests/test_manager_and_agents.py]
+  - id: C20
+    name: MCP tool registry
+    section: "5.2"
+    status: implemented
+    code: [backend/app/agents/mcp_tools.py, backend/app/agents/tools.py, backend/app/api/mcp.py]
+    tests: [backend/tests/test_manager_and_agents.py, backend/tests/test_mcp_protocol.py]
+  - id: C21
+    name: Seven agents and runtime
+    section: "4.2"
+    status: implemented
+    code: [backend/app/agents/base.py, backend/app/agents/runtime.py]
+    tests: [backend/tests/test_learning_journey.py, backend/tests/test_adaptive_loop.py]
+  - id: C22
+    name: Persistence
+    section: "5.1"
+    status: partial
+    limitation: Tests and development use SQLite; PostgreSQL + pgvector run in the Docker Compose deployment.
+    code: [backend/app/db/models.py, backend/app/db/session.py, backend/alembic/env.py, backend/app/seed.py]
+    tests: [backend/tests/test_learning_journey.py]
+  - id: C23
+    name: Activity log (xAPI)
+    section: "5.5"
+    status: partial
+    limitation: Forwarding to SQL LRS is built and tested against a stand-in LRS; it has not yet run against a real SQL LRS container.
+    code: [backend/app/core/xapi.py, backend/app/core/lrs.py, backend/app/agents/worker.py]
+    tests: [backend/tests/test_mastery_and_weakness.py, backend/tests/test_lrs.py]
+  - id: C24
+    name: Real-time channel (WebSocket)
+    section: "5.2"
+    status: implemented
+    code: [backend/app/api/ws.py]
+    tests: [backend/tests/test_realtime.py]
+  - id: C25
+    name: Content retrieval (RAG)
+    section: "5.7"
+    status: partial
+    limitation: Hybrid retrieval is tested with the hashing embedder and a stand-in embedding service; it has not yet run against the BGE-M3 service. Similarity is computed in the application over the curated corpus; a pgvector index is planned for when content grows beyond it.
+    code: [backend/app/core/rag.py]
+    tests: [backend/tests/test_adaptive_loop.py, backend/tests/test_rag.py, backend/tests/test_studio_workspace.py]
+  - id: C26
+    name: Speech services
+    section: "5.7"
+    status: partial
+    limitation: Browser TTS and browser speech recognition work; the Whisper adapter (retry, limits, errors) is tested against a stand-in service, not yet a real Whisper server.
+    code: [backend/app/ai/speech.py, frontend/src/features/viva/VivaPage.tsx]
+    tests: [backend/tests/test_verification_flow.py, backend/tests/test_service_adapters.py]
+  - id: C27
+    name: Cloud deployment (AWS)
+    section: "4.6"
+    status: planned
+    limitation: The AWS layout (ECS, RDS, ElastiCache, CloudFront, Secrets Manager) is designed; infrastructure-as-code is not written. The container images and Compose stack it builds on exist.
+    code: [docker-compose.yml, backend/Dockerfile, frontend/Dockerfile]
+
+agents:
+  - id: A1
+    name: Skill Profiling Agent
+    status: implemented
+    code: [backend/app/agents/skill_profiling.py]
+    tests: [backend/tests/test_learning_journey.py]
+  - id: A2
+    name: Role and Gap Analysis Agent
+    status: implemented
+    code: [backend/app/agents/role_gap.py]
+    tests: [backend/tests/test_learning_journey.py, backend/tests/test_manager_and_agents.py]
+  - id: A3
+    name: Learning Path Agent
+    status: implemented
+    code: [backend/app/agents/learning_path.py]
+    tests: [backend/tests/test_learning_journey.py, backend/tests/test_adaptive_loop.py]
+  - id: A4
+    name: Content Curation and Tutor Agent
+    status: implemented
+    code: [backend/app/agents/tutor.py]
+    tests: [backend/tests/test_adaptive_loop.py]
+  - id: A5
+    name: Assessment Agent
+    status: implemented
+    code: [backend/app/agents/assessment_agent.py]
+    tests: [backend/tests/test_verification_flow.py]
+  - id: A6
+    name: Coach Agent
+    status: implemented
+    code: [backend/app/agents/coach.py]
+    tests: [backend/tests/test_adaptive_loop.py]
+  - id: A7
+    name: Analytics Agent
+    status: implemented
+    code: [backend/app/agents/analytics_agent.py]
+    tests: [backend/tests/test_manager_and_agents.py]

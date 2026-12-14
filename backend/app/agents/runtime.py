@@ -1,0 +1,115 @@
+"""Agent runtime: wires the seven agents to the event bus and the MCP tool registry.
+
+Per event and agent: idempotency check (EventLog) → handler in its own transaction →
+commit → only then publish the agent's follow-up events (outbox ordering, Section 5.6)."""
+from __future__ import annotations
+
+import logging
+from datetime import timedelta
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session, sessionmaker
+
+from app.agents.analytics_agent import AnalyticsAgent
+from app.agents.assessment_agent import AssessmentAgent
+from app.agents.base import Agent, AgentContext
+from app.agents.bus import Event, InMemoryBus, RedisStreamsBus
+from app.agents.coach import CoachAgent
+from app.agents.learning_path import LearningPathAgent
+from app.agents.role_gap import RoleGapAgent
+from app.agents.skill_profiling import SkillProfilingAgent
+from app.agents.tools import build_registry
+from app.agents.tutor import TutorAgent
+from app.ai.llm import LLMProvider, get_llm
+from app.config import settings
+from app.db.models import EventLog, utcnow
+
+log = logging.getLogger(__name__)
+
+NOTIFY_TOPICS = {"diagnostic.ready", "roadmap.created", "roadmap.modified", "exercise.generated", "mentor.escalated",
+                 "viva.ready", "competency.verified", "competency.not_met", "recommendations.ready",
+                 "candidates.ranked"}
+
+
+class AgentRuntime:
+    def __init__(self, session_factory: sessionmaker, bus=None, llm: LLMProvider | None = None) -> None:
+        self.session_factory = session_factory
+        self.bus = bus or (RedisStreamsBus(settings.redis_url) if settings.event_bus == "redis" else InMemoryBus())
+        self.llm = llm or get_llm()
+        self.registry = build_registry(self.llm)
+        self.agents: dict[str, Agent] = {}
+        for agent in (SkillProfilingAgent(), RoleGapAgent(), LearningPathAgent(), TutorAgent(), AssessmentAgent(),
+                      CoachAgent(), AnalyticsAgent()):
+            self.register(agent)
+
+    def register(self, agent: Agent) -> None:
+        self.agents[agent.name] = agent
+        self.registry.grant(agent.name, agent.tools)
+        for topic in agent.subscribes:
+            self.bus.subscribe(topic, lambda ev, a=agent: self._deliver(a, ev), consumer=agent.name)
+
+    # ---- publishing ----
+    def publish(self, topic: str, payload: dict, user_id: int | None = None, source: str = "api") -> Event:
+        ev = Event(topic=topic, payload=payload, source=source, user_id=user_id)
+        self._log(ev, handled_by=None)
+        self.bus.publish(ev)
+        return ev
+
+    def _log(self, ev: Event, handled_by: str | None, db: Session | None = None) -> None:
+        own = db is None
+        db = db or self.session_factory()
+        try:
+            db.add(EventLog(event_id=ev.id, topic=ev.topic, source=ev.source, user_id=ev.user_id,
+                            payload=ev.payload, handled_by=handled_by))
+            db.commit()
+        finally:
+            if own:
+                db.close()
+
+    # ---- delivery ----
+    def _run(self, agent: Agent, ev: Event) -> list[Event]:
+        with self.session_factory() as db:
+            done = db.scalar(select(EventLog.id).where(EventLog.event_id == ev.id, EventLog.handled_by == agent.name))
+            if done is not None:
+                return []  # idempotent on redelivery
+            ctx = AgentContext(agent=agent.name, db=db, registry=self.registry, event=ev)
+            try:
+                agent.handle(ctx)
+                db.add(EventLog(event_id=ev.id, topic=ev.topic, source=ev.source, user_id=ev.user_id,
+                                payload={}, handled_by=agent.name))
+                db.commit()
+            except Exception:
+                db.rollback()
+                raise
+        return ctx.outbox
+
+    def _deliver(self, agent: Agent, ev: Event) -> None:
+        for out in self._run(agent, ev):
+            self._log(out, handled_by=None)
+            self.bus.publish(out)
+
+    def deliver_direct(self, agent: Agent, ev: Event) -> list[Event]:
+        """A2A entry point: deliver to one agent, then publish its outputs normally."""
+        self._log(ev, handled_by=None)
+        outbox = self._run(agent, ev)
+        for out in outbox:
+            self._log(out, handled_by=None)
+            self.bus.publish(out)
+        return outbox
+
+    # ---- notifications (C24) ----
+    # Read from EventLog, not process memory, so events emitted by a separate agent worker
+    # (Redis Streams deployment) reach the API's WebSocket exactly like in-process ones.
+    def notifications(self, user_id: int, after: int = 0, recent_seconds: int | None = None,
+                      limit: int = 50) -> list[dict]:
+        with self.session_factory() as db:
+            q = (select(EventLog).where(EventLog.user_id == user_id, EventLog.handled_by.is_(None),
+                                        EventLog.topic.in_(NOTIFY_TOPICS), EventLog.id > after)
+                 .order_by(EventLog.id).limit(limit))
+            if recent_seconds is not None:
+                q = q.where(EventLog.created_at >= utcnow() - timedelta(seconds=recent_seconds))
+            return [{"seq": e.id, "id": e.event_id, "topic": e.topic, "payload": e.payload, "source": e.source,
+                     "ts": e.created_at.isoformat()} for e in db.scalars(q)]
+
+    def cards(self, base_url: str) -> list[dict]:
+        return [a.card(base_url).model_dump() for a in self.agents.values()]

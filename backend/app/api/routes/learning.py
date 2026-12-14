@@ -1,0 +1,216 @@
+"""Catalog, three entry options, diagnostic, gaps, roadmap, analytics, notifications."""
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.agents.runtime import AgentRuntime
+from app.api.deps import current_user, get_db, get_runner, get_runtime
+from app.core import access, analytics, assessment, gap_analysis, profiling, recommendation, roadmap, topic_check, xapi
+from app.core import knowledge_graph as kg
+from app.core.code_runner import CodeRunner
+from app.core.errors import Forbidden, NotFound
+from app.db.models import (AssessmentSession, CareerRole, Concept, EventLog, Evidence, Roadmap, RoadmapItem, RoleTechnology,
+                           Technology, User)
+
+router = APIRouter(prefix="/api", tags=["learning"])
+
+
+@router.get("/catalog")
+def catalog_view(db: Session = Depends(get_db)):
+    reqs: dict[str, dict] = {}
+    for rt in db.scalars(select(RoleTechnology)):
+        reqs.setdefault(rt.role_id, {})[rt.technology_id] = rt.required_level
+    return {
+        "roles": [{"id": r.id, "name": r.name, "description": r.description, "technologies": reqs.get(r.id, {})}
+                  for r in db.scalars(select(CareerRole).order_by(CareerRole.name))],
+        "technologies": [{"id": t.id, "name": t.name, "category": t.category,
+                          "practical_verification": bool(t.executable_language)}
+                         for t in db.scalars(select(Technology).order_by(Technology.category, Technology.name))],
+        "concepts": [{"id": c.id, "name": c.name, "technology_id": c.technology_id, "difficulty": c.difficulty,
+                      "est_hours": c.est_hours} for c in db.scalars(select(Concept))],
+    }
+
+
+@router.get("/catalog/graph")
+def graph_view(db: Session = Depends(get_db)):
+    return kg.to_json(kg.graph(db))
+
+
+@router.get("/recommendations")
+def recommendations(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    access.require(user, "learn.recommendations")
+    return recommendation.recommend(db, user)
+
+
+class GoalIn(BaseModel):
+    entry_option: str = Field(pattern="^(role|technology|recommendation)$")
+    role_id: str | None = None
+    technology_ids: list[str] = []
+
+
+@router.post("/goals", status_code=201)
+def create_goal(body: GoalIn, user: User = Depends(current_user), db: Session = Depends(get_db),
+                rt: AgentRuntime = Depends(get_runtime)):
+    access.require(user, "learn.select_role" if body.role_id else "learn.select_technology")
+    goal, created = profiling.add_goal(db, user, body.entry_option, body.role_id, body.technology_ids)
+    db.commit()
+    if not created:  # already in progress: hand back that goal rather than starting it twice
+        return JSONResponse(status_code=200, content={**goal_out(db, goal, user), "existing": True})
+    rt.publish("goal.selected", {"goal_id": goal.id, "entry_option": goal.entry_option}, user_id=user.id)
+    return {**goal_out(db, goal, user), "existing": False}
+
+
+@router.get("/goals")
+def list_goals(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Every goal in progress, newest first."""
+    return [goal_out(db, g, user) for g in profiling.active_goals(db, user.id)]
+
+
+@router.post("/goals/{goal_id}/stop")
+def stop_goal(goal_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    goal = profiling.stop_goal(db, user, goal_id)
+    roadmap.rebalance(db, user)
+    db.commit()
+    return {"id": goal.id, "status": goal.status}
+
+
+def goal_out(db: Session, goal, user: User) -> dict:
+    diag = db.scalar(select(AssessmentSession).where(AssessmentSession.goal_id == goal.id,
+                                                     AssessmentSession.kind == "diagnostic")
+                     .order_by(AssessmentSession.id.desc()))
+    levels, concepts = profiling.goal_requirements(db, goal)
+    role = db.get(CareerRole, goal.role_id) if goal.role_id else None
+    tech_names = [t.name for t in db.scalars(select(Technology).where(Technology.id.in_(goal.technology_ids or [])))]
+    return {"id": goal.id, "entry_option": goal.entry_option, "role_id": goal.role_id,
+            "label": role.name if role else ", ".join(tech_names) or None,
+            "technology_ids": goal.technology_ids, "required_levels": levels, "required_concepts": len(concepts),
+            "diagnostic": {"session_id": diag.id, "status": diag.status} if diag else None}
+
+
+@router.get("/goals/active")
+def active_goal(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return goal_out(db, profiling.active_goal(db, user.id), user)
+
+
+def _diag(db: Session, user: User, session_id: int) -> AssessmentSession:
+    s = db.get(AssessmentSession, session_id)
+    if s is None or s.kind != "diagnostic":
+        raise NotFound("Diagnostic not found")
+    if s.user_id != user.id:
+        raise Forbidden("Not your diagnostic")
+    return s
+
+
+@router.get("/diagnostic/{session_id}")
+def diagnostic_state(session_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    s = _diag(db, user, session_id)
+    return {"id": s.id, "goal_id": s.goal_id, "status": s.status, "item": assessment.current_item(db, s) if s.status == "open" else None,
+            "progress": assessment.progress(s), "result": s.result or None}
+
+
+class AnswerIn(BaseModel):
+    item_id: str
+    choice: int | None = None  # option items
+    code: str | None = Field(default=None, max_length=20_000)  # coding items
+
+
+@router.post("/diagnostic/{session_id}/answer")
+def diagnostic_answer(session_id: int, body: AnswerIn, user: User = Depends(current_user),
+                      db: Session = Depends(get_db), rt: AgentRuntime = Depends(get_runtime),
+                      runner: CodeRunner = Depends(get_runner)):
+    s = _diag(db, user, session_id)
+    out = assessment.answer_diagnostic(db, user, s, body.item_id, body.choice, body.code, runner)
+    db.commit()
+    if out["done"]:
+        touched = [c for bucket in out["result"]["concepts"].values() for c in bucket]
+        rt.publish("diagnostic.completed", {"goal_id": s.goal_id, "session_id": s.id, "concepts": touched},
+                   user_id=user.id)
+    return out
+
+
+@router.get("/goals/{goal_id}/gaps")
+def gaps(goal_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    goal = next((g for g in profiling.active_goals(db, user.id) if g.id == goal_id), None)
+    if goal is None:
+        raise NotFound("Goal not found or not active")
+    return gap_analysis.analyze(db, user.id, goal)
+
+
+@router.get("/roadmap")
+def get_roadmap(goal_id: int | None = None, user: User = Depends(current_user), db: Session = Depends(get_db),
+                rt: AgentRuntime = Depends(get_runtime)):
+    """One goal's roadmap (the newest goal's when none is named)."""
+    r = roadmap.active_roadmap(db, user.id, goal_id)
+    db.commit()
+    rt.publish("roadmap.tick", {"roadmap_id": r.id}, user_id=user.id, source="scheduler")
+    db.expire_all()
+    return roadmap.to_dict(db, roadmap.active_roadmap(db, user.id, goal_id))
+
+
+@router.get("/roadmaps")
+def get_roadmaps(user: User = Depends(current_user), db: Session = Depends(get_db),
+                 rt: AgentRuntime = Depends(get_runtime)):
+    """Every roadmap in progress, one per goal, with the overall progress across them."""
+    rs = roadmap.active_roadmaps(db, user.id)
+    if rs:
+        rt.publish("roadmap.tick", {"roadmap_ids": [r.id for r in rs]}, user_id=user.id, source="scheduler")
+        db.expire_all()
+        rs = roadmap.active_roadmaps(db, user.id)
+    out = [roadmap.to_dict(db, r) for r in rs]
+    done = sum(r["progress"]["done"] for r in out)
+    total = sum(r["progress"]["total"] for r in out)
+    return {"roadmaps": out, "daily_hours": user.daily_learning_hours or 2.0,
+            "overall": {"done": done, "total": total, "ratio": round(done / total, 3) if total else 0.0}}
+
+
+@router.post("/roadmap/regenerate")
+def regenerate(goal_id: int | None = None, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    goal = profiling.active_goal(db, user.id)
+    if goal_id is not None:
+        goal = next((g for g in profiling.active_goals(db, user.id) if g.id == goal_id), None)
+        if goal is None:
+            raise NotFound("Goal not found or not in progress")
+    r = roadmap.generate(db, user, goal)
+    return roadmap.to_dict(db, r)
+
+
+@router.post("/roadmap/items/{item_id}/complete")
+def complete(item_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Only items with no check of their own; a topic is cleared by passing its topic check (/api/checks)."""
+    item = db.get(RoadmapItem, item_id)
+    if item is not None and item.kind in topic_check.CHECKABLE:
+        raise Forbidden("Clear this topic by passing its topic check", code="check_required")
+    item = roadmap.complete_item(db, user, item_id)
+    return roadmap.to_dict(db, db.get(Roadmap, item.roadmap_id))
+
+
+@router.get("/analytics/me")
+def my_analytics(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return analytics.personal(db, user)
+
+
+@router.get("/notifications")
+def notifications(after: int = 0, user: User = Depends(current_user), rt: AgentRuntime = Depends(get_runtime)):
+    """Polling fallback for the WebSocket: pass the last seen `seq` as `after`."""
+    return rt.notifications(user.id, after=after)
+
+
+@router.get("/me/agent-activity")
+def agent_activity(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    # Routine scheduler checks are not activity the learner needs to see.
+    rows = db.scalars(select(EventLog).where(EventLog.user_id == user.id, EventLog.handled_by.is_(None),
+                                             EventLog.topic != "roadmap.tick")
+                      .order_by(EventLog.id.desc()).limit(50))
+    return [{"topic": r.topic, "source": r.source, "payload": r.payload, "at": r.created_at.isoformat()} for r in rows]
+
+
+@router.get("/me/statements")
+def my_statements(limit: int = 50, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """C23: the signed-in user's own learning record as xAPI statements (newest first)."""
+    rows = db.scalars(select(Evidence).where(Evidence.user_id == user.id)
+                      .order_by(Evidence.id.desc()).limit(max(1, min(limit, 200))))
+    return [xapi.to_statement(ev, user) for ev in rows]

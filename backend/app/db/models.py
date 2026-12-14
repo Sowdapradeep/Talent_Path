@@ -1,0 +1,354 @@
+"""SQLAlchemy models (C22 Persistence). Evidence is append-only; mastery and
+verification are derived from it."""
+from __future__ import annotations
+
+import enum
+from datetime import date, datetime, timezone
+
+from sqlalchemy import JSON, Boolean, Date, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+
+def utcnow() -> datetime:
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class UserRole(str, enum.Enum):
+    student = "student"
+    mentor = "mentor"
+    associate = "associate"
+    manager = "manager"
+
+
+# ---------- organisation & identity ----------
+
+class College(Base):
+    __tablename__ = "colleges"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(200), unique=True)
+    city: Mapped[str] = mapped_column(String(100), default="")
+    is_synthetic: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class User(Base):
+    __tablename__ = "users"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(200), unique=True, index=True)
+    name: Mapped[str] = mapped_column(String(200))
+    password_hash: Mapped[str] = mapped_column(String(200))
+    role: Mapped[str] = mapped_column(String(20), index=True)
+    # student / mentor
+    college_id: Mapped[int | None] = mapped_column(ForeignKey("colleges.id"), nullable=True, index=True)
+    department: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    year_of_study: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # associate
+    employee_id: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    experience_years: Mapped[float | None] = mapped_column(Float, nullable=True)
+    skill_cluster: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    current_project: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    project_start_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    project_end_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    bench_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    permanent_location: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    current_location: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    certifications: Mapped[list] = mapped_column(JSON, default=list)
+    # everyone
+    interests: Mapped[list] = mapped_column(JSON, default=list)
+    career_goal: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    daily_learning_hours: Mapped[float] = mapped_column(Float, default=2.0)
+    is_synthetic: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class ManagerCollegeGrant(Base):
+    __tablename__ = "manager_college_grants"
+    manager_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    college_id: Mapped[int] = mapped_column(ForeignKey("colleges.id"), primary_key=True)
+
+
+# ---------- skill catalog (data, not code) ----------
+
+class CareerRole(Base):
+    __tablename__ = "career_roles"
+    id: Mapped[str] = mapped_column(String(60), primary_key=True)
+    name: Mapped[str] = mapped_column(String(120))
+    description: Mapped[str] = mapped_column(Text, default="")
+
+
+class Technology(Base):
+    __tablename__ = "technologies"
+    id: Mapped[str] = mapped_column(String(60), primary_key=True)
+    name: Mapped[str] = mapped_column(String(120))
+    category: Mapped[str] = mapped_column(String(60), default="")
+    executable_language: Mapped[str | None] = mapped_column(String(30), nullable=True)
+
+
+class Concept(Base):
+    __tablename__ = "concepts"
+    id: Mapped[str] = mapped_column(String(80), primary_key=True)
+    technology_id: Mapped[str] = mapped_column(ForeignKey("technologies.id"), index=True)
+    name: Mapped[str] = mapped_column(String(160))
+    difficulty: Mapped[int] = mapped_column(Integer, default=1)  # 1 fundamental, 2 intermediate, 3 advanced
+    est_hours: Mapped[float] = mapped_column(Float, default=2.0)
+    notes: Mapped[str] = mapped_column(Text, default="")
+
+
+class RoleTechnology(Base):
+    __tablename__ = "role_technologies"
+    role_id: Mapped[str] = mapped_column(ForeignKey("career_roles.id"), primary_key=True)
+    technology_id: Mapped[str] = mapped_column(ForeignKey("technologies.id"), primary_key=True)
+    required_level: Mapped[int] = mapped_column(Integer, default=2)
+
+
+class ConceptPrereq(Base):
+    __tablename__ = "concept_prereqs"
+    concept_id: Mapped[str] = mapped_column(ForeignKey("concepts.id"), primary_key=True)
+    prereq_id: Mapped[str] = mapped_column(ForeignKey("concepts.id"), primary_key=True)
+
+
+class TechRelation(Base):
+    __tablename__ = "tech_relations"
+    from_tech: Mapped[str] = mapped_column(ForeignKey("technologies.id"), primary_key=True)
+    to_tech: Mapped[str] = mapped_column(ForeignKey("technologies.id"), primary_key=True)
+    reason: Mapped[str] = mapped_column(Text, default="")
+
+
+# ---------- learning ----------
+
+class LearningGoal(Base):
+    __tablename__ = "learning_goals"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    entry_option: Mapped[str] = mapped_column(String(20))  # role | technology | recommendation
+    role_id: Mapped[str | None] = mapped_column(ForeignKey("career_roles.id"), nullable=True)
+    technology_ids: Mapped[list] = mapped_column(JSON, default=list)
+    status: Mapped[str] = mapped_column(String(20), default="active")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class SkillClaim(Base):
+    __tablename__ = "skill_claims"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    technology_id: Mapped[str] = mapped_column(ForeignKey("technologies.id"))
+    claimed_level: Mapped[int] = mapped_column(Integer)
+    source: Mapped[str] = mapped_column(String(30), default="self")  # self | certificate | experience
+    __table_args__ = (UniqueConstraint("user_id", "technology_id", "source"),)
+
+
+class Evidence(Base):
+    """One xAPI-shaped learning observation (C23)."""
+    __tablename__ = "evidence"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    concept_id: Mapped[str | None] = mapped_column(ForeignKey("concepts.id"), nullable=True, index=True)
+    technology_id: Mapped[str | None] = mapped_column(ForeignKey("technologies.id"), nullable=True)
+    verb: Mapped[str] = mapped_column(String(40))  # answered, executed, requested-hint, asked, submitted, responded
+    source: Mapped[str] = mapped_column(String(30))  # diagnostic, diagnostic_inferred, quiz, code_run, exercise, hint, tutor, assessment, viva
+    score: Mapped[float | None] = mapped_column(Float, nullable=True)  # 0..1 when it measures understanding
+    mode: Mapped[str] = mapped_column(String(20), default="learning")
+    detail: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+
+
+class ConceptMastery(Base):
+    __tablename__ = "concept_mastery"
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    concept_id: Mapped[str] = mapped_column(ForeignKey("concepts.id"), primary_key=True)
+    score: Mapped[float] = mapped_column(Float, default=0.0)
+    weight: Mapped[float] = mapped_column(Float, default=0.0)
+    state: Mapped[str] = mapped_column(String(20), default="unknown")
+    evidence_ids: Mapped[list] = mapped_column(JSON, default=list)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class Roadmap(Base):
+    __tablename__ = "roadmaps"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    goal_id: Mapped[int] = mapped_column(ForeignKey("learning_goals.id"))
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    start_date: Mapped[date] = mapped_column(Date)
+    daily_hours: Mapped[float] = mapped_column(Float)
+    deadline: Mapped[date | None] = mapped_column(Date, nullable=True)
+    status: Mapped[str] = mapped_column(String(20), default="active")
+    notes: Mapped[list] = mapped_column(JSON, default=list)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class RoadmapItem(Base):
+    __tablename__ = "roadmap_items"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    roadmap_id: Mapped[int] = mapped_column(ForeignKey("roadmaps.id"), index=True)
+    position: Mapped[int] = mapped_column(Integer)
+    phase: Mapped[str] = mapped_column(String(120))
+    kind: Mapped[str] = mapped_column(String(20))  # learn | remediation | assessment | viva
+    concept_id: Mapped[str | None] = mapped_column(ForeignKey("concepts.id"), nullable=True)
+    technology_id: Mapped[str | None] = mapped_column(ForeignKey("technologies.id"), nullable=True)
+    title: Mapped[str] = mapped_column(String(200))
+    est_hours: Mapped[float] = mapped_column(Float)
+    day_index: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(20), default="pending")
+    reason: Mapped[str] = mapped_column(Text, default="")
+
+
+class TutorMessage(Base):
+    __tablename__ = "tutor_messages"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    concept_id: Mapped[str | None] = mapped_column(ForeignKey("concepts.id"), nullable=True)
+    author: Mapped[str] = mapped_column(String(20))  # user | tutor | system
+    content: Mapped[str] = mapped_column(Text)
+    meta: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class Intervention(Base):
+    __tablename__ = "interventions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    concept_id: Mapped[str] = mapped_column(ForeignKey("concepts.id"))
+    strategy: Mapped[str] = mapped_column(String(40))
+    explanation: Mapped[str] = mapped_column(Text)
+    exercise_id: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    reasons: Mapped[list] = mapped_column(JSON, default=list)
+    evidence_ids: Mapped[list] = mapped_column(JSON, default=list)
+    status: Mapped[str] = mapped_column(String(20), default="open")  # open | resolved
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+# ---------- assessment & verification ----------
+
+class AssessmentSession(Base):
+    __tablename__ = "assessment_sessions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    goal_id: Mapped[int | None] = mapped_column(ForeignKey("learning_goals.id"), nullable=True)
+    technology_id: Mapped[str | None] = mapped_column(ForeignKey("technologies.id"), nullable=True)
+    kind: Mapped[str] = mapped_column(String(20))  # diagnostic | independent
+    status: Mapped[str] = mapped_column(String(20), default="open")  # open | completed
+    state: Mapped[dict] = mapped_column(JSON, default=dict)
+    result: Mapped[dict] = mapped_column(JSON, default=dict)
+    started_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class Submission(Base):
+    __tablename__ = "submissions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    session_id: Mapped[int | None] = mapped_column(ForeignKey("assessment_sessions.id"), nullable=True)
+    problem_id: Mapped[str] = mapped_column(String(80))
+    language: Mapped[str] = mapped_column(String(30))
+    code: Mapped[str] = mapped_column(Text)
+    passed: Mapped[int] = mapped_column(Integer, default=0)
+    total: Mapped[int] = mapped_column(Integer, default=0)
+    mode: Mapped[str] = mapped_column(String(20), default="learning")
+    result: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class VivaSession(Base):
+    __tablename__ = "viva_sessions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    assessment_id: Mapped[int] = mapped_column(ForeignKey("assessment_sessions.id"))
+    submission_id: Mapped[int] = mapped_column(ForeignKey("submissions.id"))
+    status: Mapped[str] = mapped_column(String(20), default="open")
+    plan: Mapped[list] = mapped_column(JSON, default=list)  # planned questions with rubric
+    transcript: Mapped[list] = mapped_column(JSON, default=list)
+    score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class VerifiedSkill(Base):
+    """History of verification results; the latest row per technology is current."""
+    __tablename__ = "verified_skills"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    technology_id: Mapped[str] = mapped_column(ForeignKey("technologies.id"))
+    met: Mapped[bool] = mapped_column(Boolean)
+    level: Mapped[int] = mapped_column(Integer)
+    score: Mapped[float] = mapped_column(Float)
+    components: Mapped[dict] = mapped_column(JSON, default=dict)
+    verified_concepts: Mapped[list] = mapped_column(JSON, default=list)
+    remaining_weaknesses: Mapped[list] = mapped_column(JSON, default=list)
+    assessment_id: Mapped[int | None] = mapped_column(ForeignKey("assessment_sessions.id"), nullable=True)
+    verified_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class Escalation(Base):
+    __tablename__ = "escalations"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    student_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    college_id: Mapped[int] = mapped_column(ForeignKey("colleges.id"), index=True)
+    concept_id: Mapped[str] = mapped_column(ForeignKey("concepts.id"))
+    reason: Mapped[str] = mapped_column(Text)
+    evidence_ids: Mapped[list] = mapped_column(JSON, default=list)
+    status: Mapped[str] = mapped_column(String(20), default="open")
+    mentor_feedback: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+# ---------- projects (manager talent selection) ----------
+
+class Project(Base):
+    __tablename__ = "projects"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    manager_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    name: Mapped[str] = mapped_column(String(200))
+    role_id: Mapped[str | None] = mapped_column(ForeignKey("career_roles.id"), nullable=True)
+    start_date: Mapped[date] = mapped_column(Date)
+    duration_weeks: Mapped[int] = mapped_column(Integer)
+    location: Mapped[str] = mapped_column(String(100))
+    headcount: Mapped[int] = mapped_column(Integer, default=1)
+    selected_user_ids: Mapped[list] = mapped_column(JSON, default=list)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class ProjectRequirement(Base):
+    __tablename__ = "project_requirements"
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id"), primary_key=True)
+    technology_id: Mapped[str] = mapped_column(ForeignKey("technologies.id"), primary_key=True)
+    required_level: Mapped[int] = mapped_column(Integer)
+
+
+# ---------- agent audit ----------
+
+class EventLog(Base):
+    __tablename__ = "event_log"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    event_id: Mapped[str] = mapped_column(String(40), index=True)
+    topic: Mapped[str] = mapped_column(String(60), index=True)
+    source: Mapped[str] = mapped_column(String(60))
+    user_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    payload: Mapped[dict] = mapped_column(JSON, default=dict)
+    handled_by: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class LrsCursor(Base):
+    """C23: the last Evidence row forwarded to the external Learning Record Store (single row, id=1)."""
+    __tablename__ = "lrs_cursor"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    last_evidence_id: Mapped[int] = mapped_column(Integer, default=0)
+    forwarded_total: Mapped[int] = mapped_column(Integer, default=0)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class ContentChunk(Base):
+    """C25: one retrievable piece of curated content and its embedding (re-embedded only when the
+    text or the embedder changes)."""
+    __tablename__ = "content_chunk"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    source: Mapped[str] = mapped_column(String(200), unique=True, index=True)
+    concept_id: Mapped[str] = mapped_column(String(120), index=True)
+    text: Mapped[str] = mapped_column(Text)
+    text_hash: Mapped[str] = mapped_column(String(64))
+    embedder: Mapped[str] = mapped_column(String(120))
+    embedding: Mapped[list] = mapped_column(JSON, default=list)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
