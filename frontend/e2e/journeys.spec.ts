@@ -274,3 +274,19 @@ test("a learner raises a query and sees it waiting for a reply", async ({ page }
   await page.getByTestId("send-reply").click();
   await expect(page.getByText("It is still empty today.")).toBeVisible();
 });
+
+test("manager invites a mentor for one of their colleges", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByTestId("demo-manager").click();
+  await expect(page.getByText("Welcome,")).toBeVisible();
+  await page.goto("/people");
+  await expect(page.getByRole("heading", { name: "Invite mentors" })).toBeVisible();
+  await expect(page.getByTestId("invite-role")).toHaveCount(0);
+  const email = `new.mentor.${Date.now()}@college.example`;
+  await page.getByTestId("invite-email").fill(email);
+  await page.getByTestId("invite-college").selectOption({ index: 1 });
+  await page.getByTestId("send-invite").click();
+  await expect(page.getByTestId("one-time-link")).toBeVisible();
+  await page.getByRole("link", { name: "Invites", exact: true }).click();
+  await expect(page.getByRole("cell", { name: email })).toBeVisible();
+});

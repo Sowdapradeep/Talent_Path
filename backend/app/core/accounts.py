@@ -2,6 +2,7 @@
 
 Access is given, not taken:
 - a Virtusa administrator adds colleges and invites managers, mentors, associates (and other admins);
+- a manager invites mentors for the colleges granted to them;
 - a mentor invites the students of their own college.
 An invite is a one-time link; the invited person sets their name and password and accepts the privacy
 notice. Password reset is a one-time link too: emailed when email is configured, and an admin (any user)
@@ -48,22 +49,45 @@ def is_disabled(db: Session, user_id: int) -> bool:
     return db.get(AccountStatus, user_id) is not None
 
 
-def can_manage(viewer: User, target: User) -> bool:
-    """Admins manage every account but their own; mentors manage the students of their college."""
+def _granted(db: Session, manager: User) -> set[int]:
+    return set(db.scalars(select(ManagerCollegeGrant.college_id).where(ManagerCollegeGrant.manager_id == manager.id)))
+
+
+def can_manage(db: Session, viewer: User, target: User) -> bool:
+    """Admins manage every account but their own; managers manage the mentors of their granted colleges;
+    mentors manage the students of their college."""
     if viewer.id == target.id:
         return False
     if viewer.role == "admin":
         return True
+    if viewer.role == "manager":
+        return target.role == "mentor" and target.college_id in _granted(db, viewer)
     return viewer.role == "mentor" and target.role == "student" and target.college_id == viewer.college_id
 
 
-def _require_manage(viewer: User, target: User) -> None:
-    if not can_manage(viewer, target):
+def _require_manage(db: Session, viewer: User, target: User) -> None:
+    if not can_manage(db, viewer, target):
         raise Forbidden("You cannot manage this account", code="user_out_of_scope")
 
 
+def invite_scope(db: Session, viewer: User) -> dict:
+    """Which roles the viewer may invite, and into which colleges (for the invite form)."""
+    if viewer.role == "admin":
+        roles, colleges = ["mentor", "associate", "manager", "admin"], list(db.scalars(select(College).order_by(College.name)))
+    elif viewer.role == "manager":
+        ids = _granted(db, viewer)
+        roles = ["mentor"]
+        colleges = list(db.scalars(select(College).where(College.id.in_(ids or {-1})).order_by(College.name)))
+    elif viewer.role == "mentor":
+        roles = ["student"]
+        colleges = [c for c in [db.get(College, viewer.college_id)] if c] if viewer.college_id else []
+    else:
+        raise Forbidden("Only administrators, managers and mentors invite people", code="capability_denied")
+    return {"roles": roles, "colleges": [{"id": c.id, "name": c.name, "city": c.city} for c in colleges]}
+
+
 def set_disabled(db: Session, viewer: User, target: User, disabled: bool) -> None:
-    _require_manage(viewer, target)
+    _require_manage(db, viewer, target)
     row = db.get(AccountStatus, target.id)
     if disabled and row is None:
         db.add(AccountStatus(user_id=target.id, disabled_by=viewer.id))
@@ -127,12 +151,17 @@ def create_invite(db: Session, inviter: User, email: str, role: str, college_id:
     if inviter.role == "admin":
         if role not in ADMIN_INVITES:
             raise Invalid("An administrator invites admins, managers, mentors or associates; mentors invite students")
+    elif inviter.role == "manager":
+        if role != "mentor":
+            raise Forbidden("Managers can only invite mentors", code="capability_denied")
+        if not college_id or college_id not in _granted(db, inviter):
+            raise Forbidden("Choose one of the colleges you are responsible for", code="college_out_of_scope")
     elif inviter.role == "mentor":
         if role != "student":
             raise Forbidden("Mentors can only invite students", code="capability_denied")
         college_id = inviter.college_id
     else:
-        raise Forbidden("Only administrators and mentors can invite people", code="capability_denied")
+        raise Forbidden("Only administrators, managers and mentors can invite people", code="capability_denied")
     if role in ("student", "mentor"):
         if not college_id or db.get(College, college_id) is None:
             raise Invalid("Choose the college for this " + role)
@@ -194,10 +223,10 @@ def accept_invite(db: Session, raw: str, name: str, password: str, consent: bool
 def invites_for(db: Session, viewer: User) -> list[Invite]:
     if viewer.role == "admin":
         q = select(Invite)
-    elif viewer.role == "mentor":
+    elif viewer.role in ("mentor", "manager"):
         q = select(Invite).where(Invite.invited_by == viewer.id)
     else:
-        raise Forbidden("Only administrators and mentors have invites", code="capability_denied")
+        raise Forbidden("Only administrators, managers and mentors have invites", code="capability_denied")
     return list(db.scalars(q.order_by(Invite.id.desc()).limit(500)))
 
 
@@ -222,10 +251,12 @@ def revoke_invite(db: Session, viewer: User, invite_id: int) -> Invite:
 def people_for(db: Session, viewer: User) -> list[User]:
     if viewer.role == "admin":
         q = select(User)
+    elif viewer.role == "manager":
+        q = select(User).where(User.role == "mentor", User.college_id.in_(_granted(db, viewer) or {-1}))
     elif viewer.role == "mentor":
         q = select(User).where(User.role == "student", User.college_id == (viewer.college_id or -1))
     else:
-        raise Forbidden("Only administrators and mentors manage people", code="capability_denied")
+        raise Forbidden("Only administrators, managers and mentors manage people", code="capability_denied")
     return list(db.scalars(q.order_by(User.role, User.name)))
 
 
@@ -251,7 +282,7 @@ def create_reset(db: Session, user: User) -> str:
 
 def reset_for(db: Session, viewer: User, target: User) -> str:
     """A reset link an admin or mentor hands over (when email is off, or the email did not arrive)."""
-    _require_manage(viewer, target)
+    _require_manage(db, viewer, target)
     return create_reset(db, target)
 
 
@@ -280,7 +311,7 @@ def bootstrap_admin(db: Session, email: str) -> str:
     return raw
 
 
-__all__ = ["PRIVACY_VERSION", "accept_invite", "add_college", "bootstrap_admin", "can_manage", "create_invite",
+__all__ = ["PRIVACY_VERSION", "accept_invite", "add_college", "bootstrap_admin", "can_manage", "create_invite", "invite_scope",
            "create_reset", "invite_details", "invite_link", "invite_out", "invites_for", "is_disabled", "people_for",
            "person_out", "reset_for", "reset_link", "reset_password", "revoke_invite", "set_disabled",
            "set_manager_colleges"]

@@ -167,3 +167,34 @@ def test_student_and_mentor_invites_need_a_college(client, db, role):
     else:
         r = client.post("/api/invites", json={"email": "m@x.example", "role": "mentor"}, headers=h)
         assert r.status_code == 422
+
+
+def test_manager_invites_and_manages_mentors_of_granted_colleges_only(client, db, as_user):
+    mh = as_user("manager@demo.talentpath.dev")
+    scope = client.get("/api/invites/scope", headers=mh).json()
+    assert scope["roles"] == ["mentor"]
+    granted = {c["id"] for c in scope["colleges"]}
+    assert len(granted) == 2 and 3 not in granted
+    cid = sorted(granted)[0]
+
+    # only mentors, only into a granted college
+    assert client.post("/api/invites", json={"email": "s@x.example", "role": "student", "college_id": cid},
+                       headers=mh).status_code == 403
+    r = client.post("/api/invites", json={"email": "m@x.example", "role": "mentor", "college_id": 3}, headers=mh)
+    assert r.status_code == 403 and r.json()["error"] == "college_out_of_scope"
+    inv = client.post("/api/invites", json={"email": "newmentor@x.example", "role": "mentor", "college_id": cid},
+                      headers=mh)
+    assert inv.status_code == 201 and inv.json()["college_id"] == cid
+    assert [i["email"] for i in client.get("/api/invites", headers=mh).json()] == ["newmentor@x.example"]
+    new = _accept(client, inv.json()["link"]).json()["user"]
+    assert new["role"] == "mentor" and new["college_id"] == cid
+
+    # the manager sees and manages mentors of granted colleges, nobody else
+    people = client.get("/api/people", headers=mh).json()
+    assert people and all(p["role"] == "mentor" and p["college_id"] in granted for p in people)
+    assert client.post(f"/api/people/{new['id']}/reset-link", headers=mh).status_code == 200
+    student = db.scalar(select(User).where(User.email == "student@demo.talentpath.dev"))
+    assert client.post(f"/api/people/{student.id}/reset-link", headers=mh).status_code == 403
+    # mentors and associates still cannot invite mentors
+    assert client.get("/api/invites/scope", headers=as_user("mentor@demo.talentpath.dev")).json()["roles"] == ["student"]
+    assert client.get("/api/invites/scope", headers=as_user("associate@demo.talentpath.dev")).status_code == 403

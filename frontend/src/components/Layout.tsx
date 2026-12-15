@@ -102,6 +102,10 @@ function modesFor(user: User): Mode[] {
         items: [{ to: "/manager/associates", label: "Associate directory", icon: Users }] },
       { id: "projects", label: "Project talent selection", home: "/manager/projects", icon: Briefcase, prefixes: ["/manager/projects"],
         items: [{ to: "/manager/projects", label: "Projects & candidates", icon: Briefcase }] },
+      { id: "mentors", label: "Mentor access", home: "/people", icon: UserPlus, prefixes: ["/people"],
+        items: [{ to: "/people", label: "Invite mentors", icon: UserPlus, end: true },
+                { to: "/people/invites", label: "Invites", icon: Mail },
+                { to: "/people/directory", label: "Mentors", icon: Users }] },
     ];
   }
   return [personal];

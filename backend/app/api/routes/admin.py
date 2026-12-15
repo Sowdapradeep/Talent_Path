@@ -1,4 +1,5 @@
-"""Access management: colleges, invites, people, password reset links (admins; mentors for their students),
+"""Access management: colleges, invites, people, password reset links (admins; managers for the mentors of their
+colleges; mentors for their students),
 and the public invite acceptance."""
 from __future__ import annotations
 
@@ -50,6 +51,12 @@ def create_invite(body: InviteIn, user: User = Depends(current_user), db: Sessio
                           f"Hello,\n\n{user.name} has invited you to TalentPath as {ROLE_WORDS[inv.role]}{where}.\n\n"
                           f"Open this link to set your password (valid for {settings.invite_days} days):\n{link}\n")
     return {**accounts.invite_out(inv), "link": link, "emailed": emailed}
+
+
+@router.get("/invites/scope")
+def invite_scope(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """The roles and colleges this user may invite into."""
+    return accounts.invite_scope(db, user)
 
 
 @router.get("/invites")

@@ -14,10 +14,6 @@ type Person = { id: number; name: string; email: string; role: string; college_i
   manager_college_ids: number[]; disabled: boolean; is_synthetic: boolean };
 
 const STATE_TONE = { open: "blue", accepted: "green", revoked: "slate", expired: "amber" } as const;
-const ADMIN_ROLES = [
-  { id: "mentor", label: "Mentor" }, { id: "associate", label: "Associate" },
-  { id: "manager", label: "Manager" }, { id: "admin", label: "Administrator" },
-];
 
 /** Shows a one-time link with a copy button: invites and password reset links when email is off. */
 function LinkBox({ title, link, note, onClose }: { title: string; link: string; note: string; onClose: () => void }) {
@@ -41,19 +37,26 @@ function LinkBox({ title, link, note, onClose }: { title: string; link: string; 
 
 export type PeopleView = "invite" | "invites" | "people";
 
-const TITLES: Record<PeopleView, { admin: [string, string]; mentor: [string, string] }> = {
+type Who = "admin" | "manager" | "mentor";
+const TITLES: Record<PeopleView, Record<Who, [string, string]>> = {
   invite: { admin: ["Invite & colleges", "Add colleges and invite managers, mentors, associates and administrators."],
+            manager: ["Invite mentors", "Invite mentors for the colleges you are responsible for."],
             mentor: ["Invite students", "Invite the students of your college."] },
   invites: { admin: ["Invites", "Every invite sent, and whether it was accepted. An invite link works once and expires after 7 days."],
+             manager: ["Invites", "The invites you sent, and whether they were accepted."],
              mentor: ["Invites", "The invites you sent, and whether they were accepted."] },
   people: { admin: ["People", "Everyone with an account: create a password reset link, or remove and give back access."],
+            manager: ["Mentors", "Mentors of your colleges: create a password reset link, or remove and give back access."],
             mentor: ["My students", "Create a password reset link for a student, or remove and give back access."] },
 };
+const ROLE_LABEL: Record<string, string> = { mentor: "Mentor", associate: "Associate", manager: "Manager", admin: "Administrator", student: "Student" };
 
 export default function PeoplePage({ view = "invite" }: { view?: PeopleView }) {
   const { user } = useAuth();
   const toast = useToast();
   const isAdmin = user?.role === "admin";
+  const who: Who = user?.role === "admin" ? "admin" : user?.role === "manager" ? "manager" : "mentor";
+  const [scope, setScope] = useState<{ roles: string[]; colleges: { id: number; name: string; city: string }[] } | null>(null);
   const [colleges, setColleges] = useState<College[]>([]);
   const [invites, setInvites] = useState<Invite[] | null>(null);
   const [people, setPeople] = useState<Person[] | null>(null);
@@ -61,8 +64,9 @@ export default function PeoplePage({ view = "invite" }: { view?: PeopleView }) {
 
   const load = useCallback(async () => {
     try {
-      const [c, i, p] = await Promise.all([api<College[]>("/api/colleges"), api<Invite[]>("/api/invites"), api<Person[]>("/api/people")]);
-      setColleges(c); setInvites(i); setPeople(p); setLoadError(null);
+      const [c, i, p, sc] = await Promise.all([api<College[]>("/api/colleges"), api<Invite[]>("/api/invites"),
+        api<Person[]>("/api/people"), api<{ roles: string[]; colleges: { id: number; name: string; city: string }[] }>("/api/invites/scope")]);
+      setColleges(c); setInvites(i); setPeople(p); setScope(sc); setLoadError(null);
     } catch (e) {
       setLoadError(e);
     }
@@ -73,7 +77,7 @@ export default function PeoplePage({ view = "invite" }: { view?: PeopleView }) {
 
   // ---- invite form ----
   const [email, setEmail] = useState("");
-  const [role, setRole] = useState(isAdmin ? "mentor" : "student");
+  const [role, setRole] = useState(user?.role === "mentor" ? "student" : "mentor");
   const [collegeId, setCollegeId] = useState("");
   const [grants, setGrants] = useState<number[]>([]);
   const [inviteBusy, setInviteBusy] = useState(false);
@@ -136,28 +140,29 @@ export default function PeoplePage({ view = "invite" }: { view?: PeopleView }) {
 
   return (
     <div className={pageBody}>
-      <PageHeader title={TITLES[view][isAdmin ? "admin" : "mentor"][0]} subtitle={TITLES[view][isAdmin ? "admin" : "mentor"][1]} />
+      <PageHeader title={TITLES[view][who][0]} subtitle={TITLES[view][who][1]} />
       {loadError ? <ErrorNote error={loadError} onRetry={() => void load()} /> : null}
       {shown && <LinkBox {...shown} onClose={() => setShown(null)} />}
 
       {view === "invite" && <div className="grid gap-6 lg:grid-cols-2">
         <Card>
-          <CardHeader title="Invite someone" subtitle={isAdmin ? "Mentors invite their own students." : "The student joins your college."} />
+          <CardHeader title="Invite someone" subtitle={who === "admin" ? "Managers can also invite mentors for their colleges; mentors invite their own students."
+            : who === "manager" ? "The mentor joins the college you choose." : "The student joins your college."} />
           <CardBody>
             <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void sendInvite(); }}>
               <Field label="Email">{(id) => <Input id={id} type="email" required value={email} onChange={(e) => setEmail(e.target.value)} data-testid="invite-email" />}</Field>
-              {isAdmin && (
+              {(scope?.roles.length ?? 0) > 1 && (
                 <Field label="Role">{(id) => (
                   <Select id={id} value={role} onChange={(e) => setRole(e.target.value)} data-testid="invite-role">
-                    {ADMIN_ROLES.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
+                    {(scope?.roles ?? []).map((r) => <option key={r} value={r}>{ROLE_LABEL[r] ?? r}</option>)}
                   </Select>
                 )}</Field>
               )}
-              {isAdmin && role === "mentor" && (
-                <Field label="College">{(id) => (
+              {who !== "mentor" && role === "mentor" && (
+                <Field label="College" hint={who === "manager" && scope?.colleges.length === 0 ? "No colleges are assigned to you yet. Ask your administrator." : undefined}>{(id) => (
                   <Select id={id} required value={collegeId} onChange={(e) => setCollegeId(e.target.value)} data-testid="invite-college">
                     <option value="">Choose a college…</option>
-                    {colleges.map((c) => <option key={c.id} value={c.id}>{c.name}{c.city ? `, ${c.city}` : ""}</option>)}
+                    {(scope?.colleges ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}{c.city ? `, ${c.city}` : ""}</option>)}
                   </Select>
                 )}</Field>
               )}
@@ -229,7 +234,7 @@ export default function PeoplePage({ view = "invite" }: { view?: PeopleView }) {
       </Card>}
 
       {view === "people" && <Card>
-        <CardHeader title={isAdmin ? "People" : "My students"} subtitle="Create a password reset link, or remove and give back access." />
+        <CardHeader title={who === "admin" ? "People" : who === "manager" ? "Mentors" : "My students"} subtitle="Create a password reset link, or remove and give back access." />
         <CardBody>
           {people === null ? <Spinner /> : people.length === 0 ? <Empty>No one has joined yet.</Empty> : (
             <div className="overflow-x-auto">

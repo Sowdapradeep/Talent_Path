@@ -2,8 +2,8 @@
 title: Architecture Document for TalentPath
 project: TalentPath
 component: Platform
-document_id: TalentPath-Platform-AD-1.41
-version: "1.41"
+document_id: TalentPath-Platform-AD-1.42
+version: "1.42"
 date: 2026-12-08
 company: Virtusa Corporation
 client: Virtusa Jatayu Season 6
@@ -64,6 +64,7 @@ authors:
 | 2026-12-15 | 1.39 | Stage 2 POC: Groq switched on in the live deployment with the model `openai/gpt-oss-120b` (the earlier default is not offered by Groq); first administrator invited. | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
 | 2026-12-15 | 1.40 | Help desk: users raise queries, administrators answer and resolve them on a separate Queries screen; email through SMTP (Gmail app password) for invites, resets and replies; access management split into separate Invite & colleges, Invites and People screens; show/hide button on password fields; plain-language sign-in text; privacy notice version 2026-12-15.2 (queries and email). | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
 | 2026-12-15 | 1.41 | Document brought in line with the build: TalentPath stated as built exclusively for Virtusa (1.1, 1.2, constraints, Section 7); the Administrator role, invites, help desk and Stage terms added to the scope, definitions, reuse table (3.1), logical view (4.2), use cases UC12–UC14 and Figure 3, implementation view (4.4) and expected responses; corrected statements that no longer matched the code (bcrypt instead of passlib, the error types, start-up creating tables instead of running migrations, PostgreSQL tests in CI, agents in the API process in Stage 2). | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
+| 2026-12-15 | 1.42 | Managers invite mentors for the colleges granted to them (capability `mentors.invite`) and manage those mentors (reset link, remove and give back access); new Mentor access screens for managers; `GET /api/invites/scope` gives each inviter the roles and colleges they may invite into (1.1, 3.1, 4.3, 5.3, Appendix 1). | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
 
 **Note:** These documents are strictly for specific Virtusa/client use only. They shall not be shared with an external party other than the client concerned. These documents should always be kept securely and employees shall use reasonable care protecting these documents from unauthorized use or disclosure to a third party. This category also covers client intellectual property where Virtusa has a non-disclosure agreement with the client.
 
@@ -81,7 +82,7 @@ Virtusa Corporation and Team Inspira have reviewed this document and hereby agre
 
 ## 1.1 Purpose
 
-This document provides a comprehensive architectural overview of the **TalentPath** platform, an agentic AI-powered smart learning and skill recommendation system **built exclusively for Virtusa**. It serves Virtusa's associates and managers, and the mentors and students of Virtusa's partner colleges. Only Virtusa grants access: Virtusa administrators invite managers, mentors and associates, and mentors invite their own students (Section 5.3). There is no public sign-up. It uses several architectural views (logical, use case, implementation, process and deployment) to describe different aspects of the system. It captures and explains the significant architectural decisions made for the system.
+This document provides a comprehensive architectural overview of the **TalentPath** platform, an agentic AI-powered smart learning and skill recommendation system **built exclusively for Virtusa**. It serves Virtusa's associates and managers, and the mentors and students of Virtusa's partner colleges. Only Virtusa grants access: Virtusa administrators invite managers, mentors and associates, managers invite mentors for the colleges they are responsible for, and mentors invite their own students (Section 5.3). There is no public sign-up. It uses several architectural views (logical, use case, implementation, process and deployment) to describe different aspects of the system. It captures and explains the significant architectural decisions made for the system.
 
 The intended readers are the Virtusa Jatayu evaluators, the Team Inspira developers and any engineer who later extends the platform.
 
@@ -298,7 +299,7 @@ These are targets, and they are verified in Appendix 2.
 | Common to all four learning roles (one implementation) | Varies by role |
 |---|---|
 | Profile and skill profile, three entry options, diagnostic assessment, gap analysis, roadmap, Learning Studio, weakness detection, adaptive teaching, independent assessment, viva, verification, personal analytics | Mentor: college monitoring mode (own college). Manager: academic analysis (authorized colleges), associate analysis, project talent selection. Associate: bench days and project dates used in roadmap scheduling. Student: escalations to the college mentor. |
-| Help & queries (raise a query, follow the reply); show/hide password; privacy notice | Mentor: invites and manages the students of their own college. Administrator (Virtusa): colleges, invites for managers, mentors and associates, manager college grants, removing access, answering queries. |
+| Help & queries (raise a query, follow the reply); show/hide password; privacy notice | Mentor: invites and manages the students of their own college. Manager: invites and manages mentors of the colleges granted to them. Administrator (Virtusa): colleges, invites for managers, mentors and associates, manager college grants, removing access, answering queries. |
 
 **Components designed for reuse outside TalentPath:**
 
@@ -431,7 +432,7 @@ These use cases are architecturally significant: they exercise most components o
 | UC10 | Analyze associate competencies | Manager | Workforce aggregates, A7 |
 | UC11 | Create project requirement and select talent | Manager | Transparent matching on verified skills only, human decision, A2 |
 | UC12 | Raise a query and follow the reply | All learning roles | Help desk (`core/queries.py`); only the owner and administrators see a query; email on each reply |
-| UC13 | Invite people, add colleges, manage access | Administrator; Mentor (own students) | Invite-only access, one-time hashed links, college scoping of invites, removing access refused at sign-in and on every request (C03) |
+| UC13 | Invite people, add colleges, manage access | Administrator; Manager (mentors of granted colleges); Mentor (own students) | Invite-only access, one-time hashed links, college scoping of invites, removing access refused at sign-in and on every request (C03) |
 | UC14 | Answer and resolve queries | Administrator | Status flow open → answered → resolved; email to the user |
 
 ## 4.4 Implementation/System View
@@ -614,13 +615,13 @@ The EC2 instance is a t3.small with a 40 GB disk (the Judge0 image does not fit 
 
 **Authorization** works in two layers, both in `core/access.py`:
 
-1. **Role capability matrix:** the table in Section 16 of R1, plus two capabilities added for real use: `admin.manage` (Administrator only) and `students.invite` (Mentor). For example, `project.create` is for managers only.
+1. **Role capability matrix:** the table in Section 16 of R1, plus three capabilities added for real use: `admin.manage` (Administrator only), `mentors.invite` (Manager, granted colleges only) and `students.invite` (Mentor). For example, `project.create` is for managers only.
 2. **Data scope:** these rules are enforced in every query.
    - Mentors see students where `student.college_id == mentor.college_id`.
    - Managers see students only from colleges in their `ManagerCollegeGrant` list. Managers see all associates.
    - Students and associates see only their own data.
 
-**Access is given, not taken (invite-only):** on a real deployment (`TALENTPATH_OPEN_SIGNUP=false`, `TALENTPATH_SEED_DEMO=false`) nobody signs up openly. A Virtusa **administrator** (role `admin`, capability `admin.manage`, no learning screens) adds colleges and invites managers (with their college grants), mentors (with their college), associates and other administrators. A **mentor** invites the students of their own college (capability `students.invite`). An invite is a one-time link valid for 7 days; the person sets their name and password and must accept the privacy notice (a `ConsentRecord` stores the notice version). The first administrator is created on the server with `python -m app.admin_cli invite-admin EMAIL`. Code: `core/accounts.py`, `api/routes/admin.py`.
+**Access is given, not taken (invite-only):** on a real deployment (`TALENTPATH_OPEN_SIGNUP=false`, `TALENTPATH_SEED_DEMO=false`) nobody signs up openly. A Virtusa **administrator** (role `admin`, capability `admin.manage`, no learning screens) adds colleges and invites managers (with their college grants), mentors (with their college), associates and other administrators. A **manager** invites mentors, only for the colleges granted to them (capability `mentors.invite`), and can create reset links for, remove and give back access to the mentors of those colleges. A **mentor** invites the students of their own college (capability `students.invite`). An invite is a one-time link valid for 7 days; the person sets their name and password and must accept the privacy notice (a `ConsentRecord` stores the notice version). The first administrator is created on the server with `python -m app.admin_cli invite-admin EMAIL`. Code: `core/accounts.py`, `api/routes/admin.py`.
 
 **Account recovery and removal:** "Forgot password" emails a one-time reset link (60 minutes) when email (Resend) is configured, and gives the same answer whether or not the address has an account. An administrator (any account) or a mentor (their students) can also create a reset link to hand over. They can remove and give back access (`AccountStatus`); a removed account is refused at sign-in and on every request. Only SHA-256 hashes of invite and reset tokens are stored.
 
@@ -772,6 +773,7 @@ The EC2 instance is a t3.small with a 40 GB disk (the Judge0 image does not fit 
 | Manager ranks associates for a project | Only *verified* skills count; each candidate shows coverage, missing skills, availability and location fit |
 | Someone opens the sign-up endpoint on the live site | HTTP 403 `invite_only` |
 | A mentor invites a student | The invite is tied to the mentor's own college; the student gets the link by email and must accept the privacy notice |
+| A manager invites a mentor for a college not granted to them | HTTP 403 `college_out_of_scope`; only mentors, and only for granted colleges, can be invited by a manager |
 | Five wrong passwords for one email within a minute | The sixth attempt gets HTTP 429 `too_many_requests` |
 | An administrator removes a user's access | The user's next request returns 401 and sign-in is refused until access is given back |
 | A student raises a query | Administrators see it as *waiting* and are emailed; the reply sets it to *answered* and emails the student |

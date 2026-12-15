@@ -194,6 +194,7 @@ def use_cases():
     actor(ax, 144, 10, "Administrator")
     ax.plot([140, 119], [76, 75], color=GREY, lw=0.9)
     ax.plot([140, 119], [74, 23], color=GREY, lw=0.9)   # mentors invite their students
+    ax.plot([140, 119], [46, 21], color=GREY, lw=0.9)   # managers invite mentors
     for (x, y) in (c, a, p):
         ax.plot([140, x + 17], [48, y], color=GREY, lw=0.9)
     for (x, y) in (inv, qd):
