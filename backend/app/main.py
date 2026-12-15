@@ -1,6 +1,8 @@
 """C02 FastAPI application factory."""
 from __future__ import annotations
 
+import os
+
 import logging
 import uuid
 
@@ -76,7 +78,7 @@ def create_app(session_factory: sessionmaker | None = None, llm: LLMProvider | N
     @app.get("/health")
     def health():
         rt: AgentRuntime = app.state.runtime
-        return {"status": "ok", "env": settings.env, "llm": rt.llm.name, "event_bus": type(rt.bus).__name__,
+        return {"status": "ok", "version": os.getenv("TALENTPATH_VERSION", "dev"), "env": settings.env, "llm": rt.llm.name, "event_bus": type(rt.bus).__name__,
                 "code_runner": settings.code_runner, "agents": list(rt.agents)}
 
     for r in (auth.router, admin.router, queries.router, learning.router, studio.router, checks.router, assessment.router, mentor.router, manager.router,

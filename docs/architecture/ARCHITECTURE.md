@@ -151,6 +151,7 @@ Both stages run the **same code**: the same learning loop, the same seven agents
 | Activity records (xAPI) | Kept in the `Evidence` table | Also forwarded to a SQL LRS |
 | Email | Gmail (SMTP with an app password) for invites, password resets and query replies; if a send fails, the link is shown to hand over | Email for invites, password resets and query replies through the organisation's mail service |
 | HTTPS and addresses | Caddy with Let's Encrypt certificates on `*.sslip.io`; `talentpath-rose.vercel.app` | AWS Certificate Manager; an organisation domain |
+| Deployment | Self-updating: a timer on the server checks GitHub every 2 minutes and deploys a new `main` commit only after every CI check on it has passed (`deploy/aws/auto-update.sh`); `/health` reports the deployed commit; no inbound SSH is needed | CI/CD pipeline (GitHub Actions to Amazon ECR and ECS) with blue/green deploys |
 | Secrets | `.env` file on the server, never in Git | AWS Secrets Manager |
 | Logs and monitoring | Container logs on the server | Amazon CloudWatch logs and metrics |
 | Backups | None scheduled yet | Automated RDS backups and point-in-time recovery |

@@ -24,3 +24,14 @@ def test_only_caddy_is_published_and_judge0_needs_a_token():
     assert services["api"].get("deploy", {}).get("replicas", 1) == 1  # agents run in the one API process
     env = json.dumps(services)
     assert "AUTHN_TOKEN" in env or "JUDGE0_AUTH_TOKEN" in env
+
+
+def test_server_self_updates_only_after_ci_passes_and_reports_its_version(client):
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[2] / "deploy" / "aws"
+    script = (root / "auto-update.sh").read_text(encoding="utf-8")
+    assert "check-runs" in script and '"success", "skipped", "neutral"' in script and "--ff-only" in script
+    assert "flock -n" in script  # never two deploys at once
+    assert "OnUnitActiveSec=2min" in (root / "install-auto-update.sh").read_text(encoding="utf-8")
+    assert "TALENTPATH_VERSION" in (root / "docker-compose.yml").read_text(encoding="utf-8")
+    assert "version" in client.get("/health").json()

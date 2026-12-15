@@ -9,6 +9,7 @@ services:
     environment:
       TALENTPATH_CODE_RUNNER: judge0
       JUDGE0_URL: http://judge0:2358
+      TALENTPATH_VERSION: ${TALENTPATH_VERSION:-unknown}  # the deployed commit, shown by /health
     mem_limit: 700m
     restart: unless-stopped
     depends_on: [judge0]
