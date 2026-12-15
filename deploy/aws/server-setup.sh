@@ -27,7 +27,7 @@ fi
 
 echo "== settings"
 [ -f .env ] || { echo ".env is missing: copy it next to this script first"; exit 1; }
-if grep -q "YOUR_PASSWORD" .env; then echo ".env still has YOUR_PASSWORD in TALENTPATH_DATABASE_URL"; exit 1; fi
+if grep -q "^TALENTPATH_DATABASE_URL=.*YOUR_PASSWORD" .env; then echo ".env still has YOUR_PASSWORD in TALENTPATH_DATABASE_URL"; exit 1; fi
 IP=$(curl -fsS https://checkip.amazonaws.com | tr -d '[:space:]')
 DOMAIN="${IP//./-}.sslip.io"
 grep -q '^DOMAIN=' .env && sed -i "s/^DOMAIN=.*/DOMAIN=$DOMAIN/" .env || echo "DOMAIN=$DOMAIN" >> .env

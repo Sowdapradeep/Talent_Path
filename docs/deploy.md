@@ -1,4 +1,25 @@
-# Deploying TalentPath: Netlify + Render + Supabase + Judge0
+# Deploying TalentPath
+
+**Current deployment:** the frontend on **Vercel**, the backend and Judge0 together on one **AWS EC2 t3.small** in eu-west-1
+(`deploy/aws/`), PostgreSQL on **Supabase**. The sections further down describe the earlier options (Netlify, Render, Oracle).
+
+## AWS EC2: backend and Judge0 on one server
+
+- Server: Ubuntu 22.04, t3.small (2 vCPU, 2 GB plus 4 GB swap), 20 GB gp3, Elastic IP, CPU credits "standard" (no surplus
+  charges). Security group: 80 and 443 open, 22 only from the owner's IP. Judge0 has no public port; the API reaches it inside
+  the server with a token.
+- On the server, from `~/Telent_Path/deploy/aws`: `./server-setup.sh` (first run switches to cgroup v1 and asks for a
+  reboot; run it again after), with `.env` copied there from `env.template` (Supabase password filled in). Updates: `./update.sh`.
+- The API answers at `https://<ip-with-dashes>.sslip.io` (Caddy gets the certificate).
+
+## Vercel: frontend
+
+Import the GitHub repository in Vercel and set **Root Directory** to `frontend`. `frontend/vercel.json` sets the Vite build,
+forwards `/api`, `/a2a`, `/mcp` and `/health` to the backend, and serves the app on every other path. Environment variable:
+`VITE_WS_URL=wss://<backend-domain>/ws` (Vercel does not forward WebSockets). If the backend address changes, update the
+rewrites in `vercel.json`.
+
+# Earlier options: Netlify + Render + Supabase + Judge0
 
 | Part | Host | What runs there |
 |---|---|---|
