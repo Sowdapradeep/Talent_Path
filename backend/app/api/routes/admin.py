@@ -12,7 +12,7 @@ from app.api.ratelimit import RateLimiter, client_ip, get_limiter
 from app.api.routes.auth import user_out
 from app.api.security import create_token
 from app.config import settings
-from app.core import accounts, emails, mailer
+from app.core import accounts, emails, mailer, people_profile
 from app.core.errors import NotFound
 from app.db.models import College, User
 
@@ -25,6 +25,7 @@ class CollegeIn(BaseModel):
 
 
 @router.post("/admin/colleges", status_code=201)
+@router.post("/colleges", status_code=201)
 def add_college(body: CollegeIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     c = accounts.add_college(db, user, body.name, body.city)
     return {"id": c.id, "name": c.name, "city": c.city, "is_synthetic": c.is_synthetic}
@@ -101,6 +102,12 @@ def accept_invite(token: str, body: AcceptIn, request: Request, db: Session = De
 @router.get("/people")
 def people(user: User = Depends(current_user), db: Session = Depends(get_db)):
     return [accounts.person_out(db, p) for p in accounts.people_for(db, user)]
+
+
+@router.get("/people/{person_id}")
+def person_profile(person_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """The profile of someone the caller manages (opened from People, Mentors or My students)."""
+    return people_profile.profile(db, user, _target(db, person_id))
 
 
 def _target(db: Session, user_id: int) -> User:

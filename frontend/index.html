@@ -9,12 +9,8 @@
     <link rel="stylesheet" href="/loader.css" />
     <link rel="preload" as="image" href="/logo-mark.png" />
     <script>
-      // Apply the saved theme before first paint (no light flash in dark mode).
-      (function () {
-        var t = localStorage.getItem("talentpath.theme");
-        if (t === "dark" || (t !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches))
-          document.documentElement.classList.add("dark");
-      })();
+      // Light is the default; apply a saved dark choice before first paint (no light flash in dark mode).
+      if (localStorage.getItem("talentpath.theme") === "dark") document.documentElement.classList.add("dark");
     </script>
   </head>
   <body>

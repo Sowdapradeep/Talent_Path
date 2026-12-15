@@ -1,46 +1,36 @@
 import { useEffect, useState } from "react";
 
-/** Light / dark / follow-the-system theme, stored per browser. index.html applies it before first paint. */
-export type ThemeChoice = "light" | "dark" | "system";
+/** Light (the default) or dark theme, stored per browser. index.html applies it before first paint. */
+export type ThemeChoice = "light" | "dark";
 const KEY = "talentpath.theme";
 const EVENT = "talentpath:theme";
-const media = () => window.matchMedia("(prefers-color-scheme: dark)");
 
 export function readChoice(): ThemeChoice {
-  const v = localStorage.getItem(KEY);
-  return v === "light" || v === "dark" ? v : "system";
-}
-
-function resolve(choice: ThemeChoice): "light" | "dark" {
-  return choice === "system" ? (media().matches ? "dark" : "light") : choice;
+  return localStorage.getItem(KEY) === "dark" ? "dark" : "light";
 }
 
 function apply(choice: ThemeChoice) {
-  document.documentElement.classList.toggle("dark", resolve(choice) === "dark");
+  document.documentElement.classList.toggle("dark", choice === "dark");
 }
 
 export function setTheme(choice: ThemeChoice) {
-  if (choice === "system") localStorage.removeItem(KEY);
-  else localStorage.setItem(KEY, choice);
+  localStorage.setItem(KEY, choice);
   apply(choice);
   window.dispatchEvent(new Event(EVENT));
 }
 
-/** Current choice and the resolved theme; re-renders when either changes. */
+/** Current theme; re-renders when it changes (also from another tab). */
 export function useTheme() {
   const [choice, setChoice] = useState<ThemeChoice>(readChoice);
-  const [dark, setDark] = useState(() => document.documentElement.classList.contains("dark"));
   useEffect(() => {
     const sync = () => {
       const c = readChoice();
       apply(c);
       setChoice(c);
-      setDark(document.documentElement.classList.contains("dark"));
     };
-    const m = media();
     window.addEventListener(EVENT, sync);
-    m.addEventListener("change", sync);
-    return () => { window.removeEventListener(EVENT, sync); m.removeEventListener("change", sync); };
+    window.addEventListener("storage", sync);
+    return () => { window.removeEventListener(EVENT, sync); window.removeEventListener("storage", sync); };
   }, []);
-  return { choice, dark, setTheme };
+  return { choice, dark: choice === "dark", setTheme };
 }

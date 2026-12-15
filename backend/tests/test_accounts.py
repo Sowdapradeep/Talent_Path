@@ -172,7 +172,7 @@ def test_student_and_mentor_invites_need_a_college(client, db, role):
 def test_manager_invites_and_manages_mentors_of_granted_colleges_only(client, db, as_user):
     mh = as_user("manager@demo.talentpath.dev")
     scope = client.get("/api/invites/scope", headers=mh).json()
-    assert scope["roles"] == ["mentor"]
+    assert scope["roles"] == ["associate", "mentor"]
     granted = {c["id"] for c in scope["colleges"]}
     assert len(granted) == 2 and 3 not in granted
     cid = sorted(granted)[0]
@@ -185,16 +185,89 @@ def test_manager_invites_and_manages_mentors_of_granted_colleges_only(client, db
     inv = client.post("/api/invites", json={"email": "newmentor@x.example", "role": "mentor", "college_id": cid},
                       headers=mh)
     assert inv.status_code == 201 and inv.json()["college_id"] == cid
-    assert [i["email"] for i in client.get("/api/invites", headers=mh).json()] == ["newmentor@x.example"]
+    assert [i["email"] for i in client.get("/api/invites", headers=mh).json()] == ["newmentor@x.example"]  # before the associate invite
     new = _accept(client, inv.json()["link"]).json()["user"]
     assert new["role"] == "mentor" and new["college_id"] == cid
 
-    # the manager sees and manages mentors of granted colleges, nobody else
+    # an associate needs no college
+    a = client.post("/api/invites", json={"email": "newassoc@virtusa.example", "role": "associate"}, headers=mh)
+    assert a.status_code == 201 and a.json()["college_id"] is None
+    assert client.post("/api/invites", json={"email": "boss@x.example", "role": "manager"}, headers=mh).status_code == 403
+
+    # the manager sees and manages associates and the mentors of granted colleges, nobody else
     people = client.get("/api/people", headers=mh).json()
-    assert people and all(p["role"] == "mentor" and p["college_id"] in granted for p in people)
+    assert {p["role"] for p in people} == {"associate", "mentor"}
+    assert all(p["college_id"] in granted for p in people if p["role"] == "mentor")
+    associate = db.scalar(select(User).where(User.email == "associate@demo.talentpath.dev"))
+    assert client.post(f"/api/people/{associate.id}/reset-link", headers=mh).status_code == 200
     assert client.post(f"/api/people/{new['id']}/reset-link", headers=mh).status_code == 200
     student = db.scalar(select(User).where(User.email == "student@demo.talentpath.dev"))
     assert client.post(f"/api/people/{student.id}/reset-link", headers=mh).status_code == 403
     # mentors and associates still cannot invite mentors
     assert client.get("/api/invites/scope", headers=as_user("mentor@demo.talentpath.dev")).json()["roles"] == ["student"]
     assert client.get("/api/invites/scope", headers=as_user("associate@demo.talentpath.dev")).status_code == 403
+
+
+def test_profiles_open_only_for_the_people_one_manages(client, db, as_user):
+    """Admins open anyone's profile, managers their colleges' mentors, mentors their own students."""
+    student = db.scalar(select(User).where(User.email == "student@demo.talentpath.dev"))
+    mentor = db.scalar(select(User).where(User.email == "mentor@demo.talentpath.dev"))
+    associate = db.scalar(select(User).where(User.email == "associate@demo.talentpath.dev"))
+
+    # a mentor opens their own student's profile, with learning details
+    mh = as_user("mentor@demo.talentpath.dev")
+    r = client.get(f"/api/people/{student.id}", headers=mh)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["person"]["name"] == student.name and body["person"]["role_title"] == "Student"
+    assert body["person"]["college"] and "learning" in body and "goals" in body["learning"]
+    assert "last_active" in body["account"] and "password_hash" not in str(body)
+    # ...but not an associate's or another mentor's
+    assert client.get(f"/api/people/{associate.id}", headers=mh).status_code == 403
+
+    # a manager opens mentors of granted colleges only
+    gh = as_user("manager@demo.talentpath.dev")
+    granted = {c["id"] for c in client.get("/api/invites/scope", headers=gh).json()["colleges"]}
+    expected = 200 if mentor.college_id in granted else 403
+    m = client.get(f"/api/people/{mentor.id}", headers=gh)
+    assert m.status_code == expected
+    if expected == 200:
+        assert m.json()["mentor"]["students"] >= 1
+    assert client.get(f"/api/people/{student.id}", headers=gh).status_code == 403
+
+    # an administrator opens anyone, including themselves
+    ah, admin = _admin(client, db)
+    for uid in (student.id, mentor.id, associate.id, admin["id"]):
+        assert client.get(f"/api/people/{uid}", headers=ah).status_code == 200
+    me = client.get(f"/api/people/{admin['id']}", headers=ah).json()
+    assert me["person"]["role_title"] == "Administrator" and "learning" not in me
+    # learners cannot open profiles
+    assert client.get(f"/api/people/{student.id}", headers=as_user("associate@demo.talentpath.dev")).status_code == 403
+    assert client.get("/api/people/999999", headers=ah).status_code == 404
+
+
+def test_admin_invites_every_role_and_a_student_needs_a_college(client, db):
+    h, _ = _admin(client, db)
+    scope = client.get("/api/invites/scope", headers=h).json()
+    assert scope["roles"] == ["manager", "associate", "mentor", "student", "admin"]
+    college = client.post("/api/admin/colleges", json={"name": "KIT", "city": "Coimbatore"}, headers=h).json()
+    assert client.post("/api/invites", json={"email": "s1@kit.example", "role": "student"}, headers=h).status_code == 422
+    inv = client.post("/api/invites", json={"email": "s1@kit.example", "role": "student", "college_id": college["id"]},
+                      headers=h)
+    assert inv.status_code == 201 and inv.json()["role"] == "student" and inv.json()["college_id"] == college["id"]
+    joined = _accept(client, inv.json()["link"]).json()["user"]
+    assert joined["role"] == "student" and joined["college_id"] == college["id"]
+
+
+def test_manager_adds_a_college_which_is_granted_to_them(client, db, as_user):
+    mh = as_user("manager@demo.talentpath.dev")
+    r = client.post("/api/colleges", json={"name": "  Kumaraguru   College ", "city": "Coimbatore"}, headers=mh)
+    assert r.status_code == 201 and r.json()["name"] == "Kumaraguru College"
+    cid = r.json()["id"]
+    assert cid in {c["id"] for c in client.get("/api/invites/scope", headers=mh).json()["colleges"]}
+    inv = client.post("/api/invites", json={"email": "kc.mentor@x.example", "role": "mentor", "college_id": cid}, headers=mh)
+    assert inv.status_code == 201
+    # same name again (any case) is refused; learners and mentors cannot add colleges
+    assert client.post("/api/colleges", json={"name": "kumaraguru college"}, headers=mh).status_code == 409
+    for who in ("mentor@demo.talentpath.dev", "associate@demo.talentpath.dev", "student@demo.talentpath.dev"):
+        assert client.post("/api/colleges", json={"name": "Other College"}, headers=as_user(who)).status_code == 403

@@ -262,6 +262,12 @@ test("mentor invites a student who accepts the privacy notice and joins", async 
 
   await page.getByRole("link", { name: "My students" }).click();
   await expect(page.getByRole("cell", { name: /New Student/ })).toBeVisible();
+  // the student's name opens their profile
+  await page.getByRole("link", { name: "New Student" }).click();
+  await expect(page.getByRole("heading", { name: "New Student" })).toBeVisible();
+  await expect(page.getByText(email).first()).toBeVisible();
+  await expect(page.getByText("Privacy notice")).toBeVisible();
+  await expect(page.getByText("No learning goal chosen yet.")).toBeVisible();
   await page.getByRole("link", { name: "Invites", exact: true }).click();
   await expect(page.getByRole("cell", { name: email })).toBeVisible();
 });
@@ -281,18 +287,33 @@ test("a learner raises a query and sees it waiting for a reply", async ({ page }
   await expect(page.getByText("It is still empty today.")).toBeVisible();
 });
 
-test("manager invites a mentor for one of their colleges", async ({ page }) => {
+test("manager chooses the role, invites an associate and a mentor for a new college", async ({ page }) => {
   await page.goto("/login");
   await page.getByTestId("demo-manager").click();
   await expect(page.getByText("Welcome,")).toBeVisible();
   await page.goto("/people");
-  await expect(page.getByRole("heading", { name: "Invite mentors" })).toBeVisible();
-  await expect(page.getByTestId("invite-role")).toHaveCount(0);
-  const email = `new.mentor.${Date.now()}@college.example`;
-  await page.getByTestId("invite-email").fill(email);
-  await page.getByTestId("invite-college").selectOption({ index: 1 });
+  await expect(page.getByRole("heading", { name: "Invite people" })).toBeVisible();
+
+  // an associate: no college needed
+  const assoc = `new.assoc.${Date.now()}@virtusa.example`;
+  await page.getByTestId("invite-role").selectOption("associate");
+  await expect(page.getByTestId("invite-college")).toHaveCount(0);
+  await page.getByTestId("invite-email").fill(assoc);
   await page.getByTestId("send-invite").click();
   await expect(page.getByTestId("one-time-link")).toBeVisible();
+
+  // a mentor for a college that is not in the list yet: it is saved and assigned to this manager
+  const email = `new.mentor.${Date.now()}@college.example`;
+  const college = `New College ${Date.now()}`;
+  await page.getByTestId("invite-role").selectOption("mentor");
+  await page.getByTestId("invite-email").fill(email);
+  await page.getByTestId("invite-college").selectOption("new");
+  await page.getByTestId("new-college-name").fill(college);
+  await page.getByTestId("new-college-city").fill("Coimbatore");
+  await page.getByTestId("send-invite").click();
+  await expect(page.getByText(`College "${college}" added`)).toBeVisible();
+  await expect(page.getByTestId("invite-college").locator("option", { hasText: college })).toHaveCount(1);
   await page.getByRole("link", { name: "Invites", exact: true }).click();
   await expect(page.getByRole("cell", { name: email })).toBeVisible();
+  await expect(page.getByRole("cell", { name: assoc })).toBeVisible();
 });

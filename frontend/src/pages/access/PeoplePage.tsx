@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { Copy, KeyRound, Mail, UserX, UserCheck, X } from "lucide-react";
 import { PageHeader, pageBody } from "@/components/Layout";
 import { Button } from "@/components/ui/button";
@@ -39,14 +40,14 @@ export type PeopleView = "invite" | "invites" | "people";
 
 type Who = "admin" | "manager" | "mentor";
 const TITLES: Record<PeopleView, Record<Who, [string, string]>> = {
-  invite: { admin: ["Invite & colleges", "Add colleges and invite managers, mentors, associates and administrators."],
-            manager: ["Invite mentors", "Invite mentors for the colleges you are responsible for."],
+  invite: { admin: ["Invite & colleges", "Add colleges and invite managers, associates, mentors, students and administrators."],
+            manager: ["Invite people", "Invite associates, and mentors for the colleges you are responsible for."],
             mentor: ["Invite students", "Invite the students of your college."] },
   invites: { admin: ["Invites", "Every invite sent, and whether it was accepted. An invite link works once and expires after 7 days."],
              manager: ["Invites", "The invites you sent, and whether they were accepted."],
              mentor: ["Invites", "The invites you sent, and whether they were accepted."] },
   people: { admin: ["People", "Everyone with an account: create a password reset link, or remove and give back access."],
-            manager: ["Mentors", "Mentors of your colleges: create a password reset link, or remove and give back access."],
+            manager: ["Associates & mentors", "Associates, and mentors of your colleges: create a password reset link, or remove and give back access."],
             mentor: ["My students", "Create a password reset link for a student, or remove and give back access."] },
 };
 const ROLE_LABEL: Record<string, string> = { mentor: "Mentor", associate: "Associate", manager: "Manager", admin: "Administrator", student: "Student" };
@@ -77,8 +78,12 @@ export default function PeoplePage({ view = "invite" }: { view?: PeopleView }) {
 
   // ---- invite form ----
   const [email, setEmail] = useState("");
-  const [role, setRole] = useState(user?.role === "mentor" ? "student" : "mentor");
+  const [role, setRole] = useState(user?.role === "mentor" ? "student" : user?.role === "manager" ? "associate" : "manager");
+  useEffect(() => { if (scope && !scope.roles.includes(role)) setRole(scope.roles[0]); }, [scope, role]);
+  const needsCollege = role === "mentor" || role === "student";
   const [collegeId, setCollegeId] = useState("");
+  const [newCollege, setNewCollege] = useState("");
+  const [newCity, setNewCity] = useState("");
   const [grants, setGrants] = useState<number[]>([]);
   const [inviteBusy, setInviteBusy] = useState(false);
   const [inviteError, setInviteError] = useState<unknown>(null);
@@ -88,8 +93,16 @@ export default function PeoplePage({ view = "invite" }: { view?: PeopleView }) {
     setInviteBusy(true);
     setInviteError(null);
     try {
+      let cid = Number(collegeId) || null;
+      if (needsCollege && who !== "mentor" && collegeId === "new") {
+        // a new college is saved first (for a manager it is assigned to them), then the invite uses it
+        const c = await api<{ id: number; name: string }>("/api/colleges", { method: "POST", json: { name: newCollege, city: newCity } });
+        cid = c.id;
+        setCollegeId(String(c.id)); setNewCollege(""); setNewCity("");
+        toast.success(`College "${c.name}" added`);
+      }
       const inv = await api<Invite>("/api/invites", { method: "POST", json: {
-        email, role, college_id: role === "mentor" ? Number(collegeId) || null : null,
+        email, role, college_id: needsCollege && who !== "mentor" ? cid : null,
         manager_college_ids: role === "manager" ? grants : [] } });
       setShown({ title: inv.emailed ? `Invite emailed to ${inv.email}` : `Invite link for ${inv.email}`, link: inv.link!, note: inv.emailed
         ? "We emailed this link. You can also copy it. It works once and expires in 7 days."
@@ -146,8 +159,8 @@ export default function PeoplePage({ view = "invite" }: { view?: PeopleView }) {
 
       {view === "invite" && <div className="grid gap-6 lg:grid-cols-2">
         <Card>
-          <CardHeader title="Invite someone" subtitle={who === "admin" ? "Managers can also invite mentors for their colleges; mentors invite their own students."
-            : who === "manager" ? "The mentor joins the college you choose." : "The student joins your college."} />
+          <CardHeader title="Invite someone" subtitle={who === "admin" ? "Choose the role. Mentors and students join the college you choose; managers can also invite associates and mentors, and mentors their own students."
+            : who === "manager" ? "Choose the role. A mentor joins the college you choose; an associate needs no college." : "The student joins your college."} />
           <CardBody>
             <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void sendInvite(); }}>
               <Field label="Email">{(id) => <Input id={id} type="email" required value={email} onChange={(e) => setEmail(e.target.value)} data-testid="invite-email" />}</Field>
@@ -158,13 +171,21 @@ export default function PeoplePage({ view = "invite" }: { view?: PeopleView }) {
                   </Select>
                 )}</Field>
               )}
-              {who !== "mentor" && role === "mentor" && (
-                <Field label="College" hint={who === "manager" && scope?.colleges.length === 0 ? "No colleges are assigned to you yet. Ask your administrator." : undefined}>{(id) => (
+              {who !== "mentor" && needsCollege && (
+                <Field label="College" hint={who === "manager" && scope?.colleges.length === 0 ? "No colleges are assigned to you yet. Add a new college, or ask your administrator." : undefined}>{(id) => (
                   <Select id={id} required value={collegeId} onChange={(e) => setCollegeId(e.target.value)} data-testid="invite-college">
                     <option value="">Choose a college…</option>
                     {(scope?.colleges ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}{c.city ? `, ${c.city}` : ""}</option>)}
+                    <option value="new">+ Add a new college…</option>
                   </Select>
                 )}</Field>
+              )}
+              {who !== "mentor" && needsCollege && collegeId === "new" && (
+                <div className="grid gap-2 rounded-md border border-dashed border-brand-300 p-3 sm:grid-cols-[1fr_10rem]">
+                  <Field label="New college name">{(id) => <Input id={id} required minLength={2} value={newCollege} onChange={(e) => setNewCollege(e.target.value)} data-testid="new-college-name" />}</Field>
+                  <Field label="City">{(id) => <Input id={id} value={newCity} onChange={(e) => setNewCity(e.target.value)} data-testid="new-college-city" />}</Field>
+                  <p className="text-xs text-slate-500 sm:col-span-2">The college is saved when you send the invite{who === "manager" ? ", and it is added to the colleges you are responsible for" : ""}.</p>
+                </div>
               )}
               {isAdmin && role === "manager" && (
                 <fieldset className="space-y-1">
@@ -234,7 +255,7 @@ export default function PeoplePage({ view = "invite" }: { view?: PeopleView }) {
       </Card>}
 
       {view === "people" && <Card>
-        <CardHeader title={who === "admin" ? "People" : who === "manager" ? "Mentors" : "My students"} subtitle="Create a password reset link, or remove and give back access." />
+        <CardHeader title={who === "admin" ? "People" : who === "manager" ? "Associates & mentors" : "My students"} subtitle="Select a name to open their profile. Create a password reset link, or remove and give back access." />
         <CardBody>
           {people === null ? <Spinner /> : people.length === 0 ? <Empty>No one has joined yet.</Empty> : (
             <div className="overflow-x-auto">
@@ -243,7 +264,7 @@ export default function PeoplePage({ view = "invite" }: { view?: PeopleView }) {
                 <tbody className="divide-y divide-slate-100">
                   {people.map((p) => (
                     <tr key={p.id} className={p.disabled ? "text-slate-400" : undefined}>
-                      <td className="py-2 pr-3"><div className="font-medium">{p.name}</div><div className="text-xs text-slate-500">{p.email}</div></td>
+                      <td className="py-2 pr-3"><Link to={`/people/${p.id}`} className="font-medium text-brand-700 hover:underline" title="Open profile">{p.name}</Link><div className="text-xs text-slate-500">{p.email}</div></td>
                       <td className="pr-3 capitalize">{p.role}</td>
                       <td className="pr-3">
                         {p.role === "manager" && isAdmin ? (

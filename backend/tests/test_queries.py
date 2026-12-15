@@ -106,10 +106,12 @@ def test_invite_email_does_not_contain_the_inviters_name(client, db, monkeypatch
 
 def test_student_invite_email_reads_exactly_as_agreed(monkeypatch):
     """The agreed wording of the invite email (checked against the text approved by the team)."""
+    import dataclasses
+
     from app.config import settings
     from app.core import emails
-    monkeypatch.setattr(settings, "public_url", "https://talentpath-rose.vercel.app")
-    monkeypatch.setattr(settings, "invite_days", 7)
+    monkeypatch.setattr(emails, "settings", dataclasses.replace(settings, public_url="https://talentpath-rose.vercel.app",
+                                                                invite_days=7))
     subject, text = emails.invite("student", "KIT", "https://talentpath-rose.vercel.app/invite/TOKEN")
     assert subject == "Your invitation to join TalentPath as a Student"
     assert text == (

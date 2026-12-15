@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   Activity, ArrowLeft, Bell, BookOpen, Briefcase, Building2, ChevronsLeft, ChevronsRight, Code2, Compass, GraduationCap, LayoutDashboard,
-  LifeBuoy, LogOut, Mail, Map, Menu, Monitor, Moon, Search, ShieldCheck, Sparkles, Sun, Target, UserPlus, Users, X, type LucideIcon,
+  LifeBuoy, LogOut, Mail, Map, Menu, Moon, Search, ShieldCheck, Sparkles, Sun, Target, UserPlus, Users, X, type LucideIcon,
 } from "lucide-react";
 import { SearchPalette, type SearchTarget } from "@/components/SearchPalette";
 import { tokenStore, type User } from "@/lib/api";
@@ -102,17 +102,18 @@ function modesFor(user: User): Mode[] {
         items: [{ to: "/manager/associates", label: "Associate directory", icon: Users }] },
       { id: "projects", label: "Project talent selection", home: "/manager/projects", icon: Briefcase, prefixes: ["/manager/projects"],
         items: [{ to: "/manager/projects", label: "Projects & candidates", icon: Briefcase }] },
-      { id: "mentors", label: "Mentor access", home: "/people", icon: UserPlus, prefixes: ["/people"],
-        items: [{ to: "/people", label: "Invite mentors", icon: UserPlus, end: true },
+      { id: "mentors", label: "People access", home: "/people", icon: UserPlus, prefixes: ["/people"],
+        items: [{ to: "/people", label: "Invite people", icon: UserPlus, end: true },
                 { to: "/people/invites", label: "Invites", icon: Mail },
-                { to: "/people/directory", label: "Mentors", icon: Users }] },
+                { to: "/people/directory", label: "Associates & mentors", icon: Users }] },
     ];
   }
   return [personal];
 }
 
-const THEME_NEXT: Record<ThemeChoice, ThemeChoice> = { light: "dark", dark: "system", system: "light" };
-const THEME_ICON: Record<ThemeChoice, LucideIcon> = { light: Sun, dark: Moon, system: Monitor };
+const THEME_NEXT: Record<ThemeChoice, ThemeChoice> = { light: "dark", dark: "light" };
+// the icon shows what the button switches to: a moon in light mode, a sun in dark mode
+const THEME_ICON: Record<ThemeChoice, LucideIcon> = { light: Moon, dark: Sun };
 
 export function Layout() {
   const { user, logout } = useAuth();
@@ -259,7 +260,7 @@ export function Layout() {
 
   const themeButton = (
     <button onClick={() => theme.setTheme(THEME_NEXT[theme.choice])} className="rounded-md p-2 text-slate-600 hover:bg-slate-100"
-            aria-label={`Theme: ${theme.choice}. Switch to ${THEME_NEXT[theme.choice]}`} title={`Theme: ${theme.choice}`}>
+            aria-label={`Switch to ${THEME_NEXT[theme.choice]} theme`} title={`Switch to ${THEME_NEXT[theme.choice]} theme`}>
       <ThemeIcon size={17} />
     </button>
   );

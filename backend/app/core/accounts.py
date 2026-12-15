@@ -13,7 +13,7 @@ import hashlib
 import secrets
 from datetime import timedelta
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.security import hash_password
@@ -23,7 +23,8 @@ from app.db.models import (AccountStatus, College, ConsentRecord, Invite, Manage
                            utcnow)
 
 PRIVACY_VERSION = "2026-12-15.2"
-ADMIN_INVITES = {"admin", "manager", "mentor", "associate"}
+ADMIN_INVITES = {"admin", "manager", "associate", "mentor", "student"}
+MANAGER_INVITES = {"associate", "mentor"}
 
 
 def _hash(token: str) -> str:
@@ -54,14 +55,14 @@ def _granted(db: Session, manager: User) -> set[int]:
 
 
 def can_manage(db: Session, viewer: User, target: User) -> bool:
-    """Admins manage every account but their own; managers manage the mentors of their granted colleges;
-    mentors manage the students of their college."""
+    """Admins manage every account but their own; managers manage associates and the mentors of their granted
+    colleges; mentors manage the students of their college."""
     if viewer.id == target.id:
         return False
     if viewer.role == "admin":
         return True
     if viewer.role == "manager":
-        return target.role == "mentor" and target.college_id in _granted(db, viewer)
+        return target.role == "associate" or (target.role == "mentor" and target.college_id in _granted(db, viewer))
     return viewer.role == "mentor" and target.role == "student" and target.college_id == viewer.college_id
 
 
@@ -73,10 +74,11 @@ def _require_manage(db: Session, viewer: User, target: User) -> None:
 def invite_scope(db: Session, viewer: User) -> dict:
     """Which roles the viewer may invite, and into which colleges (for the invite form)."""
     if viewer.role == "admin":
-        roles, colleges = ["mentor", "associate", "manager", "admin"], list(db.scalars(select(College).order_by(College.name)))
+        roles = ["manager", "associate", "mentor", "student", "admin"]
+        colleges = list(db.scalars(select(College).order_by(College.name)))
     elif viewer.role == "manager":
         ids = _granted(db, viewer)
-        roles = ["mentor"]
+        roles = ["associate", "mentor"]
         colleges = list(db.scalars(select(College).where(College.id.in_(ids or {-1})).order_by(College.name)))
     elif viewer.role == "mentor":
         roles = ["student"]
@@ -103,16 +105,22 @@ def _require_admin(user: User) -> None:
         raise Forbidden("Only an administrator can do this", code="capability_denied")
 
 
-def add_college(db: Session, admin: User, name: str, city: str = "") -> College:
-    _require_admin(admin)
+def add_college(db: Session, user: User, name: str, city: str = "") -> College:
+    """Administrators add colleges; a manager can too (while inviting a mentor), and the new college is then
+    granted to that manager, so they can invite and manage its mentors."""
+    if user.role not in ("admin", "manager"):
+        raise Forbidden("Only an administrator or a manager can add a college", code="capability_denied")
     name = " ".join(name.split())
     if not name:
         raise Invalid("College name is required")
-    if db.scalar(select(College).where(College.name == name)):
-        raise Conflict("A college with this name already exists")
+    if db.scalar(select(College).where(func.lower(College.name) == name.lower())):
+        raise Conflict("A college with this name already exists. Choose it from the list.")
     c = College(name=name, city=city.strip(), is_synthetic=False)
     db.add(c)
     db.flush()
+    if user.role == "manager":
+        db.add(ManagerCollegeGrant(manager_id=user.id, college_id=c.id))
+        db.flush()
     return c
 
 
@@ -150,11 +158,11 @@ def create_invite(db: Session, inviter: User, email: str, role: str, college_id:
     email = email.strip().lower()
     if inviter.role == "admin":
         if role not in ADMIN_INVITES:
-            raise Invalid("An administrator invites admins, managers, mentors or associates; mentors invite students")
+            raise Invalid("Choose a role: manager, associate, mentor, student or administrator")
     elif inviter.role == "manager":
-        if role != "mentor":
-            raise Forbidden("Managers can only invite mentors", code="capability_denied")
-        if not college_id or college_id not in _granted(db, inviter):
+        if role not in MANAGER_INVITES:
+            raise Forbidden("Managers invite associates and mentors", code="capability_denied")
+        if role == "mentor" and (not college_id or college_id not in _granted(db, inviter)):
             raise Forbidden("Choose one of the colleges you are responsible for", code="college_out_of_scope")
     elif inviter.role == "mentor":
         if role != "student":
@@ -252,7 +260,8 @@ def people_for(db: Session, viewer: User) -> list[User]:
     if viewer.role == "admin":
         q = select(User)
     elif viewer.role == "manager":
-        q = select(User).where(User.role == "mentor", User.college_id.in_(_granted(db, viewer) or {-1}))
+        q = select(User).where((User.role == "associate")
+                               | ((User.role == "mentor") & User.college_id.in_(_granted(db, viewer) or {-1})))
     elif viewer.role == "mentor":
         q = select(User).where(User.role == "student", User.college_id == (viewer.college_id or -1))
     else:

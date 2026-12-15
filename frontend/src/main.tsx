@@ -15,6 +15,7 @@ const ForgotPage = lazy(() => import("@/pages/access/ForgotPage"));
 const ResetPage = lazy(() => import("@/pages/access/ResetPage"));
 const PrivacyPage = lazy(() => import("@/pages/access/PrivacyPage"));
 const PeoplePage = lazy(() => import("@/pages/access/PeoplePage"));
+const PersonPage = lazy(() => import("@/pages/access/PersonPage"));
 const QueriesPage = lazy(() => import("@/pages/access/QueriesPage"));
 const QueryDetailPage = lazy(() => import("@/pages/access/QueriesPage").then((m) => ({ default: m.QueryDetailPage })));
 
@@ -111,6 +112,7 @@ createRoot(document.getElementById("root")!).render(
               <Route path="people" element={s(<PeoplePage view="invite" />)} />
               <Route path="people/invites" element={s(<PeoplePage key="invites" view="invites" />)} />
               <Route path="people/directory" element={s(<PeoplePage key="people" view="people" />)} />
+              <Route path="people/:id" element={s(<PersonPage />)} />
               <Route path="queries" element={s(<QueriesPage />)} />
               <Route path="queries/:id" element={s(<QueryDetailPage />)} />
               <Route path="start" element={s(<StartLearningPage />)} />
