@@ -79,6 +79,8 @@ def add_goal(db: Session, user: User, entry_option: str, role_id: str | None = N
         catalog.role_requirements(db, role_id)
     for t in technology_ids:
         catalog.get_technology(db, t)
+    from app.core import catalog_ai
+    catalog_ai.require_visible(db, user, technology_ids, role_id)
     if not role_id and not technology_ids:
         raise Invalid("Choose a career role or at least one technology")
     current = active_goals(db, user.id)

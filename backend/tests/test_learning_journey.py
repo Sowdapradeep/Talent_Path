@@ -71,7 +71,10 @@ def test_role_entry_runs_full_agent_chain(client, as_user):
     kinds = {i["kind"] for i in rm["items"]}
     assert {"assessment", "viva"} & kinds
 
-    topics = [a["topic"] for a in client.get("/api/me/agent-activity", headers=h).json()]
+    from sqlalchemy import select as _select
+    from app.db.models import EventLog
+    with client.app.state.session_factory() as s:
+        topics = [e.topic for e in s.scalars(_select(EventLog).where(EventLog.handled_by.is_(None)))]
     for t in ("goal.selected", "diagnostic.ready", "diagnostic.completed", "profile.assessed", "gap.analyzed",
               "roadmap.created"):
         assert t in topics, t
@@ -97,3 +100,23 @@ def test_associate_roadmap_respects_bench_days(client, as_user):
     rm = client.get("/api/roadmap", headers=h).json()
     assert rm["deadline"] is not None
     assert any("bench days" in n for n in rm["notes"])
+
+
+def test_new_to_the_stack_skips_the_diagnostic_and_starts_from_the_fundamentals(client, as_user):
+    h = as_user("student@demo.talentpath.dev")
+    goal = client.post("/api/goals", json={"entry_option": "technology", "technology_ids": ["django"],
+                                           "knows_it": False}, headers=h).json()
+    g = next(x for x in client.get("/api/goals", headers=h).json() if x["id"] == goal["id"])
+    assert g["diagnostic"] is None                      # no diagnostic was started
+    rm = client.get(f"/api/roadmap?goal_id={goal['id']}", headers=h)
+    assert rm.status_code == 200, rm.text
+    concepts = [i.get("concept_id") or "" for i in rm.json()["items"]]
+    assert any(c.startswith("django.") for c in concepts)  # the roadmap exists at once, from the first topic
+
+
+def test_knowing_the_stack_starts_the_diagnostic(client, as_user):
+    h = as_user("student@demo.talentpath.dev")
+    goal = client.post("/api/goals", json={"entry_option": "technology", "technology_ids": ["fastapi"],
+                                           "knows_it": True}, headers=h).json()
+    g = next(x for x in client.get("/api/goals", headers=h).json() if x["id"] == goal["id"])
+    assert g["diagnostic"] and g["diagnostic"]["status"] == "open"

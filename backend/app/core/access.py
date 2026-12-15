@@ -15,7 +15,7 @@ from app.db.models import AssessmentSession, ManagerCollegeGrant, User
 LEARNING = {
     "learn.select_role", "learn.select_technology", "learn.recommendations", "learn.diagnostic",
     "learn.roadmap", "learn.tutor", "learn.workspace", "learn.weakness", "learn.adaptive",
-    "learn.assessment", "learn.viva", "analytics.personal",
+    "learn.assessment", "learn.viva", "analytics.personal", "learn.create_catalog",
 }
 
 CAPABILITIES: dict[str, set[str]] = {
@@ -25,7 +25,7 @@ CAPABILITIES: dict[str, set[str]] = {
     "manager": LEARNING | {"college.monitor", "college.analytics", "college.compare", "associates.monitor",
                            "workforce.analytics", "project.create", "project.compare", "project.select", "people.invite"},
     # Virtusa administrators give access: colleges, managers, mentors, associates. They do not learn here.
-    "admin": {"admin.manage"},
+    "admin": {"admin.manage", "catalog.review"},
 }
 
 

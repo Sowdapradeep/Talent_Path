@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
-  Activity, ArrowLeft, Bell, BookOpen, Briefcase, Building2, ChevronsLeft, ChevronsRight, Code2, Compass, GraduationCap, LayoutDashboard,
-  LifeBuoy, LogOut, Mail, Map, Menu, Moon, Search, ShieldCheck, Sparkles, Sun, Target, UserPlus, Users, X, type LucideIcon,
+  ArrowLeft, Award, BookOpenText, Bot, BriefcaseBusiness, ClipboardCheck, House, Layers, MessageCircleQuestion, Route, WandSparkles, Bell, BookOpen, Briefcase, Building2, ChevronsLeft, ChevronsRight, GraduationCap, LifeBuoy, LogOut, Mail, Menu, Moon, Search, Sun, Target, UserPlus, Users, X, type LucideIcon,
 } from "lucide-react";
 import { SearchPalette, type SearchTarget } from "@/components/SearchPalette";
 import { tokenStore, type User } from "@/lib/api";
@@ -61,16 +60,15 @@ type NavItem = { to: string; label: string; icon: LucideIcon; end?: boolean };
 type Mode = { id: string; label: string; home: string; icon: LucideIcon; prefixes: string[]; items: NavItem[] };
 
 const PERSONAL: NavItem[] = [
-  { to: "/", label: "Overview", icon: LayoutDashboard, end: true },
-  { to: "/start?tab=role", label: "Explore roles", icon: Briefcase },
-  { to: "/start?tab=technology", label: "Explore technologies", icon: Code2 },
-  { to: "/start?tab=recommendation", label: "AI recommendations", icon: Sparkles },
-  { to: "/roadmap", label: "Learning roadmap", icon: Map },
-  { to: "/studio", label: "Learning Studio", icon: Compass },
-  { to: "/assessment", label: "Assessment & viva", icon: ShieldCheck },
-  { to: "/profile", label: "My skills", icon: GraduationCap },
-  { to: "/activity", label: "Agent activity", icon: Activity },
-  { to: "/queries", label: "Help & queries", icon: LifeBuoy },
+  { to: "/", label: "Overview", icon: House, end: true },
+  { to: "/start?tab=role", label: "Explore roles", icon: BriefcaseBusiness },
+  { to: "/start?tab=technology", label: "Explore technologies", icon: Layers },
+  { to: "/start?tab=recommendation", label: "AI recommendations", icon: WandSparkles },
+  { to: "/roadmap", label: "Learning roadmap", icon: Route },
+  { to: "/studio", label: "Learning Studio", icon: BookOpenText },
+  { to: "/assessment", label: "Assessment & viva", icon: ClipboardCheck },
+  { to: "/profile", label: "My skills", icon: Award },
+  { to: "/queries", label: "Help & queries", icon: MessageCircleQuestion },
 ];
 
 /** The modes a role can switch between (Section 4.2): everyone learns; mentors and managers also monitor. */
@@ -83,7 +81,11 @@ function modesFor(user: User): Mode[] {
                 { to: "/people/invites", label: "Invites", icon: Mail },
                 { to: "/people/directory", label: "People", icon: Users }] },
       { id: "helpdesk", label: "Help desk", home: "/queries", icon: LifeBuoy, prefixes: ["/queries"],
-        items: [{ to: "/queries", label: "Queries", icon: LifeBuoy }] },
+        items: [{ to: "/queries", label: "Queries", icon: MessageCircleQuestion }] },
+      { id: "agents", label: "Agent activity", home: "/activity", icon: Bot, prefixes: ["/activity"],
+        items: [{ to: "/activity", label: "Agent activity", icon: Bot }] },
+      { id: "catalog", label: "AI catalog review", home: "/catalog-review", icon: WandSparkles, prefixes: ["/catalog-review"],
+        items: [{ to: "/catalog-review", label: "AI-created items", icon: WandSparkles }] },
     ];
   }
   if (user.role === "mentor") {
@@ -286,7 +288,7 @@ export function Layout() {
         <div className={cn("absolute z-50 w-80 max-w-[calc(100vw-1.5rem)] rounded-lg border border-slate-200 bg-surface shadow-lg", popover)}>
           <div className="flex items-center justify-between border-b border-slate-100 px-4 py-2.5 text-sm">
             <span className="font-semibold">Agent notifications</span>
-            <Link to="/activity" className="text-xs text-brand-600 hover:underline">All activity</Link>
+            {user?.role === "admin" && <Link to="/activity" className="text-xs text-brand-600 hover:underline">All activity</Link>}
           </div>
           <div className="max-h-96 overflow-y-auto">
             {notes.items.length === 0 && <div className="px-4 py-6 text-center text-sm text-slate-500">Nothing new this session. Agents notify you here as they work.</div>}

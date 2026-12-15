@@ -12,7 +12,7 @@ class AssessmentAgent(Agent):
     description = ("Prepares adaptive diagnostics, grades independent assessments, plans code-specific vivas and "
                    "produces the final competency verification.")
     subscribes = ["goal.selected", "assessment.finished", "viva.completed"]
-    emits = ["diagnostic.ready", "viva.ready", "competency.verified", "competency.not_met"]
+    emits = ["diagnostic.ready", "profile.assessed", "viva.ready", "competency.verified", "competency.not_met"]
     tools = {"start_diagnostic", "start_viva", "verify_competency"}
     skills = [AgentSkill(id="diagnostic", name="Diagnostic assessment", description="Adaptive initial assessment",
                          tags=["assessment"]),
@@ -23,7 +23,10 @@ class AssessmentAgent(Agent):
 
     def handle(self, ctx: AgentContext) -> None:
         ev = ctx.event
-        if ev.topic == "goal.selected":
+        if ev.topic == "goal.selected" and ev.payload.get("knows_it") is False:
+            # new to it: nothing to measure, so no diagnostic; the roadmap starts from the fundamentals
+            ctx.emit("profile.assessed", {"goal_id": ev.payload["goal_id"], "diagnostic": "skipped"})
+        elif ev.topic == "goal.selected":
             r = ctx.tool("start_diagnostic", user_id=ev.user_id, goal_id=ev.payload["goal_id"])
             ctx.emit("diagnostic.ready", {**r, "goal_id": ev.payload["goal_id"]})
         elif ev.topic == "assessment.finished":

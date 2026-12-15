@@ -37,6 +37,7 @@ test("student: choose a technology, take the diagnostic, get a roadmap", async (
   await page.getByRole("tab", { name: /Technology stack/ }).click();
   await page.getByRole("button", { name: /^Python/ }).click();
   await page.getByRole("button", { name: /Start with 1/ }).click();
+  await page.getByTestId("know-it-yes").click();
   await expect(page.getByRole("heading", { name: "Diagnostic assessment" })).toBeVisible();
   await finishDiagnostic(page);
   await expect(page.getByText("Diagnostic complete")).toBeVisible();
@@ -168,6 +169,7 @@ test("student: two goals run side by side, each with its own roadmap", async ({ 
     await page.goto("/start?tab=technology");
     await page.getByRole("button", { name: new RegExp(`^${tech}`) }).click();
     await page.getByRole("button", { name: /Start with 1/ }).click();
+    await page.getByTestId("know-it-yes").click();
     // a new goal opens its diagnostic; a goal already in progress opens its roadmap instead of starting twice
     await expect(page.getByRole("heading", { name: "Diagnostic assessment" }).or(page.getByRole("heading", { name: "My roadmaps" }))).toBeVisible();
   }
@@ -189,6 +191,7 @@ test("student: asking the chatbot in a topic check makes it practice, with an an
   await page.goto("/start?tab=technology");
   await page.getByRole("button", { name: /^Python/ }).click();
   await page.getByRole("button", { name: /Start with 1/ }).click();
+  await page.getByTestId("know-it-yes").click();
   await expect(page.getByRole("heading", { name: "Diagnostic assessment" }).or(page.getByRole("heading", { name: "My roadmaps" }))).toBeVisible();
   await page.goto("/roadmap");
   await page.getByRole("tab", { name: /Python/ }).click();
@@ -392,4 +395,32 @@ test("student: the quiz has a set of questions, offers a new set and moves on to
   }
   await page.getByTestId("quiz-next-topic").click();
   await expect(page).not.toHaveURL(/python\.lists$/);
+});
+
+test("student: new to a stack skips the diagnostic and gets a roadmap from the basics", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByTestId("demo-student").click();
+  await expect(page.getByText("Welcome,")).toBeVisible();
+  await page.getByRole("link", { name: "Explore technologies" }).click();
+  await page.getByRole("tab", { name: /Technology stack/ }).click();
+  await page.getByRole("button", { name: /^Django/ }).click();
+  await page.getByRole("button", { name: /Start with 1/ }).click();
+  await expect(page.getByTestId("know-it-dialog")).toContainText("Do you already know Django?");
+  await page.getByTestId("know-it-no").click();
+  await expect(page).toHaveURL(/\/roadmap/);
+  await expect(page.getByRole("heading", { name: "Diagnostic assessment" })).toHaveCount(0);
+});
+
+test("student: Create with AI matches a listed stack instead of creating it twice", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByTestId("demo-student").click();
+  await expect(page.getByText("Welcome,")).toBeVisible();
+  await page.getByRole("link", { name: "Explore technologies" }).click();
+  await page.getByRole("tab", { name: /Technology stack/ }).click();
+  const box = page.getByTestId("create-technology");
+  await expect(box).toContainText("Create it with AI");
+  await box.getByLabel("New technology stack").fill("python");
+  await box.getByRole("button", { name: /Create with AI/ }).click();
+  await expect(page.getByText("Python is already listed")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Python/ })).toHaveAttribute("aria-pressed", "true");
 });

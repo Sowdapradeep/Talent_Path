@@ -338,3 +338,13 @@ def test_users_edit_their_own_profile_within_their_role(client, as_user):
     assert client.put("/api/me/profile", headers=h, json={"name": " "}).status_code == 422
     assert client.put("/api/me/profile", headers=h, json={"year_of_study": 9}).status_code == 422
     assert client.put("/api/me/profile", headers=h, json={"current_project": "X"}).status_code == 422
+
+
+def test_agent_activity_is_for_administrators_only(client, db, as_user):
+    student = as_user("student@demo.talentpath.dev")
+    client.post("/api/goals", json={"entry_option": "technology", "technology_ids": ["python"]}, headers=student)
+    assert client.get("/api/agent-activity", headers=student).status_code == 403
+    assert client.get("/api/agent-activity", headers=as_user("manager@demo.talentpath.dev")).status_code == 403
+    admin, _ = _admin(client, db)
+    rows = client.get("/api/agent-activity", headers=admin).json()
+    assert any(r["topic"] == "goal.selected" and r["user"]["role"] == "student" for r in rows)

@@ -62,9 +62,9 @@ function Home({ o, reload }: { o: Overview; reload: () => unknown }) {
     !seen.has(t.technology_id) && seen.add(t.technology_id));
   const sides = [
     { key: "stacks", title: "Technology stacks", icon: Layers, goals: o.goals.filter((g) => g.entry_option === "technology"),
-      empty: "No technology stack in progress.", add: "Add a stack" },
+      empty: "No technology stack in progress.", add: "Add a stack", to: "/start?tab=technology" },
     { key: "roles", title: "Career roles", icon: Briefcase, goals: o.goals.filter((g) => g.entry_option !== "technology"),
-      empty: "No career role in progress. A role combines several stacks into one roadmap.", add: "Add a role" },
+      empty: "No career role in progress. A role combines several stacks into one roadmap.", add: "Add a role", to: "/start?tab=role" },
   ].map((side) => ({ ...side, rows: side.goals.map((g) => ({ g, tracks: tracksOf(g) })) }));
 
   const card = (g: GoalInProgress) => (
@@ -87,7 +87,7 @@ function Home({ o, reload }: { o: Overview; reload: () => unknown }) {
                 <h2 id={side.key} className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-slate-500">
                   <side.icon size={14} aria-hidden /> {side.title} · {side.goals.length}
                 </h2>
-                <Link to="/start" className="text-sm text-brand-600 hover:underline">+ {side.add}</Link>
+                <Link to={side.to} className="text-sm text-brand-600 hover:underline">+ {side.add}</Link>
               </div>
               {side.rows.length === 0 && (
                 <Card><CardBody className="text-sm text-slate-500">{side.empty}</CardBody></Card>

@@ -53,10 +53,11 @@ export default function QueriesPage() {
   };
 
   return (
-    <div className={pageBody}>
+    <>
       <PageHeader title={isAdmin ? "Queries" : "Help & queries"}
         subtitle={isAdmin ? "Questions and problems raised by users. Reply, then mark them resolved."
           : "Ask the TalentPath team about your account, learning or a problem. You get the reply here and by email."} />
+    <div className={pageBody}>
       <div className={isAdmin ? "" : "grid gap-6 lg:grid-cols-[1fr_1.2fr]"}>
         {!isAdmin && (
           <Card>
@@ -108,6 +109,7 @@ export default function QueriesPage() {
         </Card>
       </div>
     </div>
+    </>
   );
 }
 
@@ -137,13 +139,14 @@ export function QueryDetailPage() {
     try { setQ(await api<Detail>(`/api/queries/${id}/status`, { method: "PUT", json: { status } })); } catch (e) { toast.error(e); }
   };
 
-  if (error) return <div className={pageBody}><PageHeader title="Query" back="/queries" /><ErrorNote error={error} onRetry={() => void load()} /></div>;
+  if (error) return <><PageHeader title="Query" back="/queries" /><div className={pageBody}><ErrorNote error={error} onRetry={() => void load()} /></div></>;
   if (!q) return <div className={pageBody}><Spinner /></div>;
   return (
-    <div className={pageBody}>
+    <>
       <PageHeader title={q.subject} back="/queries"
         subtitle={`${CATEGORIES.find((c) => c.id === q.category)?.label ?? q.category}${isAdmin && q.user ? ` · from ${q.user.name} (${q.user.role}, ${q.user.email})` : ""}`}
         action={<Badge tone={STATUS_TONE[q.status]}>{STATUS_TEXT[q.status]}</Badge>} />
+    <div className={pageBody}>
       <Card>
         <CardBody className="space-y-3">
           {q.thread.map((m) => (
@@ -175,5 +178,6 @@ export function QueryDetailPage() {
         </CardBody>
       </Card>
     </div>
+    </>
   );
 }

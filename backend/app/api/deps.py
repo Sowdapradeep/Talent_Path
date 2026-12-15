@@ -52,3 +52,13 @@ def current_user(authorization: str = Header(default=""), db: Session = Depends(
     if not authorization.lower().startswith("bearer "):
         raise Unauthorized("Missing bearer token")
     return user_from_token(db, authorization.split(" ", 1)[1])
+
+
+def optional_user(authorization: str = Header(default=""), db: Session = Depends(get_db)) -> User | None:
+    """The signed-in user, or None for an anonymous request (a bad token still counts as anonymous)."""
+    if not authorization.lower().startswith("bearer "):
+        return None
+    try:
+        return user_from_token(db, authorization.split(" ", 1)[1])
+    except Exception:
+        return None

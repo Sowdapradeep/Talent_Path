@@ -283,8 +283,9 @@ export default function PeoplePage({ view = "invite" }: { view?: PeopleView }) {
   if (!user) return null;
 
   return (
-    <div className={pageBody}>
+    <>
       <PageHeader title={TITLES[view][who][0]} subtitle={TITLES[view][who][1]} />
+    <div className={pageBody}>
       {loadError ? <ErrorNote error={loadError} onRetry={() => void load()} /> : null}
       {shown && <LinkBox {...shown} onClose={() => setShown(null)} />}
       {bulkResult && <BulkResultBox result={bulkResult} onClose={() => setBulkResult(null)} />}
@@ -409,7 +410,7 @@ export default function PeoplePage({ view = "invite" }: { view?: PeopleView }) {
           {people === null ? <Spinner /> : people.length === 0 ? <Empty>No one has joined yet.</Empty> : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
-                <thead className="text-xs uppercase text-slate-500"><tr><th className="py-2 pr-3">Name</th><th className="pr-3">Role</th><th className="pr-3">College</th><th className="pr-3">Access</th><th /></tr></thead>
+                <thead className="text-xs uppercase text-slate-500"><tr><th className="py-2 pr-3">Name</th><th className="hidden pr-3 sm:table-cell">Role</th><th className="hidden pr-3 sm:table-cell">College</th><th className="hidden pr-3 sm:table-cell">Access</th><th className="hidden sm:table-cell" /></tr></thead>
                 <tbody className="divide-y divide-slate-100">
                   {people.map((p) => (
                     <tr key={p.id} data-testid="person-row"
@@ -423,17 +424,36 @@ export default function PeoplePage({ view = "invite" }: { view?: PeopleView }) {
                         <Link to={p.id === user.id ? "/profile" : `/people/${p.id}`} className="inline-flex items-center gap-1 font-medium text-brand-600 underline decoration-brand-300 underline-offset-2 hover:decoration-brand-600" title="Open profile">
                           {p.name}{p.id === user.id ? " (you)" : ""}<ChevronRight size={14} aria-hidden />
                         </Link>
-                        <div className="text-xs text-slate-500">{p.email}</div>
+                        <div className="break-all text-xs text-slate-500">{p.email}</div>
+                        {/* phones: role, college, access and actions under the name instead of in cut-off columns */}
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-600 sm:hidden">
+                          <span className="capitalize">{p.role}</span>
+                          {p.college_id ? <span>· {collegeName.get(p.college_id)}</span> : null}
+                          {p.disabled ? <Badge tone="red">removed</Badge> : <Badge tone="green">active</Badge>}
+                        </div>
+                        {p.role === "manager" && isAdmin && (
+                          <div className="mt-1 sm:hidden" data-no-row>
+                            <ManagerColleges ids={p.manager_college_ids} colleges={colleges} onSave={(ids) => setManagerColleges(p, ids)} />
+                          </div>
+                        )}
+                        {p.id !== user.id && (
+                          <div className="mt-1 flex flex-wrap gap-1 sm:hidden">
+                            <Button size="sm" variant="outline" onClick={() => void resetLink(p)}><KeyRound size={14} aria-hidden /> Reset link</Button>
+                            {p.disabled
+                              ? <Button size="sm" variant="outline" onClick={() => void setAccess(p, false)}><UserCheck size={14} aria-hidden /> Give back</Button>
+                              : <Button size="sm" variant="outline" onClick={() => void setAccess(p, true)}><UserX size={14} aria-hidden /> Remove</Button>}
+                          </div>
+                        )}
                       </td>
-                      <td className="pr-3 capitalize">{p.role}</td>
-                      <td className="pr-3">
+                      <td className="hidden pr-3 capitalize sm:table-cell">{p.role}</td>
+                      <td className="hidden pr-3 sm:table-cell">
                         {p.role === "manager" && isAdmin ? (
                           <ManagerColleges ids={p.manager_college_ids} colleges={colleges}
                             onSave={(ids) => setManagerColleges(p, ids)} />
                         ) : p.college_id ? collegeName.get(p.college_id) : "—"}
                       </td>
-                      <td className="pr-3">{p.disabled ? <Badge tone="red">removed</Badge> : <Badge tone="green">active</Badge>}</td>
-                      <td className="whitespace-nowrap text-right">
+                      <td className="hidden pr-3 sm:table-cell">{p.disabled ? <Badge tone="red">removed</Badge> : <Badge tone="green">active</Badge>}</td>
+                      <td className="hidden whitespace-nowrap text-right sm:table-cell">
                         <Link to={p.id === user.id ? "/profile" : `/people/${p.id}`} data-testid="view-profile"
                           className="mr-1 inline-flex items-center gap-1 rounded-md px-2 py-1 text-sm font-medium text-brand-700 hover:bg-brand-50">
                           <Eye size={14} aria-hidden /> View profile
@@ -456,5 +476,6 @@ export default function PeoplePage({ view = "invite" }: { view?: PeopleView }) {
         </CardBody>
       </Card>}
     </div>
+    </>
   );
 }

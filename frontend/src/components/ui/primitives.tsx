@@ -36,7 +36,7 @@ export function Badge({ tone = "slate", className, ...p }: HTMLAttributes<HTMLSp
 }
 
 const field =
-  "w-full rounded-md border border-slate-300 bg-surface text-sm transition-colors placeholder:text-slate-400 focus-visible:border-brand-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/30 disabled:cursor-not-allowed disabled:opacity-60 aria-[invalid=true]:border-red-400";
+  "w-full min-w-0 rounded-md border border-slate-300 bg-surface text-sm transition-colors placeholder:text-slate-400 focus-visible:border-brand-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/30 disabled:cursor-not-allowed disabled:opacity-60 aria-[invalid=true]:border-red-400";
 
 export function Input({ className, ...p }: InputHTMLAttributes<HTMLInputElement>) {
   return <input className={cn(field, "h-9 px-3", className)} {...p} />;

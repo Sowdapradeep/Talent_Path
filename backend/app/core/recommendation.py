@@ -68,8 +68,12 @@ def recommend(db: Session, user: User, limit: int = 5) -> dict:
                 c["reasons"].append(f"Required for your career goal: {r.name}")
 
     daily = max(0.5, user.daily_learning_hours or 2.0)
+    from app.core import catalog_ai  # AI-created items still in review are only for the learners who asked
+    hidden_techs, hidden_roles = catalog_ai.hidden_ids(db, user)
     tech_recs = []
     for t, c in candidates.items():
+        if t in hidden_techs:
+            continue
         concept_ids = kg.concepts_for_technology(g, t)
         prereqs = set().union(*(kg.all_prereqs(g, cid) for cid in concept_ids)) - set(concept_ids) if concept_ids else set()
         ready = [p for p in prereqs if m.get(p) and m[p].state == "mastered"]
@@ -88,6 +92,8 @@ def recommend(db: Session, user: User, limit: int = 5) -> dict:
 
     role_recs = []
     for r in db.scalars(select(CareerRole)):
+        if r.id in hidden_roles:
+            continue
         req = role_techs.get(r.id, set())
         have = sorted(req & set(known))
         need = sorted(req - set(known))

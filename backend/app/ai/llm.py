@@ -62,6 +62,7 @@ class LLMProvider(Protocol):
     def lesson_intro(self, ctx: dict) -> str: ...
     def analyze_check(self, report: dict) -> str: ...
     def reteach(self, ctx: dict) -> str: ...
+    def catalog_json(self, system: str, prompt: str) -> str | None: ...
 
 
 CHECK_HELP_SYSTEM = (
@@ -351,6 +352,9 @@ class FakeLLM:
     def viva_mark(self, question: str, rubric: list, answer: str) -> float | None:
         return None  # offline: the key-idea rubric marks the answer
 
+    def catalog_json(self, system: str, prompt: str) -> str | None:
+        return None  # offline: a new stack or role needs the AI model; nothing is invented from templates
+
     def lesson_intro(self, ctx: dict) -> str:
         """Opening message for a topic: greet by name, teach the idea, show it in code, hand over the task."""
         cid, name, notes = self._concept(ctx)
@@ -446,7 +450,8 @@ class FakeLLM:
 class ModelBackend(Protocol):
     name: str
 
-    def generate(self, system: str, prompt: str, max_tokens: int = 600, temperature: float = 0.4) -> str: ...
+    def generate(self, system: str, prompt: str, max_tokens: int = 600, temperature: float = 0.4,
+                 timeout: float | None = None) -> str: ...
 
 
 class GrokBackend:
@@ -458,12 +463,14 @@ class GrokBackend:
         self.api_key, self.model, self.base_url = api_key, model, base_url.rstrip("/")
         self.client = client or httpx.Client(timeout=20)
 
-    def generate(self, system: str, prompt: str, max_tokens: int = 600, temperature: float = 0.4) -> str:
+    def generate(self, system: str, prompt: str, max_tokens: int = 600, temperature: float = 0.4,
+                 timeout: float | None = None) -> str:
         r = self.client.post(f"{self.base_url}/chat/completions",
                              headers={"Authorization": f"Bearer {self.api_key}"},
                              json={"model": self.model, "temperature": temperature, "max_tokens": max_tokens,
                                    "messages": [{"role": "system", "content": system},
-                                                {"role": "user", "content": prompt}]})
+                                                {"role": "user", "content": prompt}]},
+                             **({"timeout": timeout} if timeout else {}))
         r.raise_for_status()
         text = r.json()["choices"][0]["message"]["content"]
         if not text or not text.strip():
@@ -488,12 +495,14 @@ class GeminiBackend:
         self.api_key, self.model = api_key, model
         self.client = client or httpx.Client(timeout=20)
 
-    def generate(self, system: str, prompt: str, max_tokens: int = 600, temperature: float = 0.4) -> str:
+    def generate(self, system: str, prompt: str, max_tokens: int = 600, temperature: float = 0.4,
+                 timeout: float | None = None) -> str:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent"
         body = {"systemInstruction": {"parts": [{"text": system}]},
                 "contents": [{"role": "user", "parts": [{"text": prompt}]}],
                 "generationConfig": {"temperature": temperature, "maxOutputTokens": max_tokens}}
-        r = self.client.post(url, headers={"x-goog-api-key": self.api_key}, json=body)
+        r = self.client.post(url, headers={"x-goog-api-key": self.api_key}, json=body,
+                             **({"timeout": timeout} if timeout else {}))
         r.raise_for_status()
         text = r.json()["candidates"][0]["content"]["parts"][0]["text"]
         if not text or not text.strip():
@@ -596,6 +605,12 @@ class ModelLLM:
     def viva_questions(self, system: str, prompt: str) -> str | None:
         """The 15 viva questions as JSON (validated by core/viva_plan.py). One call, room for the whole answer."""
         return self._safe(lambda: self._generate(system, prompt, max_tokens=3000, temperature=0.2), lambda: None)
+
+    def catalog_json(self, system: str, prompt: str) -> str | None:
+        """A new technology stack or career role as JSON (validated by core/catalog_ai.py). Long answer, so a
+        larger token budget and a longer wait. None if no model answered: nothing is invented offline."""
+        return self._safe(lambda: self._generate(system, prompt, max_tokens=8000, temperature=0.3, timeout=120),
+                          lambda: None)
 
     def viva_mark(self, question: str, rubric: list, answer: str) -> float | None:
         """Mark a spoken viva answer by meaning against its key ideas. None if no model answered."""

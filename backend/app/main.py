@@ -15,7 +15,8 @@ from sqlalchemy.orm import sessionmaker
 from app.agents.runtime import AgentRuntime
 from app.ai.llm import LLMProvider
 from app.api import mcp, ws
-from app.api.routes import admin, agents, assessment, auth, queries, checks, learning, manager, mentor, studio
+from app.api.routes import (admin, agents, assessment, auth, catalog_requests, checks, learning, manager, mentor, queries,
+                            studio)
 from app.config import settings
 from app.core.code_runner import default_runner
 from app.core.errors import DomainError
@@ -46,6 +47,8 @@ def create_app(session_factory: sessionmaker | None = None, llm: LLMProvider | N
         else:
             from app.core.catalog import load_catalog
             load_catalog(db)
+        from app.core import catalog_ai
+        catalog_ai.refresh(db)  # why-texts and quiz questions of AI-created topics
         try:  # build the RAG embedding index now, so tutor requests only read it
             from app.core import rag
             rag.sync_index(db, rag.get_embedder())
@@ -81,7 +84,7 @@ def create_app(session_factory: sessionmaker | None = None, llm: LLMProvider | N
         return {"status": "ok", "version": os.getenv("TALENTPATH_VERSION", "dev"), "env": settings.env, "llm": rt.llm.name, "event_bus": type(rt.bus).__name__,
                 "code_runner": settings.code_runner, "agents": list(rt.agents)}
 
-    for r in (auth.router, admin.router, queries.router, learning.router, studio.router, checks.router, assessment.router, mentor.router, manager.router,
+    for r in (auth.router, admin.router, queries.router, catalog_requests.router, learning.router, studio.router, checks.router, assessment.router, mentor.router, manager.router,
               agents.router, mcp.router, ws.router):
         app.include_router(r)
     return app

@@ -117,6 +117,27 @@ class ConsentRecord(Base):
     accepted_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
+class CatalogRequest(Base):
+    """A learner's wish for a technology stack or career role that was not listed, created by the AI model.
+
+    The creator (and anyone else who asks for the same thing) can use it at once; everyone else sees it only
+    after an administrator approves it. One row per requester; the first row (content set) holds what the
+    model generated: topics, notes, why-texts and quiz questions."""
+    __tablename__ = "catalog_requests"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(20))                 # technology / role
+    ref_id: Mapped[str] = mapped_column(String(60), index=True)   # the created technology or role id
+    name: Mapped[str] = mapped_column(String(120))
+    wish: Mapped[str] = mapped_column(String(300), default="")
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    status: Mapped[str] = mapped_column(String(20), default="pending", index=True)  # pending / approved / rejected
+    content: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    review_note: Mapped[str] = mapped_column(String(300), default="")
+    reviewed_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
 class SupportQuery(Base):
     """A question or problem a user raises; administrators answer it (help desk)."""
     __tablename__ = "support_queries"

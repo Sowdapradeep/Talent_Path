@@ -42,7 +42,7 @@ class ProfileIn(BaseModel):
     year_of_study: int | None = Field(default=None, ge=1, le=6)
     interests: list[str] | None = Field(default=None, max_length=20)
     career_goal: str | None = Field(default=None, max_length=300)
-    daily_learning_hours: float | None = Field(default=None, ge=0.5, le=12)
+    daily_learning_hours: float | None = Field(default=None, ge=1, le=24)
     experience_years: float | None = Field(default=None, ge=0, le=60)
     skill_cluster: str | None = Field(default=None, max_length=200)
     bench_days: int | None = Field(default=None, ge=0, le=365)

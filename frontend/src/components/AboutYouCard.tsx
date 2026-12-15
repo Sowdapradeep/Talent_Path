@@ -42,7 +42,7 @@ export function AboutYouCard({ technologies, user, onSaved }: {
   useEffect(() => { if (saved.data && claims === null) setClaims(saved.data.filter((c) => c.level > 0)); }, [saved.data, claims]);
 
   const name = (id: string) => technologies.find((t) => t.id === id)?.name ?? id;
-  const hoursValid = hours >= 0.5 && hours <= 12;
+  const hoursValid = hours >= 1 && hours <= 24;
   const touch = <T,>(set: (v: T) => void) => (v: T) => { set(v); setDirty(true); };
 
   const save = async () => {
@@ -84,8 +84,8 @@ export function AboutYouCard({ technologies, user, onSaved }: {
         <div className="grid gap-4 md:grid-cols-3">
           <Field label="Interests" hint="Press Enter or comma to add">{(id) => <TagInput id={id} tags={interests} onChange={touch(setInterests)} placeholder="e.g. web apps, data, AI" />}</Field>
           <Field label="Career goal">{(id) => <Input id={id} value={goal} placeholder="e.g. Backend developer" onChange={(e) => touch(setGoal)(e.target.value)} />}</Field>
-          <Field label="Learning hours per day" hint={hoursValid ? "Between 0.5 and 12" : <span className="text-red-600">Enter a value between 0.5 and 12</span>}>
-            {(id) => <Input id={id} type="number" min={0.5} max={12} step={0.5} aria-invalid={!hoursValid} value={hours} onChange={(e) => touch(setHours)(Number(e.target.value))} />}
+          <Field label="Learning hours per day" hint={hoursValid ? "Between 1 and 24" : <span className="text-red-600">Enter a value between 1 and 24</span>}>
+            {(id) => <Input id={id} type="number" min={1} max={24} step={1} aria-invalid={!hoursValid} value={hours} onChange={(e) => touch(setHours)(Number(e.target.value))} />}
           </Field>
         </div>
 
@@ -103,19 +103,19 @@ export function AboutYouCard({ technologies, user, onSaved }: {
               )}
               <div className="grid gap-2 lg:grid-cols-2">
               {claims.map((c, i) => (
-                <div key={c.technology_id} className="grid grid-cols-[minmax(0,1fr)_auto_auto_auto] items-center gap-2 rounded-lg border border-slate-200 py-1 pl-3 pr-1">
-                  <span className="truncate text-sm font-medium" title={name(c.technology_id)}>{name(c.technology_id)}</span>
-                  <Select className="h-8 text-xs" aria-label={`${name(c.technology_id)} level`} value={c.level}
+                <div key={c.technology_id} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-2 rounded-lg border border-slate-200 py-1.5 pl-3 pr-1 sm:grid-cols-[minmax(0,1fr)_auto_auto_auto] sm:py-1">
+                  <span className="col-span-2 truncate text-sm font-medium sm:col-span-1" title={name(c.technology_id)}>{name(c.technology_id)}</span>
+                  <Button variant="ghost" size="icon" className="sm:order-last" aria-label={`Remove ${name(c.technology_id)}`} onClick={() => touch(setClaims)(claims.filter((_, j) => j !== i))}>
+                    <X size={15} />
+                  </Button>
+                  <Select className="h-8 w-full min-w-0 text-xs sm:w-auto" aria-label={`${name(c.technology_id)} level`} value={c.level}
                           onChange={(e) => touch(setClaims)(claims.map((x, j) => (j === i ? { ...x, level: Number(e.target.value) } : x)))}>
                     {[1, 2, 3, 4].map((l) => <option key={l} value={l}>L{l} · {levelName[l]}</option>)}
                   </Select>
-                  <Select className="h-8 text-xs" aria-label={`${name(c.technology_id)} source`} value={c.source}
+                  <Select className="h-8 w-full min-w-0 text-xs sm:w-auto" aria-label={`${name(c.technology_id)} source`} value={c.source}
                           onChange={(e) => touch(setClaims)(claims.map((x, j) => (j === i ? { ...x, source: e.target.value as Claim["source"] } : x)))}>
                     {SOURCES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
                   </Select>
-                  <Button variant="ghost" size="icon" aria-label={`Remove ${name(c.technology_id)}`} onClick={() => touch(setClaims)(claims.filter((_, j) => j !== i))}>
-                    <X size={15} />
-                  </Button>
                 </div>
               ))}
               </div>

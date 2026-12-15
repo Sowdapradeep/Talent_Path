@@ -8,8 +8,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.agents.runtime import AgentRuntime
-from app.api.deps import current_user, get_db, get_runner, get_runtime
-from app.core import access, analytics, assessment, gap_analysis, profiling, recommendation, roadmap, topic_check, xapi
+from app.api.deps import current_user, get_db, get_runner, get_runtime, optional_user
+from app.core import access, analytics, assessment, catalog_ai, gap_analysis, profiling, recommendation, roadmap, topic_check, xapi
 from app.core import knowledge_graph as kg
 from app.core.code_runner import CodeRunner
 from app.core.errors import Forbidden, NotFound
@@ -20,18 +20,24 @@ router = APIRouter(prefix="/api", tags=["learning"])
 
 
 @router.get("/catalog")
-def catalog_view(db: Session = Depends(get_db)):
+def catalog_view(user: User | None = Depends(optional_user), db: Session = Depends(get_db)):
+    """Roles, technologies and topics. AI-created items carry "ai": their review status; ones still waiting for
+    review are listed only for the learners who asked for them."""
+    hidden_techs, hidden_roles = catalog_ai.hidden_ids(db, user)
+    ai = catalog_ai.ai_labels(db)
     reqs: dict[str, dict] = {}
     for rt in db.scalars(select(RoleTechnology)):
         reqs.setdefault(rt.role_id, {})[rt.technology_id] = rt.required_level
     return {
-        "roles": [{"id": r.id, "name": r.name, "description": r.description, "technologies": reqs.get(r.id, {})}
-                  for r in db.scalars(select(CareerRole).order_by(CareerRole.name))],
+        "roles": [{"id": r.id, "name": r.name, "description": r.description, "technologies": reqs.get(r.id, {}),
+                   "ai": ai.get(r.id)}
+                  for r in db.scalars(select(CareerRole).order_by(CareerRole.name)) if r.id not in hidden_roles],
         "technologies": [{"id": t.id, "name": t.name, "category": t.category,
-                          "practical_verification": bool(t.executable_language)}
-                         for t in db.scalars(select(Technology).order_by(Technology.category, Technology.name))],
+                          "practical_verification": bool(t.executable_language), "ai": ai.get(t.id)}
+                         for t in db.scalars(select(Technology).order_by(Technology.category, Technology.name))
+                         if t.id not in hidden_techs],
         "concepts": [{"id": c.id, "name": c.name, "technology_id": c.technology_id, "difficulty": c.difficulty,
-                      "est_hours": c.est_hours} for c in db.scalars(select(Concept))],
+                      "est_hours": c.est_hours} for c in db.scalars(select(Concept)) if c.technology_id not in hidden_techs],
     }
 
 
@@ -50,6 +56,9 @@ class GoalIn(BaseModel):
     entry_option: str = Field(pattern="^(role|technology|recommendation)$")
     role_id: str | None = None
     technology_ids: list[str] = []
+    # "I already know it": a diagnostic first, so known topics are skipped. "I'm new to it": no diagnostic, the
+    # roadmap starts from the fundamentals.
+    knows_it: bool = True
 
 
 @router.post("/goals", status_code=201)
@@ -60,7 +69,8 @@ def create_goal(body: GoalIn, user: User = Depends(current_user), db: Session = 
     db.commit()
     if not created:  # already in progress: hand back that goal rather than starting it twice
         return JSONResponse(status_code=200, content={**goal_out(db, goal, user), "existing": True})
-    rt.publish("goal.selected", {"goal_id": goal.id, "entry_option": goal.entry_option}, user_id=user.id)
+    rt.publish("goal.selected", {"goal_id": goal.id, "entry_option": goal.entry_option, "knows_it": body.knows_it},
+               user_id=user.id)
     return {**goal_out(db, goal, user), "existing": False}
 
 
@@ -200,13 +210,21 @@ def notifications(after: int = 0, user: User = Depends(current_user), rt: AgentR
     return rt.notifications(user.id, after=after)
 
 
-@router.get("/me/agent-activity")
-def agent_activity(user: User = Depends(current_user), db: Session = Depends(get_db)):
-    # Routine scheduler checks are not activity the learner needs to see.
-    rows = db.scalars(select(EventLog).where(EventLog.user_id == user.id, EventLog.handled_by.is_(None),
-                                             EventLog.topic != "roadmap.tick")
-                      .order_by(EventLog.id.desc()).limit(50))
-    return [{"topic": r.topic, "source": r.source, "payload": r.payload, "at": r.created_at.isoformat()} for r in rows]
+@router.get("/agent-activity")
+def agent_activity(user_id: int | None = None, limit: int = 100, user: User = Depends(current_user),
+                   db: Session = Depends(get_db)):
+    """Administrators only: what the agents did, for everyone (or one person), newest first. Routine scheduler
+    checks are left out."""
+    access.require(user, "admin.manage")
+    q = select(EventLog).where(EventLog.handled_by.is_(None), EventLog.topic != "roadmap.tick")
+    if user_id is not None:
+        q = q.where(EventLog.user_id == user_id)
+    rows = list(db.scalars(q.order_by(EventLog.id.desc()).limit(max(1, min(limit, 300)))))
+    people = {u.id: u for u in db.scalars(select(User).where(User.id.in_({r.user_id for r in rows if r.user_id})))} \
+        if rows else {}
+    return [{"topic": r.topic, "source": r.source, "payload": r.payload, "at": r.created_at.isoformat(),
+             "user": ({"id": r.user_id, "name": people[r.user_id].name, "role": people[r.user_id].role}
+                      if r.user_id in people else None)} for r in rows]
 
 
 @router.get("/me/statements")

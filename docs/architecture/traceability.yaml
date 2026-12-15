@@ -29,8 +29,8 @@ components:
     section: "4.2"
     status: partial
     limitation: Catalog is authored seed data informed by ESCO/O*NET; automated ESCO/O*NET import is planned.
-    code: [backend/app/core/catalog.py, backend/app/core/knowledge_graph.py, backend/app/data/catalog.json]
-    tests: [backend/tests/test_learning_journey.py]
+    code: [backend/app/core/catalog.py, backend/app/core/knowledge_graph.py, backend/app/data/catalog.json, backend/app/core/catalog_ai.py, backend/app/api/routes/catalog_requests.py, frontend/src/pages/access/CatalogReviewPage.tsx]
+    tests: [backend/tests/test_learning_journey.py, backend/tests/test_catalog_ai.py, frontend/e2e/journeys.spec.ts]
   - id: C05
     name: Recommendation (entry option 3)
     section: "4.2"

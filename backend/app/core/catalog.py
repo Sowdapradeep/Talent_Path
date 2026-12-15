@@ -99,9 +99,22 @@ def starter(concept_id: str) -> str | None:
     return _load("starters.json")["starters"].get(concept_id)
 
 
+# AI-created topics (core/catalog_ai.py) keep their why-texts and quiz questions in the database; this
+# in-process copy is refreshed at start-up and after every creation or review, so the readers below need no db.
+_AI_WHY: dict[str, str] = {}
+_AI_QUESTIONS: dict[str, list[dict]] = {}
+
+
+def set_ai_content(why_texts: dict[str, str], questions_by_concept: dict[str, list[dict]]) -> None:
+    _AI_WHY.clear()
+    _AI_WHY.update(why_texts)
+    _AI_QUESTIONS.clear()
+    _AI_QUESTIONS.update(questions_by_concept)
+
+
 def why(concept_id: str) -> str | None:
-    """Why we use a topic: the problem it solves, in plain words (data/why.json)."""
-    return _load("why.json")["concepts"].get(concept_id)
+    """Why we use a topic: the problem it solves, in plain words (data/why.json, or the AI-created topic)."""
+    return _load("why.json")["concepts"].get(concept_id) or _AI_WHY.get(concept_id)
 
 
 def why_term(term: str) -> str | None:
@@ -122,13 +135,17 @@ def questions() -> list[dict]:
 
 
 def questions_for(concept_id: str) -> list[dict]:
-    return [q for q in questions() if q["concept"] == concept_id]
+    return [q for q in questions() if q["concept"] == concept_id] + list(_AI_QUESTIONS.get(concept_id, []))
 
 
 def question(qid: str) -> dict:
     for q in questions():
         if q["id"] == qid:
             return q
+    for qs in _AI_QUESTIONS.values():
+        for q in qs:
+            if q["id"] == qid:
+                return q
     raise NotFound(f"Unknown question {qid}")
 
 

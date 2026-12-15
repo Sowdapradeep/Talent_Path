@@ -2,24 +2,28 @@ import { useState } from "react";
 import { Activity, Bot } from "lucide-react";
 import { PageHeader, pageBody } from "@/components/Layout";
 import { Badge, Card, CardBody, CardHeader, Empty, ErrorNote, Skeleton } from "@/components/ui/primitives";
-import { useApi } from "@/lib/auth";
+import { Navigate } from "react-router-dom";
+import { useApi, useAuth } from "@/lib/auth";
 import { describeEvent, timeAgo } from "@/lib/topics";
 import { cn } from "@/lib/utils";
 
-/** Section 19: the seven agents and the real events they produced for this user (from the event log). */
+/** Section 19, administrators only: the seven agents and the real events they produced, for every user (event log). */
 export default function ActivityPage() {
-  const cards = useApi<any[]>("/a2a/agents");
-  const events = useApi<any[]>("/api/me/agent-activity");
+  const { user } = useAuth();
+  const admin = user?.role === "admin";
+  const cards = useApi<any[]>(admin ? "/a2a/agents" : null);
+  const events = useApi<any[]>(admin ? "/api/agent-activity" : null);
   const [agent, setAgent] = useState<string | null>(null);
 
   const agents = (cards.data ?? []).map((c) => ({ ...c, id: String(c.url).split("/a2a/")[1] }));
   const byAgent = (events.data ?? []).reduce<Record<string, number>>((acc, e) => ({ ...acc, [e.source]: (acc[e.source] ?? 0) + 1 }), {});
-  const nameOf = (source: string) => agents.find((a) => a.id === source)?.name ?? (source === "user" || source === "api" ? "You" : source.replaceAll("-", " "));
+  const nameOf = (source: string) => agents.find((a) => a.id === source)?.name ?? (source === "user" || source === "api" ? "User action" : source.replaceAll("-", " "));
   const shown = (events.data ?? []).filter((e) => !agent || e.source === agent);
 
+  if (user && !admin) return <Navigate to="/" replace />;
   return (
     <div>
-      <PageHeader title="Agent activity" subtitle="What each of the seven agents did for you, from the platform's event log. Nothing here is simulated." />
+      <PageHeader title="Agent activity" subtitle="What each of the seven agents did, for every user, from the platform's event log. Nothing here is simulated." />
       <div className={pageBody}>
         <ErrorNote error={cards.error ?? events.error} onRetry={() => { void cards.reload(); void events.reload(); }} />
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -41,18 +45,18 @@ export default function ActivityPage() {
         </div>
         <Card>
           <CardHeader title={<span className="flex items-center gap-2"><Activity size={16} /> {agent ? nameOf(agent) : "All events"}</span>}
-            subtitle={agent ? "Click the agent again to show every event" : "The 50 most recent events for your account"} />
+            subtitle={agent ? "Click the agent again to show every event" : "The 100 most recent events across all users"} />
           <CardBody className="p-0">
             {events.loading && !events.data && <div className="space-y-2 p-5">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-10" />)}</div>}
             {events.data && shown.length === 0 && (
-              <div className="p-5"><Empty>No events {agent ? "from this agent " : ""}yet. Agents act as you choose a goal, answer the diagnostic and practise.</Empty></div>
+              <div className="p-5"><Empty>No events {agent ? "from this agent " : ""}yet. Agents act as people choose goals, answer diagnostics and practise.</Empty></div>
             )}
             <ol className="divide-y divide-slate-100">
               {shown.map((e, i) => (
                 <li key={i} className="flex flex-col gap-1 px-5 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
                   <div className="min-w-0">
                     <div>{describeEvent(e.topic, e.payload)}</div>
-                    <div className="mt-0.5 text-xs text-slate-400">{nameOf(e.source)} · <code>{e.topic}</code></div>
+                    <div className="mt-0.5 text-xs text-slate-400">{nameOf(e.source)}{e.user ? <> · for {e.user.name} ({e.user.role})</> : null} · <code>{e.topic}</code></div>
                   </div>
                   <time className="shrink-0 text-xs text-slate-400" dateTime={e.at} title={new Date(e.at).toLocaleString()}>{timeAgo(e.at)}</time>
                 </li>

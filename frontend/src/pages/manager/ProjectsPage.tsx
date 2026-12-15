@@ -16,7 +16,7 @@ export default function ProjectsPage() {
   return (
     <div>
       <PageHeader title="Project talent selection" subtitle="Transparent matching on verified competencies, availability and location. You make the final decision." />
-      <div className="grid gap-6 p-4 sm:p-8 lg:grid-cols-3">
+      <div className="grid gap-6 p-4 sm:p-8 lg:grid-cols-3 [&>*]:min-w-0">
         <div className="space-y-4">
           <SyntheticBanner />
           <Card>
@@ -82,7 +82,7 @@ function NewProject({ catalog, onCreated }: { catalog: any; onCreated: (id: numb
       <CardBody>
         <form className="space-y-3 text-sm" onSubmit={(e) => { e.preventDefault(); if (valid) void create(); }}>
           <Field label="Project name">{(id) => <Input id={id} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />}</Field>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-3 [&>*]:min-w-0">
             <Field label="Start date">{(id) => <Input id={id} type="date" value={form.start_date} onChange={(e) => setForm({ ...form, start_date: e.target.value })} />}</Field>
             <Field label="Location">{(id) => <Input id={id} value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} />}</Field>
             <Field label="Weeks">{(id) => <Input id={id} type="number" min={1} value={form.duration_weeks} onChange={(e) => setForm({ ...form, duration_weeks: Number(e.target.value) })} />}</Field>

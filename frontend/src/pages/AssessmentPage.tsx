@@ -101,7 +101,7 @@ export default function AssessmentPage() {
   return (
     <div>
       <PageHeader title="Assessment & viva" back="/" subtitle="Verify competency with an independent coding assessment followed by a code-specific voice viva." />
-      <div className="grid gap-6 p-4 sm:p-8 lg:grid-cols-2">
+      <div className="grid gap-6 p-4 sm:p-8 lg:grid-cols-2 [&>*]:min-w-0">
         <Card>
           <CardHeader title="Start an independent assessment" />
           <CardBody className="space-y-2">

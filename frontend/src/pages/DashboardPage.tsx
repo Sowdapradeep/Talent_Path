@@ -1,13 +1,12 @@
 import { Link } from "react-router-dom";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { Activity, ArrowRight, BrainCircuit, CheckCircle2, Map as MapIcon, ShieldCheck, TriangleAlert } from "lucide-react";
+import { ArrowRight, BrainCircuit, CheckCircle2, Map as MapIcon, ShieldCheck, TriangleAlert } from "lucide-react";
 import { PageHeader, pageBody } from "@/components/Layout";
 import { barProps, ChartFrame, gridProps, useSeries, STATUS, tooltipProps, xAxisProps, yAxisProps } from "@/components/charts";
 import { Button } from "@/components/ui/button";
 import { Badge, Card, CardBody, CardHeader, Empty, ErrorNote, Progress, Skeleton, Stat, SyntheticBanner } from "@/components/ui/primitives";
 import { levelName } from "@/lib/api";
 import { useApi, useAuth } from "@/lib/auth";
-import { agentName, describeEvent, timeAgo } from "@/lib/topics";
 import { pct } from "@/lib/utils";
 
 const STATES = [
@@ -21,7 +20,6 @@ export default function DashboardPage() {
   const goal = useApi<any>("/api/goals/active");
   const roadmap = useApi<any>(goal.data ? "/api/roadmap" : null, [goal.data?.id]);
   const analytics = useApi<any>("/api/analytics/me");
-  const activity = useApi<any[]>("/api/me/agent-activity");
   const next = roadmap.data?.items.find((i: any) => i.status !== "done");
   const a = analytics.data;
   const firstLoad = analytics.loading && !a;
@@ -96,28 +94,10 @@ export default function DashboardPage() {
         </div>
 
         <div className="grid gap-6 lg:grid-cols-3">
-          <Card className="lg:col-span-2">
+          <Card className="lg:col-span-3">
             <CardHeader title="Learning activity" subtitle="Evidence recorded per day: answers, code runs, quizzes" />
             <CardBody>
               {firstLoad ? <Skeleton className="h-56" /> : <ActivityChart rows={a?.activity_by_day ?? []} />}
-            </CardBody>
-          </Card>
-          <Card>
-            <CardHeader title={<span className="flex items-center gap-2"><Activity size={16} /> Agent activity</span>} subtitle="What the seven agents did for you" />
-            <CardBody className="max-h-72 overflow-auto p-0">
-              {activity.loading && !activity.data && <div className="space-y-2 p-5">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-8" />)}</div>}
-              {activity.data?.length === 0 && <div className="p-5 text-sm text-slate-500">No agent events yet. They appear as you learn.</div>}
-              <ol className="divide-y divide-slate-100">
-                {(activity.data ?? []).slice(0, 25).map((e, i) => (
-                  <li key={i} className="px-5 py-2.5 text-sm">
-                    <div>{describeEvent(e.topic, e.payload)}</div>
-                    <div className="mt-0.5 flex justify-between gap-2 text-xs text-slate-400">
-                      <span>{agentName(e.source)}</span>
-                      <time dateTime={e.at} title={e.at}>{timeAgo(e.at)}</time>
-                    </div>
-                  </li>
-                ))}
-              </ol>
             </CardBody>
           </Card>
         </div>

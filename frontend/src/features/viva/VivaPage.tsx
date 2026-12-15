@@ -166,7 +166,7 @@ export default function VivaPage() {
                 <Button variant="destructive" onClick={endViva} loading={ending} data-testid="confirm-end-viva">End viva</Button>
               </div>
             ) : <Button variant="outline" onClick={() => setConfirmEnd(true)} data-testid="end-viva"><Square size={14} /> End viva</Button>) : undefined} />
-          <div className="grid gap-6 p-4 sm:p-8 lg:grid-cols-2">
+          <div className="grid gap-6 p-4 sm:p-8 lg:grid-cols-2 [&>*]:min-w-0">
             <Card className="lg:sticky lg:top-4 lg:self-start">
               <CardHeader title="Your submitted code" subtitle={v.language} />
               <CardBody><pre className="max-h-[60vh] overflow-auto rounded-md bg-[#0f172a] p-4 text-xs leading-relaxed text-[#e2e8f0]">{v.code}</pre></CardBody>
@@ -263,7 +263,7 @@ export default function VivaPage() {
   );
 
   return (
-    <LoadState state={viva} skeleton={<div className="grid gap-6 p-4 sm:p-8 lg:grid-cols-2"><Skeleton className="h-96 rounded-xl" /><Skeleton className="h-96 rounded-xl" /></div>}>
+    <LoadState state={viva} skeleton={<div className="grid gap-6 p-4 sm:p-8 lg:grid-cols-2 [&>*]:min-w-0"><Skeleton className="h-96 rounded-xl" /><Skeleton className="h-96 rounded-xl" /></div>}>
       {(v) => (v.status === "open"
         ? <Proctor assessmentId={v.assessment_id} phase="viva" integrity={v.integrity}>{body(v)}</Proctor>
         : body(v))}

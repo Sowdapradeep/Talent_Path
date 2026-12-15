@@ -5,7 +5,22 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <title>TalentPath</title>
+    <title>TalentPath · Learn, practise and verify your skills | Virtusa</title>
+    <meta name="description" content="TalentPath is Virtusa's learning platform. It finds what you already know, builds a personal roadmap for your goal, teaches each topic with an AI tutor, and verifies skills through hands-on coding, assessments and a viva." />
+    <meta name="application-name" content="TalentPath" />
+    <meta name="theme-color" content="#3b4cca" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="TalentPath" />
+    <meta property="og:title" content="TalentPath · Learn, practise and verify your skills" />
+    <meta property="og:description" content="Virtusa's learning platform: personal roadmaps, an AI tutor, hands-on coding, and skills verified by assessment and viva." />
+    <meta property="og:image" content="https://talentpath-rose.vercel.app/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="TalentPath · Learn, practise and verify your skills" />
+    <meta name="twitter:description" content="Virtusa's learning platform: personal roadmaps, an AI tutor, hands-on coding, and skills verified by assessment and viva." />
+    <meta name="twitter:image" content="https://talentpath-rose.vercel.app/og-image.png" />
+    <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"TalentPath","alternateName":"TalentPath by Virtusa","applicationCategory":"EducationalApplication","operatingSystem":"Web browser","description":"Virtusa's learning platform: personal roadmaps, an AI tutor, hands-on coding, and skills verified by assessment and viva.","image":"https://talentpath-rose.vercel.app/og-image.png"}</script>
     <link rel="stylesheet" href="/loader.css" />
     <link rel="preload" as="image" href="/logo-mark.png" />
     <script>
@@ -16,7 +31,7 @@
   <body>
     <div id="root">
       <!-- shown until the app starts; React replaces it -->
-      <div class="tp-loader" role="status" aria-live="polite">
+      <div class="tp-loader" role="status" aria-live="polite" data-nosnippet>
         <div class="tp-loader-stage" aria-hidden="true">
           <svg class="tp-loader-track" viewBox="0 0 460 220"><path d="M 15 110 A 215 58 0 1 0 445 110 A 215 58 0 1 0 15 110" /></svg>
           <p class="tp-loader-word">TalentPath</p>
@@ -25,6 +40,10 @@
         <p class="tp-loader-text">Preparing your learning path</p>
       </div>
     </div>
+    <noscript>
+      <h1>TalentPath</h1>
+      <p>TalentPath is Virtusa's learning platform. It finds what you already know, builds a personal roadmap for your goal, teaches each topic with an AI tutor, and verifies skills through hands-on coding, assessments and a viva. Turn on JavaScript to use it.</p>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
