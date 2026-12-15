@@ -165,18 +165,23 @@ def usecase(ax, x, y, text, edge=BLUE, face=BLUE_BG):
 
 def use_cases():
     fig, ax = canvas(16, 11)
-    title(ax, "Figure 3 — Use case diagram", "Four roles share the learning use cases; monitoring and management are role-specific.")
-    ax.add_patch(Rectangle((34, 3), 92, 92, fill=False, lw=1.4, color=GREY))
-    ax.text(36, 93, "TalentPath", fontsize=10, fontweight="bold", va="top")
+    title(ax, "Figure 3 — Use case diagram",
+          "Learners in every role share the learning use cases (arrows: generalisation; mentors and managers learn too). "
+          "Administrators manage access and the help desk.")
+    ax.add_patch(Rectangle((34, 1), 92, 94, fill=False, lw=1.4, color=GREY))
+    ax.text(36, 93, "TalentPath (Virtusa)", fontsize=10, fontweight="bold", va="top")
     learn = [usecase(ax, 62, y, t) for y, t in [
-        (86, "UC1 Start via role / technology / AI rec."), (77, "UC2 Take diagnostic assessment"),
-        (68, "UC3 Follow personalised roadmap"), (59, "UC4 Learn in AI Learning Studio"),
-        (50, "UC5 Receive adaptive intervention"), (41, "UC6 Independent assessment + voice viva"),
-        (32, "UC7 Verified profile & personal analytics")]]
-    m = usecase(ax, 102, 70, "UC8 Monitor own college;\nreceive escalations", AMBER, AMBER_BG)
-    c = usecase(ax, 102, 50, "UC9 Analyse & compare\nauthorized colleges", TEAL, TEAL_BG)
-    a = usecase(ax, 102, 34, "UC10 Analyse associate\ncompetencies", TEAL, TEAL_BG)
-    p = usecase(ax, 102, 18, "UC11 Create project &\nselect talent", TEAL, TEAL_BG)
+        (84, "UC1 Start via role / technology / AI rec."), (75, "UC2 Take diagnostic assessment"),
+        (66, "UC3 Follow personalised roadmap"), (57, "UC4 Learn in AI Learning Studio"),
+        (48, "UC5 Receive adaptive intervention"), (39, "UC6 Independent assessment + voice viva"),
+        (30, "UC7 Verified profile & personal analytics"), (21, "UC12 Raise a query; read replies")]]
+    esc = usecase(ax, 102, 87, "Coach Agent escalates\n(system-initiated)", GREY, GREY_BG)
+    m = usecase(ax, 102, 75, "UC8 Monitor own college;\nreceive escalations", AMBER, AMBER_BG)
+    c = usecase(ax, 102, 62, "UC9 Analyse & compare\nauthorized colleges", TEAL, TEAL_BG)
+    a = usecase(ax, 102, 50, "UC10 Analyse associate\ncompetencies", TEAL, TEAL_BG)
+    p = usecase(ax, 102, 38, "UC11 Create project &\nselect talent", TEAL, TEAL_BG)
+    inv = usecase(ax, 102, 22, "UC13 Invite people, add colleges,\nmanage access", VIOLET, VIOLET_BG)
+    qd = usecase(ax, 102, 8, "UC14 Answer & resolve\nqueries", VIOLET, VIOLET_BG)
     actor(ax, 16, 56, "Learner\n(any role)")
     for (x, y) in learn:
         ax.plot([20, x - 17], [62, y], color=GREY, lw=0.9)
@@ -184,15 +189,16 @@ def use_cases():
     actor(ax, 20, 24, "Associate")
     for x in (6, 20):
         arrow(ax, (x, 31), (16, 50), color=INK)
-    actor(ax, 144, 66, "Mentor")
-    actor(ax, 144, 30, "Manager")
-    ax.plot([140, 119], [72, 70], color=GREY, lw=0.9)
+    actor(ax, 144, 70, "Mentor")
+    actor(ax, 144, 42, "Manager")
+    actor(ax, 144, 10, "Administrator")
+    ax.plot([140, 119], [76, 75], color=GREY, lw=0.9)
+    ax.plot([140, 119], [74, 23], color=GREY, lw=0.9)   # mentors invite their students
     for (x, y) in (c, a, p):
-        ax.plot([140, x + 17], [36, y], color=GREY, lw=0.9)
-    usecase(ax, 102, 86, "Coach Agent escalates\n(system-initiated)", GREY, GREY_BG)
-    arrow(ax, (102, 82), (102, 74.2), "«extend»", AMBER, dashed=True, size=7.5)
-    ax.text(36, 5, "Arrows to Learner: generalisation. Mentor and Manager are Learners too (personal learning mode).",
-            fontsize=8, color=GREY)
+        ax.plot([140, x + 17], [48, y], color=GREY, lw=0.9)
+    for (x, y) in (inv, qd):
+        ax.plot([140, x + 17], [16, y], color=GREY, lw=0.9)
+    arrow(ax, (102, 83), (102, 79.2), "«extend»", AMBER, dashed=True, size=7.5)
     save(fig, "use_cases")
 
 

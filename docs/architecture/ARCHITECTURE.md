@@ -2,8 +2,8 @@
 title: Architecture Document for TalentPath
 project: TalentPath
 component: Platform
-document_id: TalentPath-Platform-AD-1.40
-version: "1.40"
+document_id: TalentPath-Platform-AD-1.41
+version: "1.41"
 date: 2026-12-08
 company: Virtusa Corporation
 client: Virtusa Jatayu Season 6
@@ -63,6 +63,7 @@ authors:
 | 2026-12-15 | 1.38 | Stage 2 (POC, being built now) described side by side with Stage 3 (full product): new Section 1.5 Delivery Stages with a comparison table and Figure 8 (Stage 2 deployment); Stage 2 notes in 1.2, the constraints, 2.2, 2.7, 2.8, 2.9, 3.3, 4.1, 4.6, 5.1, 5.2, 5.5 and 5.7; risks R10–R12; Appendix 4 points to the live POC. | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
 | 2026-12-15 | 1.39 | Stage 2 POC: Groq switched on in the live deployment with the model `openai/gpt-oss-120b` (the earlier default is not offered by Groq); first administrator invited. | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
 | 2026-12-15 | 1.40 | Help desk: users raise queries, administrators answer and resolve them on a separate Queries screen; email through SMTP (Gmail app password) for invites, resets and replies; access management split into separate Invite & colleges, Invites and People screens; show/hide button on password fields; plain-language sign-in text; privacy notice version 2026-12-15.2 (queries and email). | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
+| 2026-12-15 | 1.41 | Document brought in line with the build: TalentPath stated as built exclusively for Virtusa (1.1, 1.2, constraints, Section 7); the Administrator role, invites, help desk and Stage terms added to the scope, definitions, reuse table (3.1), logical view (4.2), use cases UC12–UC14 and Figure 3, implementation view (4.4) and expected responses; corrected statements that no longer matched the code (bcrypt instead of passlib, the error types, start-up creating tables instead of running migrations, PostgreSQL tests in CI, agents in the API process in Stage 2). | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
 
 **Note:** These documents are strictly for specific Virtusa/client use only. They shall not be shared with an external party other than the client concerned. These documents should always be kept securely and employees shall use reasonable care protecting these documents from unauthorized use or disclosure to a third party. This category also covers client intellectual property where Virtusa has a non-disclosure agreement with the client.
 
@@ -80,7 +81,7 @@ Virtusa Corporation and Team Inspira have reviewed this document and hereby agre
 
 ## 1.1 Purpose
 
-This document provides a comprehensive architectural overview of the **TalentPath** platform, an agentic AI-powered smart learning and skill recommendation system. It uses several architectural views (logical, use case, implementation, process and deployment) to describe different aspects of the system. It captures and explains the significant architectural decisions made for the system.
+This document provides a comprehensive architectural overview of the **TalentPath** platform, an agentic AI-powered smart learning and skill recommendation system **built exclusively for Virtusa**. It serves Virtusa's associates and managers, and the mentors and students of Virtusa's partner colleges. Only Virtusa grants access: Virtusa administrators invite managers, mentors and associates, and mentors invite their own students (Section 5.3). There is no public sign-up. It uses several architectural views (logical, use case, implementation, process and deployment) to describe different aspects of the system. It captures and explains the significant architectural decisions made for the system.
 
 The intended readers are the Virtusa Jatayu evaluators, the Team Inspira developers and any engineer who later extends the platform.
 
@@ -88,7 +89,7 @@ This document is prepared by Team Inspira (PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI
 
 ## 1.2 Scope
 
-TalentPath is one learning engine shared by four user roles: **Student**, **Mentor**, **Associate** and **Manager**. A user starts learning in one of three ways: by choosing a career role, by choosing a technology stack, or by accepting an AI recommendation. From there the platform:
+TalentPath is one learning engine shared by four learning roles: **Student**, **Mentor**, **Associate** and **Manager**. A fifth role, **Administrator**, is held by Virtusa staff who manage access (colleges, invites, accounts) and answer users' queries; administrators do not use the learning screens. A user starts learning in one of three ways: by choosing a career role, by choosing a technology stack, or by accepting an AI recommendation. From there the platform:
 
 - assesses what the user already knows with its own diagnostic assessment;
 - finds technology-level and concept-level gaps;
@@ -97,9 +98,10 @@ TalentPath is one learning engine shared by four user roles: **Student**, **Ment
 - detects concept-level weaknesses from observed evidence and adapts teaching and the roadmap;
 - verifies competency through an independent coding assessment and a code-specific voice viva;
 - maintains a verified skill profile;
-- gives mentors college-scoped monitoring and gives managers academic analysis, associate analysis and project talent selection.
+- gives mentors college-scoped monitoring and gives managers academic analysis, associate analysis and project talent selection;
+- lets Virtusa administrators give and remove access, and run a help desk where any user can raise a query and get a reply.
 
-**In scope:** everything listed above, the seven cooperating agents, role-based and college-scoped access control, and analytics for every role.
+**In scope:** everything listed above, the seven cooperating agents, role-based and college-scoped access control, invite-only access managed by Virtusa, the help desk, and analytics for every role.
 
 **Out of scope** (by decision, see Section 7):
 
@@ -141,6 +143,10 @@ All workforce, college and student records in the delivered system are **clearly
 | ESCO, O*NET | Public skill and occupation taxonomies used to seed roles and technologies. |
 | Bench days | The days an associate has between project allocations. |
 | Synthetic data | Generated records clearly labelled as not real. |
+| Administrator | A Virtusa staff role that adds colleges, invites people, removes or gives back access and answers queries. It has no learning screens. |
+| Invite | A one-time link, valid for 7 days, through which a person invited by an administrator or a mentor creates their account. |
+| Query | A question or problem a user raises on the help desk; administrators reply and resolve it. |
+| Stage 2 / Stage 3 | Stage 2 is the proof of concept being built and run now; Stage 3 is the full product (Section 1.5). |
 
 ## 1.4 References
 
@@ -202,11 +208,12 @@ The following requirements and objectives significantly shape the architecture. 
 - The project scope (Section 22 of R1) forbids Bayesian fusion, Monte Carlo forecasting, CP-SAT optimization and automated reskill-versus-hire decisions.
 - Learner code must never run inside the main backend process in production.
 - All demonstration data is synthetic.
+- TalentPath is built exclusively for Virtusa: every account is created through a Virtusa administrator's or a mentor's invite.
 - **Stage 2 POC:** hosting uses free tiers and the AWS free plan credits to keep the cost near zero: Vercel, one AWS EC2 instance, Supabase PostgreSQL, and Groq for the LLM. The pilot has real, invited users instead of synthetic data, so a privacy notice and recorded consent are required (Section 5.3).
 
 ## 2.1 Reusability
 
-One learning engine serves all four roles. Roles differ **only** in the extra monitoring and management screens and in the data scope that the access policy allows. The seven agents are common to all roles; there is no agent specific to one role.
+One learning engine serves all four learning roles. Roles differ **only** in the extra monitoring and management screens and in the data scope that the access policy allows. The Administrator role uses only the access management and help desk screens. The seven agents are common to all roles; there is no agent specific to one role.
 
 Business rules live in `backend/app/core/` as plain functions that take a database session as their first argument. They have no FastAPI imports, so the same rules are reused by the REST API, the agents and the tests.
 
@@ -288,9 +295,10 @@ These are targets, and they are verified in Appendix 2.
 
 **Commonality and variability analysis**
 
-| Common to all four roles (one implementation) | Varies by role |
+| Common to all four learning roles (one implementation) | Varies by role |
 |---|---|
 | Profile and skill profile, three entry options, diagnostic assessment, gap analysis, roadmap, Learning Studio, weakness detection, adaptive teaching, independent assessment, viva, verification, personal analytics | Mentor: college monitoring mode (own college). Manager: academic analysis (authorized colleges), associate analysis, project talent selection. Associate: bench days and project dates used in roadmap scheduling. Student: escalations to the college mentor. |
+| Help & queries (raise a query, follow the reply); show/hide password; privacy notice | Mentor: invites and manages the students of their own college. Administrator (Virtusa): colleges, invites for managers, mentors and associates, manager college grants, removing access, answering queries. |
 
 **Components designed for reuse outside TalentPath:**
 
@@ -384,8 +392,8 @@ The diagram below shows the logical components of each layer and how they depend
 
 | Layer | Components (ID) | Responsibility |
 |---|---|---|
-| User Interface | C01 Web client | Role dashboards, three entry options, Learning Studio (Tutor / Monaco editor / Tasks), Assessment Mode, voice viva, analytics |
-| Application / API | C02 REST API, C03 Authentication & RBAC, C24 Real-time channel | HTTP endpoints, JWT, role and college-scope policy, WebSocket notifications |
+| User Interface | C01 Web client | Role dashboards, three entry options, Learning Studio (Tutor / Monaco editor / Tasks), Assessment Mode, voice viva, analytics, invite acceptance, password reset, access management (Invite & colleges, Invites, People), help desk (Help & queries, Queries) |
+| Application / API | C02 REST API, C03 Authentication & RBAC, C24 Real-time channel | HTTP endpoints, JWT, role and college-scope policy, invites, password reset, sign-in limits, help desk, email, WebSocket notifications |
 | Agents | C21 Seven agents, C18 Event bus, C19 A2A layer, C20 MCP tool registry | Autonomous reactions to events, adaptive teaching, re-planning, escalation |
 | Domain (core) | C04 Catalog & knowledge graph, C05 Recommendation, C06 Skill profile & mastery, C07 Assessment engine, C08 Gap analysis, C09 Roadmap scheduler, C10 Studio context, C12 Weakness detection, C13 Viva engine, C14 Verification, C15 Talent selection, C16 Analytics, C23 Activity log (xAPI), C25 Content retrieval (RAG) | All business rules, testable against a real database |
 | Integration | C11 Code runner, C17 LLM provider, C26 Speech services | Adapters to Judge0, Grok (main LLM), Gemini (backup LLM), Whisper and browser speech |
@@ -422,6 +430,9 @@ These use cases are architecturally significant: they exercise most components o
 | UC9 | Analyze authorized colleges and compare them | Manager | Scoped aggregates, A7 |
 | UC10 | Analyze associate competencies | Manager | Workforce aggregates, A7 |
 | UC11 | Create project requirement and select talent | Manager | Transparent matching on verified skills only, human decision, A2 |
+| UC12 | Raise a query and follow the reply | All learning roles | Help desk (`core/queries.py`); only the owner and administrators see a query; email on each reply |
+| UC13 | Invite people, add colleges, manage access | Administrator; Mentor (own students) | Invite-only access, one-time hashed links, college scoping of invites, removing access refused at sign-in and on every request (C03) |
+| UC14 | Answer and resolve queries | Administrator | Status flow open → answered → resolved; email to the user |
 
 ## 4.4 Implementation/System View
 
@@ -433,10 +444,13 @@ The implementation model is one repository with a Python backend and a TypeScrip
 |---|---|
 | `backend/app/core/` | Domain modules (C04–C16, C23, C25) and `policy.py` (thresholds and weights) |
 | `backend/app/agents/` | `bus.py`, `a2a.py`, `mcp_tools.py`, `runtime.py`, and one module per agent (A1–A7) |
-| `backend/app/ai/` | LLM provider interface, Grok and Gemini backends behind one fallback chain, deterministic fake provider; speech adapters |
-| `backend/app/api/` | FastAPI routers, JWT authentication, dependencies, WebSocket |
+| `backend/app/ai/` | LLM provider interface, Groq, Grok and Gemini backends behind one fallback chain, deterministic fake provider; speech adapters |
+| `backend/app/api/` | FastAPI routers, JWT authentication, dependencies, WebSocket, sign-in attempt limits (`ratelimit.py`), access management (`routes/admin.py`) and help desk (`routes/queries.py`) |
 | `backend/app/db/` | SQLAlchemy models and session; `backend/alembic/` holds migrations |
-| `backend/app/seed.py` | Synthetic catalog, colleges, users and projects (labelled synthetic) |
+| `backend/app/seed.py` | Synthetic catalog, colleges, users and projects (labelled synthetic); used only when `TALENTPATH_SEED_DEMO` is on (development and tests) |
+| `backend/app/core/accounts.py`, `queries.py`, `mailer.py` | Invites, password reset, removing access, consent; help desk; email (SMTP or Resend) |
+| `backend/app/admin_cli.py` | Server commands: invite the first administrator, empty the database |
+| `deploy/aws/`, `frontend/vercel.json` | Stage 2 deployment: Docker Compose for the EC2 server, setup and update scripts, Vercel rewrites |
 | `backend/tests/` | Pytest: domain tests against a real database, agent-chain tests, API tests |
 | `frontend/src/` | `pages/` per role and mode, `features/studio/` (Tutor, Editor in the centre, Tasks on the right; resizable panels on wide screens, where the sidebar folds to an icon rail to give the workspace full width, and an "All progress" button returns to the Studio home, one panel per tab on narrow screens; safe Markdown rendering of tutor replies), `features/viva/`, `components/ui/` (shadcn primitives with loading, empty and error states), `components/Layout.tsx` (responsive shell with no top bar on wide screens: the sidebar holds the mode switcher for mentors and managers, search, the current goal, theme and agent notifications; phones keep a slim top bar with the menu button), `components/SearchPalette.tsx` (Ctrl+K search over screens, roles, technologies and topics), `lib/theme.ts` (light, dark or system theme), `components/toast.tsx`, `components/charts.tsx` (shared chart style), `lib/api.ts`. Screens other than sign-in and the dashboard are loaded when first opened, so the code editor and charts are not part of the first download. |
 | `docs/architecture/` | This document, diagrams, traceability matrix, Word export tooling |
@@ -451,6 +465,8 @@ The implementation model is one repository with a Python backend and a TypeScrip
 - **judge0-server and judge0-workers:** run the code in a sandbox.
 - **whisper:** the STT service.
 - **postgres, redis, lrs:** data services.
+
+> **Stage 2 POC:** there is no separate agents process: the seven agents run inside the single `api` process on the in-memory bus. Email is sent from the `api` process after the response (FastAPI background tasks) for query notifications, and during the request for invites, so the administrator sees whether the email went out.
 
 **Adaptive intervention flow (UC5):**
 
@@ -571,7 +587,7 @@ The EC2 instance is a t3.small with a 40 GB disk (the Judge0 image does not fit 
 
 **Trade-offs:**
 
-- We use SQLite for development and tests, which means no Postgres server and fast tests. The cost is that pgvector and other Postgres-only features are tested only in the Compose environment.
+- We use SQLite for development and tests, which means no Postgres server and fast tests. The continuous integration build also runs every backend test on PostgreSQL 16. pgvector is not used yet (Section 5.7).
 - The knowledge graph is stored relationally and loaded into NetworkX in memory. The catalog is small (hundreds to a few thousand nodes), so a graph database is not justified.
 
 **Decision:** *Reuse* (PostgreSQL / SQLAlchemy).
@@ -598,7 +614,7 @@ The EC2 instance is a t3.small with a 40 GB disk (the Judge0 image does not fit 
 
 **Authorization** works in two layers, both in `core/access.py`:
 
-1. **Role capability matrix:** the table in Section 16 of R1. For example, `project.create` is for managers only.
+1. **Role capability matrix:** the table in Section 16 of R1, plus two capabilities added for real use: `admin.manage` (Administrator only) and `students.invite` (Mentor). For example, `project.create` is for managers only.
 2. **Data scope:** these rules are enforced in every query.
    - Mentors see students where `student.college_id == mentor.college_id`.
    - Managers see students only from colleges in their `ManagerCollegeGrant` list. Managers see all associates.
@@ -616,11 +632,11 @@ The EC2 instance is a t3.small with a 40 GB disk (the Judge0 image does not fit 
 
 **Assessment Mode lock:** while a user has an open assessment session or topic check, the tutor, hint and exercise-generation endpoints refuse requests. This is checked on the server. The assessment's own chatbot is the only AI help available, and using it makes the attempt practice.
 
-**Decision:** *Build* the policy (it is domain-specific); *reuse* PyJWT and passlib.
+**Decision:** *Build* the policy (it is domain-specific); *reuse* PyJWT and bcrypt.
 
 ## 5.4 Error Handling
 
-- Domain functions raise typed errors: `NotFound`, `Forbidden`, `Conflict`, `ValidationError` and `ExternalServiceError`. One FastAPI exception handler maps them to HTTP 404/403/409/422/503 with a JSON body `{error, message, request_id}`. Pydantic validates every request.
+- Domain functions raise typed errors: `NotFound`, `Forbidden`, `Conflict`, `Invalid` and `ExternalServiceError`, plus `Unauthorized` (401) and `TooManyRequests` (429, Section 5.3). One FastAPI exception handler maps them to HTTP 404/403/409/422/503 (and 401/429) with a JSON body `{error, message, request_id}`. Pydantic validates every request.
 - **Agent handlers** catch their own exceptions, log them with the event ID and do **not** acknowledge the event. The worker reclaims unacknowledged events after an idle time (`XAUTOCLAIM`) and delivers them again. After 3 deliveries the event goes to a dead-letter stream for inspection. Handlers are idempotent per event ID, so a redelivered event that was already handled changes nothing.
 - **External services** (Grok, Gemini, Judge0, Whisper, embeddings) are wrapped with timeouts and one retry, then a graceful fallback. Examples: Gemini when Grok fails and curated hints when both fail; "execution service busy" instead of a false fail, including when Judge0 reports its own internal error; keyword-only retrieval when the embedding service is down.
 - **Web client:** every screen shows a placeholder while it loads, a message with a Retry button when a request fails, and a guiding message when there is nothing to show yet. Actions (save, mark done, send feedback, select candidates) show progress on their button and report success or failure in a short notice. An expired session returns the user to sign-in and then back to the page they were on. A screen that crashes shows a recoverable error instead of blanking the whole app. The notification channel reconnects automatically if the connection drops.
@@ -663,7 +679,7 @@ The EC2 instance is a t3.small with a 40 GB disk (the Judge0 image does not fit 
 > **Stage 2 POC:** speech-to-text uses the browser only (in Chrome the audio is processed by Google, which the privacy notice states); retrieval uses the built-in hashing embedder; there is no Redis cache, and the catalog and knowledge graph are held in process memory.
 - **Validation framework:** Pydantic models on every API boundary and on every MCP tool input.
 - **Internationalization:** UI text is kept in one module, ready for translation. The content language is English for this version.
-- **Initialization:** at startup the app runs migrations, or `create_all` in development, loads the catalog into the knowledge graph, registers the agents on the bus and publishes their Agent Cards.
+- **Initialization:** at startup the app creates any missing tables (`create_all`; Alembic migrations are planned for Stage 3, Section 5.1), seeds the demo data only when `TALENTPATH_SEED_DEMO` is on, loads the catalog into the knowledge graph, registers the agents on the bus and publishes their Agent Cards.
 
 # 6 Risks/Limitation
 
@@ -675,7 +691,7 @@ The EC2 instance is a t3.small with a 40 GB disk (the Judge0 image does not fit 
 | R4 | LLM cost and rate limits (Grok, Gemini) | Higher cost, slower tutor | Gemini answers when Grok is rate-limited or down; cache per concept, use a cheaper model for hints, fall back to curated hints |
 | R5 | Running learner code | Security breach | Judge0 sandbox only in production; local runner turned off in production |
 | R6 | Mastery thresholds are heuristic | Wrong mastery labels | Thresholds are in configuration; every label shows its evidence; to be calibrated on pilot data |
-| R7 | Synthetic data | Analytics and talent matching not validated on real data | Data clearly labelled; real-world validation is listed as future work |
+| R7 | Synthetic data | Analytics and talent matching not validated on real data | Data clearly labelled; the Stage 2 pilot with real invited Virtusa users is the first real-world validation |
 | R8 | Event redelivery | Duplicate interventions | Handlers are idempotent, keyed by event ID |
 | R9 | Mistakes in college scoping | Privacy breach between colleges | One access-policy module with dedicated tests for every scope rule |
 | R10 | Stage 2 POC runs on one server | The app is down while that server is down; no scheduled backups | Containers restart automatically; the pilot is small; Stage 3 moves to Multi-AZ RDS with backups and several API tasks |
@@ -737,6 +753,7 @@ The EC2 instance is a t3.small with a 40 GB disk (the Judge0 image does not fit 
 | Kafka for events | Rejected | Redis is already required for caching. Streams with consumer groups are enough at this scale. |
 | Graph database (Neo4j) for the knowledge graph | Rejected | The catalog is small. NetworkX in memory plus relational storage is simpler. |
 | Self-reported skills as verified competency | Rejected | Claims decide only *what to assess*. Verification needs the independent assessment plus the viva. |
+| Open self sign-up | Rejected | TalentPath is for Virtusa only. Access is given by Virtusa administrators and mentors through one-time invites, so only people Virtusa approves can sign in. |
 | Commercial proctoring | Rejected | Intrusive and costly. The code-specific viva targets understanding directly. |
 
 # Appendix
@@ -753,6 +770,11 @@ The EC2 instance is a t3.small with a 40 GB disk (the Judge0 image does not fit 
 | Assessment score high but viva low | Competency **not met**; retraining plan targets the concepts the viva exposed |
 | Mentor requests a student of another college | HTTP 403 |
 | Manager ranks associates for a project | Only *verified* skills count; each candidate shows coverage, missing skills, availability and location fit |
+| Someone opens the sign-up endpoint on the live site | HTTP 403 `invite_only` |
+| A mentor invites a student | The invite is tied to the mentor's own college; the student gets the link by email and must accept the privacy notice |
+| Five wrong passwords for one email within a minute | The sixth attempt gets HTTP 429 `too_many_requests` |
+| An administrator removes a user's access | The user's next request returns 401 and sign-in is refused until access is given back |
+| A student raises a query | Administrators see it as *waiting* and are emailed; the reply sets it to *answered* and emails the student |
 
 ## 2. Performance Bounds
 
