@@ -117,6 +117,28 @@ class ConsentRecord(Base):
     accepted_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
+class SupportQuery(Base):
+    """A question or problem a user raises; administrators answer it (help desk)."""
+    __tablename__ = "support_queries"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    subject: Mapped[str] = mapped_column(String(200))
+    category: Mapped[str] = mapped_column(String(30), default="other")
+    status: Mapped[str] = mapped_column(String(20), default="open", index=True)  # open / answered / resolved
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class SupportMessage(Base):
+    """One message in a query's conversation (from the user or an administrator)."""
+    __tablename__ = "support_messages"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    query_id: Mapped[int] = mapped_column(ForeignKey("support_queries.id"), index=True)
+    author_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    body: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
 # ---------- skill catalog (data, not code) ----------
 
 class CareerRole(Base):

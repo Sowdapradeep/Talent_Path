@@ -39,7 +39,18 @@ function LinkBox({ title, link, note, onClose }: { title: string; link: string; 
   );
 }
 
-export default function PeoplePage() {
+export type PeopleView = "invite" | "invites" | "people";
+
+const TITLES: Record<PeopleView, { admin: [string, string]; mentor: [string, string] }> = {
+  invite: { admin: ["Invite & colleges", "Add colleges and invite managers, mentors, associates and administrators."],
+            mentor: ["Invite students", "Invite the students of your college."] },
+  invites: { admin: ["Invites", "Every invite sent, and whether it was accepted. An invite link works once and expires after 7 days."],
+             mentor: ["Invites", "The invites you sent, and whether they were accepted."] },
+  people: { admin: ["People", "Everyone with an account: create a password reset link, or remove and give back access."],
+            mentor: ["My students", "Create a password reset link for a student, or remove and give back access."] },
+};
+
+export default function PeoplePage({ view = "invite" }: { view?: PeopleView }) {
   const { user } = useAuth();
   const toast = useToast();
   const isAdmin = user?.role === "admin";
@@ -76,9 +87,9 @@ export default function PeoplePage() {
       const inv = await api<Invite>("/api/invites", { method: "POST", json: {
         email, role, college_id: role === "mentor" ? Number(collegeId) || null : null,
         manager_college_ids: role === "manager" ? grants : [] } });
-      setShown({ title: `Invite link for ${inv.email}`, link: inv.link!, note: inv.emailed
-        ? "We also emailed this link. It works once and expires in 7 days."
-        : "Email is not switched on: send this link to the person yourself. It works once and expires in 7 days." });
+      setShown({ title: inv.emailed ? `Invite emailed to ${inv.email}` : `Invite link for ${inv.email}`, link: inv.link!, note: inv.emailed
+        ? "We emailed this link. You can also copy it. It works once and expires in 7 days."
+        : "The email could not be sent (or email is not set up): send this link to the person yourself. It works once and expires in 7 days." });
       setEmail(""); setGrants([]);
       void load();
     } catch (e) {
@@ -125,13 +136,11 @@ export default function PeoplePage() {
 
   return (
     <div className={pageBody}>
-      <PageHeader title={isAdmin ? "People & access" : "Invite students"}
-        subtitle={isAdmin ? "Add colleges, invite managers, mentors and associates, and manage their access."
-          : "Invite the students of your college and help them if they forget their password."} />
+      <PageHeader title={TITLES[view][isAdmin ? "admin" : "mentor"][0]} subtitle={TITLES[view][isAdmin ? "admin" : "mentor"][1]} />
       {loadError ? <ErrorNote error={loadError} onRetry={() => void load()} /> : null}
       {shown && <LinkBox {...shown} onClose={() => setShown(null)} />}
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      {view === "invite" && <div className="grid gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader title="Invite someone" subtitle={isAdmin ? "Mentors invite their own students." : "The student joins your college."} />
           <CardBody>
@@ -166,7 +175,7 @@ export default function PeoplePage() {
                 </fieldset>
               )}
               <ErrorNote error={inviteError} />
-              <Button loading={inviteBusy} data-testid="send-invite"><Mail size={14} aria-hidden /> Create invite</Button>
+              <Button loading={inviteBusy} data-testid="send-invite"><Mail size={14} aria-hidden /> Send invite</Button>
             </form>
           </CardBody>
         </Card>
@@ -193,9 +202,9 @@ export default function PeoplePage() {
             </CardBody>
           </Card>
         )}
-      </div>
+      </div>}
 
-      <Card>
+      {view === "invites" && <Card>
         <CardHeader title="Invites" subtitle="An invite link works once and expires after 7 days." />
         <CardBody>
           {invites === null ? <Spinner /> : invites.length === 0 ? <Empty>No invites yet.</Empty> : (
@@ -217,9 +226,9 @@ export default function PeoplePage() {
             </div>
           )}
         </CardBody>
-      </Card>
+      </Card>}
 
-      <Card>
+      {view === "people" && <Card>
         <CardHeader title={isAdmin ? "People" : "My students"} subtitle="Create a password reset link, or remove and give back access." />
         <CardBody>
           {people === null ? <Spinner /> : people.length === 0 ? <Empty>No one has joined yet.</Empty> : (
@@ -265,7 +274,7 @@ export default function PeoplePage() {
             </div>
           )}
         </CardBody>
-      </Card>
+      </Card>}
     </div>
   );
 }

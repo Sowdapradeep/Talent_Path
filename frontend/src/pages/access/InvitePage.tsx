@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
-import { ErrorNote, Field, Input, Spinner } from "@/components/ui/primitives";
+import { ErrorNote, Field, Input, PasswordInput, Spinner } from "@/components/ui/primitives";
 import { api, type User } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { AuthShell } from "./AuthShell";
@@ -79,8 +79,8 @@ export default function InvitePage() {
         {(info.role === "associate" || info.role === "manager") && (
           <Field label="Employee ID">{(id) => <Input id={id} value={employeeId} onChange={(e) => setEmployeeId(e.target.value)} />}</Field>
         )}
-        <Field label="Password" hint="At least 8 characters.">{(id) => <Input id={id} type="password" required minLength={8} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />}</Field>
-        <Field label="Confirm password">{(id) => <Input id={id} type="password" required minLength={8} autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />}</Field>
+        <Field label="Password" hint="At least 8 characters.">{(id) => <PasswordInput id={id} required minLength={8} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />}</Field>
+        <Field label="Confirm password">{(id) => <PasswordInput id={id} required minLength={8} autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />}</Field>
         <label className="flex items-start gap-2 text-sm text-slate-700">
           <input type="checkbox" className="mt-1" checked={consent} onChange={(e) => setConsent(e.target.checked)} data-testid="consent" />
           <span>I have read the <Link to="/privacy" target="_blank" className="font-medium text-brand-700 hover:underline">privacy notice</Link> and agree to TalentPath using my data as it describes.</span>

@@ -14,6 +14,8 @@ const ForgotPage = lazy(() => import("@/pages/access/ForgotPage"));
 const ResetPage = lazy(() => import("@/pages/access/ResetPage"));
 const PrivacyPage = lazy(() => import("@/pages/access/PrivacyPage"));
 const PeoplePage = lazy(() => import("@/pages/access/PeoplePage"));
+const QueriesPage = lazy(() => import("@/pages/access/QueriesPage"));
+const QueryDetailPage = lazy(() => import("@/pages/access/QueriesPage").then((m) => ({ default: m.QueryDetailPage })));
 
 // Screens other than sign-in and the dashboard load on first visit, so the Monaco editor
 // and most of the chart code are not in the first download.
@@ -105,7 +107,11 @@ createRoot(document.getElementById("root")!).render(
             <Route path="/privacy" element={s(<PrivacyPage />)} />
             <Route element={<Protected />}>
               <Route index element={s(<Home />)} />
-              <Route path="people" element={s(<PeoplePage />)} />
+              <Route path="people" element={s(<PeoplePage view="invite" />)} />
+              <Route path="people/invites" element={s(<PeoplePage key="invites" view="invites" />)} />
+              <Route path="people/directory" element={s(<PeoplePage key="people" view="people" />)} />
+              <Route path="queries" element={s(<QueriesPage />)} />
+              <Route path="queries/:id" element={s(<QueryDetailPage />)} />
               <Route path="start" element={s(<StartLearningPage />)} />
               <Route path="diagnostic/:id" element={s(<DiagnosticPage />)} />
               <Route path="check/:id" element={s(<CheckPage />)} />

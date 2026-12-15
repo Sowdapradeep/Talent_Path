@@ -2,7 +2,7 @@ import { useEffect, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Card } from "@/components/ui/primitives";
 
-export const PRIVACY_VERSION = "2026-12-15";
+export const PRIVACY_VERSION = "2026-12-15.2";
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -36,6 +36,7 @@ export default function PrivacyPage() {
             <li><b>Assessment integrity:</b> during an assessment or viva we record events such as leaving full screen,
               switching tabs or blocked copy and paste. We do not use your camera.</li>
             <li><b>Voice:</b> if you answer the viva by voice, we store the text of your answer, not the recording.</li>
+            <li><b>Queries:</b> the questions you send to the TalentPath team and their replies.</li>
           </ul>
         </Section>
         <Section title="Who can see it">
@@ -50,6 +51,8 @@ export default function PrivacyPage() {
           <ul className="list-disc space-y-1 pl-5">
             <li><b>Supabase</b> stores the database and <b>Amazon Web Services</b> runs the server, both in the EU (Ireland).</li>
             <li><b>Vercel</b> serves the web pages.</li>
+            <li>Invitations, password reset links and replies to your queries are sent by <b>email</b> (through Google's
+              Gmail service).</li>
             <li>When an AI model is switched on, your tutor questions, your code and viva answers are sent to it
               (<b>Groq</b>) to produce a reply. Without it, a built-in tutor answers and nothing leaves TalentPath.</li>
             <li>Voice answers use your browser's speech recognition. In Google Chrome the audio is processed by Google.

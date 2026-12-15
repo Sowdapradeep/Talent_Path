@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   Activity, ArrowLeft, Bell, BookOpen, Briefcase, Building2, ChevronsLeft, ChevronsRight, Code2, Compass, GraduationCap, LayoutDashboard,
-  LogOut, Map, Menu, Monitor, Moon, Search, ShieldCheck, Sparkles, Sun, Target, Users, X, type LucideIcon,
+  LifeBuoy, LogOut, Mail, Map, Menu, Monitor, Moon, Search, ShieldCheck, Sparkles, Sun, Target, UserPlus, Users, X, type LucideIcon,
 } from "lucide-react";
 import { SearchPalette, type SearchTarget } from "@/components/SearchPalette";
 import { tokenStore, type User } from "@/lib/api";
@@ -70,18 +70,28 @@ const PERSONAL: NavItem[] = [
   { to: "/assessment", label: "Assessment & viva", icon: ShieldCheck },
   { to: "/profile", label: "My skills", icon: GraduationCap },
   { to: "/activity", label: "Agent activity", icon: Activity },
+  { to: "/queries", label: "Help & queries", icon: LifeBuoy },
 ];
 
 /** The modes a role can switch between (Section 4.2): everyone learns; mentors and managers also monitor. */
 function modesFor(user: User): Mode[] {
   const personal: Mode = { id: "learning", label: "Personal learning", home: "/", icon: GraduationCap, prefixes: [], items: PERSONAL };
   if (user.role === "admin") {
-    return [{ id: "access", label: "Access management", home: "/people", icon: Users, prefixes: ["/people"],
-      items: [{ to: "/people", label: "People & access", icon: Users }] }];
+    return [
+      { id: "access", label: "Access management", home: "/people", icon: Users, prefixes: ["/people"],
+        items: [{ to: "/people", label: "Invite & colleges", icon: UserPlus, end: true },
+                { to: "/people/invites", label: "Invites", icon: Mail },
+                { to: "/people/directory", label: "People", icon: Users }] },
+      { id: "helpdesk", label: "Help desk", home: "/queries", icon: LifeBuoy, prefixes: ["/queries"],
+        items: [{ to: "/queries", label: "Queries", icon: LifeBuoy }] },
+    ];
   }
   if (user.role === "mentor") {
     return [personal, { id: "college", label: "College monitoring", home: "/college", icon: Building2, prefixes: ["/college", "/people"],
-      items: [{ to: "/college", label: "College overview", icon: Building2, end: true }, { to: "/people", label: "Invite students", icon: Users }] }];
+      items: [{ to: "/college", label: "College overview", icon: Building2, end: true },
+        { to: "/people", label: "Invite students", icon: UserPlus, end: true },
+        { to: "/people/invites", label: "Invites", icon: Mail },
+        { to: "/people/directory", label: "My students", icon: Users }] }];
   }
   if (user.role === "manager") {
     return [

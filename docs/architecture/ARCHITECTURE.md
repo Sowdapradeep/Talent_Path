@@ -2,8 +2,8 @@
 title: Architecture Document for TalentPath
 project: TalentPath
 component: Platform
-document_id: TalentPath-Platform-AD-1.39
-version: "1.39"
+document_id: TalentPath-Platform-AD-1.40
+version: "1.40"
 date: 2026-12-08
 company: Virtusa Corporation
 client: Virtusa Jatayu Season 6
@@ -62,6 +62,7 @@ authors:
 | 2026-12-15 | 1.37 | Real use instead of demo: invite-only access (administrator role invites managers, mentors and associates and adds colleges; mentors invite their students), privacy notice with recorded consent, forgot-password and hand-over reset links, removing and giving back access, limits on failed sign-ins, Groq as the first AI model backend (Grok and Gemini remain backups), optional email through Resend, demo accounts and open sign-up switched off on the deployment (Section 5.3). | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
 | 2026-12-15 | 1.38 | Stage 2 (POC, being built now) described side by side with Stage 3 (full product): new Section 1.5 Delivery Stages with a comparison table and Figure 8 (Stage 2 deployment); Stage 2 notes in 1.2, the constraints, 2.2, 2.7, 2.8, 2.9, 3.3, 4.1, 4.6, 5.1, 5.2, 5.5 and 5.7; risks R10–R12; Appendix 4 points to the live POC. | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
 | 2026-12-15 | 1.39 | Stage 2 POC: Groq switched on in the live deployment with the model `openai/gpt-oss-120b` (the earlier default is not offered by Groq); first administrator invited. | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
+| 2026-12-15 | 1.40 | Help desk: users raise queries, administrators answer and resolve them on a separate Queries screen; email through SMTP (Gmail app password) for invites, resets and replies; access management split into separate Invite & colleges, Invites and People screens; show/hide button on password fields; plain-language sign-in text; privacy notice version 2026-12-15.2 (queries and email). | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
 
 **Note:** These documents are strictly for specific Virtusa/client use only. They shall not be shared with an external party other than the client concerned. These documents should always be kept securely and employees shall use reasonable care protecting these documents from unauthorized use or disclosure to a third party. This category also covers client intellectual property where Virtusa has a non-disclosure agreement with the client.
 
@@ -180,7 +181,7 @@ Both stages run the **same code**: the same learning loop, the same seven agents
 | Speech | Browser speech synthesis and speech recognition | Whisper speech-to-text service; browser speech synthesis |
 | Content retrieval (RAG) | Keyword ranking plus a built-in hashing embedder | BGE-M3 embedding service and pgvector |
 | Activity records (xAPI) | Kept in the `Evidence` table | Also forwarded to a SQL LRS |
-| Email | Optional (Resend); without it, administrators and mentors hand over invite and reset links | Email for invites and password resets |
+| Email | Gmail (SMTP with an app password) for invites, password resets and query replies; if a send fails, the link is shown to hand over | Email for invites, password resets and query replies through the organisation's mail service |
 | HTTPS and addresses | Caddy with Let's Encrypt certificates on `*.sslip.io`; `talentpath-rose.vercel.app` | AWS Certificate Manager; an organisation domain |
 | Secrets | `.env` file on the server, never in Git | AWS Secrets Manager |
 | Logs and monitoring | Container logs on the server | Amazon CloudWatch logs and metrics |
@@ -339,7 +340,8 @@ Licences must be confirmed by the legal reviewer before production use. Judge0 i
 | Supabase | Managed PostgreSQL | Supabase terms | Stage 2: database |
 | Groq API | Commercial service | Groq API terms | Stage 2: LLM |
 | Caddy | Open source | Apache-2.0 | Stage 2: HTTPS reverse proxy with automatic certificates |
-| Resend | Commercial service | Resend terms | Stage 2: optional email (invites, password reset) |
+| Gmail SMTP | Commercial service | Google terms | Stage 2: email (invites, password reset, query replies) |
+| Resend | Commercial service | Resend terms | Alternative email service (optional) |
 
 # 4 System Architecture
 
@@ -560,6 +562,7 @@ The EC2 instance is a t3.small with a 40 GB disk (the Judge0 image does not fit 
 **Main entities:**
 
 - Identity and organisation: `User` (role, college, employee fields), `College`, `ManagerCollegeGrant`, and for access management `Invite`, `PasswordReset`, `AccountStatus` and `ConsentRecord`.
+- Help desk: `SupportQuery`, `SupportMessage`.
 - Catalog: `Role`, `Technology`, `Concept`, and the edge tables in the catalog graph.
 - Learning: `LearningGoal`, `SkillClaim`, `ConceptMastery`, `Evidence`, `Roadmap`/`RoadmapItem`.
 - Assessment: `AssessmentSession`, `Submission`, `VivaSession`/`VivaTurn`.
@@ -604,6 +607,10 @@ The EC2 instance is a t3.small with a 40 GB disk (the Judge0 image does not fit 
 **Access is given, not taken (invite-only):** on a real deployment (`TALENTPATH_OPEN_SIGNUP=false`, `TALENTPATH_SEED_DEMO=false`) nobody signs up openly. A Virtusa **administrator** (role `admin`, capability `admin.manage`, no learning screens) adds colleges and invites managers (with their college grants), mentors (with their college), associates and other administrators. A **mentor** invites the students of their own college (capability `students.invite`). An invite is a one-time link valid for 7 days; the person sets their name and password and must accept the privacy notice (a `ConsentRecord` stores the notice version). The first administrator is created on the server with `python -m app.admin_cli invite-admin EMAIL`. Code: `core/accounts.py`, `api/routes/admin.py`.
 
 **Account recovery and removal:** "Forgot password" emails a one-time reset link (60 minutes) when email (Resend) is configured, and gives the same answer whether or not the address has an account. An administrator (any account) or a mentor (their students) can also create a reset link to hand over. They can remove and give back access (`AccountStatus`); a removed account is refused at sign-in and on every request. Only SHA-256 hashes of invite and reset tokens are stored.
+
+**Help desk:** every signed-in user except administrators can raise a query (account, learning, assessment, technical or other) on the Help & queries screen and follow the conversation there. Administrators see all queries on a separate Queries screen, filter them by status (open, answered, resolved), reply and resolve them. A reply from an administrator sets the query to *answered*; a reply from the user re-opens it; the user can mark it resolved. Administrators are emailed about new queries and the user about each reply. Code: `core/queries.py`, `api/routes/queries.py`, tables `SupportQuery` and `SupportMessage`.
+
+**Email:** invites, password reset links and help-desk replies are sent through an SMTP server (in Stage 2, Gmail with an app password, port 587 with STARTTLS) or through Resend. A failed send never blocks the action: the invite or reset link is still shown to the administrator or mentor to hand over (`core/mailer.py`).
 
 **Sign-in attempt limits:** failed sign-ins are limited to 5 a minute per email and 20 a minute per client address; forgot-password, reset and invite links are limited per address too (`api/ratelimit.py`, in-process, enough for one instance).
 

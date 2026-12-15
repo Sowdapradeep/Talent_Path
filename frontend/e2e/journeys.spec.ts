@@ -241,6 +241,12 @@ test("mentor invites a student who accepts the privacy notice and joins", async 
   await expect(student.getByRole("heading", { name: "Set up your account" })).toBeVisible();
   await student.getByLabel("Full name").fill("New Student");
   await student.getByLabel("Password", { exact: true }).fill("new-student-pass");
+  // the eye button shows and hides what was typed
+  await expect(student.getByLabel("Password", { exact: true })).toHaveAttribute("type", "password");
+  await student.getByRole("button", { name: "Show password" }).first().click();
+  await expect(student.getByLabel("Password", { exact: true })).toHaveAttribute("type", "text");
+  await student.getByRole("button", { name: "Hide password" }).click();
+  await expect(student.getByLabel("Password", { exact: true })).toHaveAttribute("type", "password");
   await student.getByLabel("Confirm password").fill("new-student-pass");
   await expect(student.getByRole("button", { name: "Create account" })).toBeDisabled();
   await student.getByTestId("consent").check();
@@ -248,6 +254,23 @@ test("mentor invites a student who accepts the privacy notice and joins", async 
   await expect(student.getByText("Welcome,")).toBeVisible();
   await ctx.close();
 
-  await page.reload();
+  await page.getByRole("link", { name: "My students" }).click();
   await expect(page.getByRole("cell", { name: /New Student/ })).toBeVisible();
+  await page.getByRole("link", { name: "Invites", exact: true }).click();
+  await expect(page.getByRole("cell", { name: email })).toBeVisible();
+});
+
+test("a learner raises a query and sees it waiting for a reply", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByTestId("demo-associate").click();
+  await expect(page.getByText("Welcome,")).toBeVisible();
+  await page.getByRole("link", { name: "Help & queries" }).click();
+  await page.getByTestId("query-subject").fill("Cannot see my roadmap");
+  await page.getByTestId("query-body").fill("The roadmap page is empty after the diagnostic.");
+  await page.getByTestId("send-query").click();
+  await expect(page.getByRole("heading", { name: "Cannot see my roadmap" })).toBeVisible();
+  await expect(page.getByText("Waiting for reply")).toBeVisible();
+  await page.getByTestId("query-reply").fill("It is still empty today.");
+  await page.getByTestId("send-reply").click();
+  await expect(page.getByText("It is still empty today.")).toBeVisible();
 });

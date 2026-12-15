@@ -1,0 +1,179 @@
+import { useCallback, useEffect, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { CheckCircle2, MessageSquarePlus, RotateCcw, Send } from "lucide-react";
+import { PageHeader, pageBody } from "@/components/Layout";
+import { Button } from "@/components/ui/button";
+import { Badge, Card, CardBody, CardHeader, Empty, ErrorNote, Field, Input, Select, Spinner, Tabs, Textarea } from "@/components/ui/primitives";
+import { useToast } from "@/components/toast";
+import { api } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+
+type Status = "open" | "answered" | "resolved";
+type Summary = { id: number; subject: string; category: string; status: Status; created_at: string; updated_at: string;
+  messages: number; user: { id: number; name: string; email: string; role: string } | null };
+type Detail = Summary & { thread: { id: number; body: string; created_at: string; from_admin: boolean;
+  author: { id: number; name: string; role: string } | null }[] };
+
+const STATUS_TONE = { open: "amber", answered: "blue", resolved: "green" } as const;
+const STATUS_TEXT = { open: "Waiting for reply", answered: "Answered", resolved: "Resolved" } as const;
+const CATEGORIES = [
+  { id: "account", label: "Account and sign-in" }, { id: "learning", label: "Learning and the tutor" },
+  { id: "assessment", label: "Assessment and viva" }, { id: "technical", label: "Something is not working" },
+  { id: "other", label: "Other" },
+];
+const when = (iso: string) => new Date(iso + (iso.endsWith("Z") ? "" : "Z")).toLocaleString();
+
+/** Admins: every query, filtered by status. Everyone else: their own queries and a form to raise one. */
+export default function QueriesPage() {
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const isAdmin = user?.role === "admin";
+  const [filter, setFilter] = useState<"all" | Status>(isAdmin ? "open" : "all");
+  const [rows, setRows] = useState<Summary[] | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const load = useCallback(async () => {
+    try {
+      setRows(await api<Summary[]>(`/api/queries${filter === "all" ? "" : `?status=${filter}`}`));
+      setError(null);
+    } catch (e) { setError(e); }
+  }, [filter]);
+  useEffect(() => { setRows(null); void load(); }, [load]);
+
+  const [subject, setSubject] = useState("");
+  const [category, setCategory] = useState("other");
+  const [body, setBody] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [formError, setFormError] = useState<unknown>(null);
+  const submit = async () => {
+    setBusy(true); setFormError(null);
+    try {
+      const q = await api<Detail>("/api/queries", { method: "POST", json: { subject, body, category } });
+      navigate(`/queries/${q.id}`);
+    } catch (e) { setFormError(e); } finally { setBusy(false); }
+  };
+
+  return (
+    <div className={pageBody}>
+      <PageHeader title={isAdmin ? "Queries" : "Help & queries"}
+        subtitle={isAdmin ? "Questions and problems raised by users. Reply, then mark them resolved."
+          : "Ask the TalentPath team about your account, learning or a problem. You get the reply here and by email."} />
+      <div className={isAdmin ? "" : "grid gap-6 lg:grid-cols-[1fr_1.2fr]"}>
+        {!isAdmin && (
+          <Card>
+            <CardHeader title="Raise a query" />
+            <CardBody>
+              <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+                <Field label="Subject">{(id) => <Input id={id} required minLength={3} maxLength={200} value={subject} onChange={(e) => setSubject(e.target.value)} data-testid="query-subject" />}</Field>
+                <Field label="Topic">{(id) => (
+                  <Select id={id} value={category} onChange={(e) => setCategory(e.target.value)}>
+                    {CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+                  </Select>
+                )}</Field>
+                <Field label="Your question">{(id) => <Textarea id={id} required minLength={3} maxLength={5000} rows={5} value={body} onChange={(e) => setBody(e.target.value)} data-testid="query-body" />}</Field>
+                <ErrorNote error={formError} />
+                <Button loading={busy} data-testid="send-query"><MessageSquarePlus size={14} aria-hidden /> Send query</Button>
+              </form>
+            </CardBody>
+          </Card>
+        )}
+        <Card>
+          <CardHeader title={isAdmin ? "All queries" : "My queries"} />
+          <CardBody className="space-y-4">
+            <Tabs value={filter} onChange={setFilter} tabs={[
+              ...(isAdmin ? [] : [{ id: "all" as const, label: "All" }]),
+              { id: "open" as const, label: "Waiting" }, { id: "answered" as const, label: "Answered" },
+              { id: "resolved" as const, label: "Resolved" }, ...(isAdmin ? [{ id: "all" as const, label: "All" }] : []),
+            ]} />
+            {error ? <ErrorNote error={error} onRetry={() => void load()} /> : rows === null ? <Spinner /> : rows.length === 0 ? (
+              <Empty>{isAdmin ? "No queries here." : "You have not raised any queries yet."}</Empty>
+            ) : (
+              <ul className="divide-y divide-slate-100">
+                {rows.map((q) => (
+                  <li key={q.id}>
+                    <Link to={`/queries/${q.id}`} className="flex items-start justify-between gap-3 rounded-md px-1 py-3 hover:bg-slate-50">
+                      <div className="min-w-0">
+                        <div className="truncate font-medium text-slate-900">{q.subject}</div>
+                        <div className="text-xs text-slate-500">
+                          {isAdmin && q.user ? <>{q.user.name} · <span className="capitalize">{q.user.role}</span> · </> : null}
+                          {CATEGORIES.find((c) => c.id === q.category)?.label ?? q.category} · {q.messages} message{q.messages === 1 ? "" : "s"} · {when(q.updated_at)}
+                        </div>
+                      </div>
+                      <Badge tone={STATUS_TONE[q.status]}>{STATUS_TEXT[q.status]}</Badge>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </CardBody>
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+export function QueryDetailPage() {
+  const { id = "" } = useParams();
+  const { user } = useAuth();
+  const toast = useToast();
+  const isAdmin = user?.role === "admin";
+  const [q, setQ] = useState<Detail | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const [reply, setReply] = useState("");
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(async () => {
+    try { setQ(await api<Detail>(`/api/queries/${id}`)); setError(null); } catch (e) { setError(e); }
+  }, [id]);
+  useEffect(() => { void load(); }, [load]);
+
+  const send = async () => {
+    setBusy(true);
+    try {
+      setQ(await api<Detail>(`/api/queries/${id}/messages`, { method: "POST", json: { body: reply } }));
+      setReply("");
+      toast.success(isAdmin ? "Reply sent" : "Message sent");
+    } catch (e) { toast.error(e); } finally { setBusy(false); }
+  };
+  const setStatus = async (status: Status) => {
+    try { setQ(await api<Detail>(`/api/queries/${id}/status`, { method: "PUT", json: { status } })); } catch (e) { toast.error(e); }
+  };
+
+  if (error) return <div className={pageBody}><PageHeader title="Query" back="/queries" /><ErrorNote error={error} onRetry={() => void load()} /></div>;
+  if (!q) return <div className={pageBody}><Spinner /></div>;
+  return (
+    <div className={pageBody}>
+      <PageHeader title={q.subject} back="/queries"
+        subtitle={`${CATEGORIES.find((c) => c.id === q.category)?.label ?? q.category}${isAdmin && q.user ? ` · from ${q.user.name} (${q.user.role}, ${q.user.email})` : ""}`}
+        action={<Badge tone={STATUS_TONE[q.status]}>{STATUS_TEXT[q.status]}</Badge>} />
+      <Card>
+        <CardBody className="space-y-3">
+          {q.thread.map((m) => (
+            <div key={m.id} className={m.from_admin ? "mr-auto max-w-[85%] rounded-lg bg-brand-50 p-3" : "ml-auto max-w-[85%] rounded-lg bg-slate-100 p-3"}>
+              <div className="mb-1 text-xs text-slate-500">
+                <span className="font-medium text-slate-700">{m.author?.name ?? "Unknown"}</span>
+                {m.from_admin ? " · TalentPath team" : ""} · {when(m.created_at)}
+              </div>
+              <div className="whitespace-pre-wrap text-sm text-slate-800">{m.body}</div>
+            </div>
+          ))}
+        </CardBody>
+      </Card>
+      <Card>
+        <CardBody className="space-y-3">
+          <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); void send(); }}>
+            <Field label={isAdmin ? "Reply" : "Add a message"}>{(fid) => <Textarea id={fid} required rows={4} maxLength={5000} value={reply} onChange={(e) => setReply(e.target.value)} data-testid="query-reply" />}</Field>
+            <div className="flex flex-wrap gap-2">
+              <Button loading={busy} data-testid="send-reply"><Send size={14} aria-hidden /> {isAdmin ? "Send reply" : "Send"}</Button>
+              {q.status !== "resolved" && (
+                <Button type="button" variant="outline" onClick={() => void setStatus("resolved")}><CheckCircle2 size={14} aria-hidden /> Mark resolved</Button>
+              )}
+              {isAdmin && q.status === "resolved" && (
+                <Button type="button" variant="ghost" onClick={() => void setStatus("open")}><RotateCcw size={14} aria-hidden /> Re-open</Button>
+              )}
+            </div>
+          </form>
+          {isAdmin && <p className="text-xs text-slate-500">The user sees your reply here, and gets it by email when email is set up.</p>}
+        </CardBody>
+      </Card>
+    </div>
+  );
+}

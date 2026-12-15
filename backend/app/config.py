@@ -53,15 +53,24 @@ class Settings:
     open_signup: bool = field(default_factory=lambda: os.getenv("TALENTPATH_OPEN_SIGNUP", "true").lower() in ("1", "true", "yes"))
     # Address of the web app, used in invite and password reset links.
     public_url: str = field(default_factory=lambda: os.getenv("TALENTPATH_PUBLIC_URL", "http://localhost:5173").rstrip("/"))
-    # Email through Resend (https://resend.com). Empty key = no email; links are shown to the inviter instead.
+    # Email: an SMTP server (for example Gmail with an app password) or Resend (https://resend.com).
+    # Neither configured = no email; invite and reset links are shown to the person who made them instead.
+    smtp_host: str = field(default_factory=lambda: os.getenv("SMTP_HOST", ""))
+    smtp_port: int = field(default_factory=lambda: int(os.getenv("SMTP_PORT", "587")))
+    smtp_user: str = field(default_factory=lambda: os.getenv("SMTP_USER", ""))
+    smtp_password: str = field(default_factory=lambda: os.getenv("SMTP_PASSWORD", "").replace(" ", ""))
     resend_api_key: str = field(default_factory=lambda: os.getenv("RESEND_API_KEY", ""))
     mail_from: str = field(default_factory=lambda: os.getenv("TALENTPATH_MAIL_FROM", ""))
     invite_days: int = field(default_factory=lambda: int(os.getenv("TALENTPATH_INVITE_DAYS", "7")))
     reset_minutes: int = field(default_factory=lambda: int(os.getenv("TALENTPATH_RESET_MINUTES", "60")))
 
     @property
+    def smtp_enabled(self) -> bool:
+        return bool(self.smtp_host and self.smtp_user and self.smtp_password)
+
+    @property
     def email_enabled(self) -> bool:
-        return bool(self.resend_api_key and self.mail_from)
+        return self.smtp_enabled or bool(self.resend_api_key and self.mail_from)
 
     @property
     def is_production(self) -> bool:

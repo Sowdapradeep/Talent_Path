@@ -1,5 +1,5 @@
-import { useId, type HTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
-import { AlertTriangle, Inbox, Loader2, RotateCw } from "lucide-react";
+import { useId, useState, type HTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
+import { AlertTriangle, Eye, EyeOff, Inbox, Loader2, RotateCw } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 // shadcn/ui-style primitives (Card, Badge, Input, Select, Textarea, Progress, Tabs, Stat, Empty, Skeleton, LoadState)
@@ -40,6 +40,21 @@ const field =
 
 export function Input({ className, ...p }: InputHTMLAttributes<HTMLInputElement>) {
   return <input className={cn(field, "h-9 px-3", className)} {...p} />;
+}
+
+/** A password field with a button that shows or hides what was typed. */
+export function PasswordInput({ className, ...p }: Omit<InputHTMLAttributes<HTMLInputElement>, "type">) {
+  const [visible, setVisible] = useState(false);
+  return (
+    <div className="relative">
+      <input type={visible ? "text" : "password"} className={cn(field, "h-9 pl-3 pr-10", className)} {...p} />
+      <button type="button" onClick={() => setVisible((v) => !v)} aria-label={visible ? "Hide password" : "Show password"}
+        aria-pressed={visible} title={visible ? "Hide password" : "Show password"}
+        className="absolute inset-y-0 right-0 flex w-9 items-center justify-center rounded-r-md text-slate-500 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
+        {visible ? <EyeOff size={16} aria-hidden /> : <Eye size={16} aria-hidden />}
+      </button>
+    </div>
+  );
 }
 export function Textarea({ className, ...p }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
   return <textarea className={cn(field, "px-3 py-2", className)} {...p} />;

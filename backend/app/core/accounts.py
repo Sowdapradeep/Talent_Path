@@ -21,7 +21,7 @@ from app.core.errors import Conflict, Forbidden, Invalid, NotFound
 from app.db.models import (AccountStatus, College, ConsentRecord, Invite, ManagerCollegeGrant, PasswordReset, User,
                            utcnow)
 
-PRIVACY_VERSION = "2026-12-15"
+PRIVACY_VERSION = "2026-12-15.2"
 ADMIN_INVITES = {"admin", "manager", "mentor", "associate"}
 
 

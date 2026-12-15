@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { Bot, Map, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, ErrorNote, Field, Input, SyntheticBanner } from "@/components/ui/primitives";
+import { Card, ErrorNote, Field, Input, PasswordInput, SyntheticBanner } from "@/components/ui/primitives";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 
@@ -56,7 +56,7 @@ export default function LoginPage() {
             <span className="grid size-20 place-items-center rounded-2xl bg-white/95 p-1.5 shadow-sm"><img src="/logo-mark.png" alt="" aria-hidden className="h-full w-full object-contain" /></span>
             <span className="font-logo text-4xl font-bold">TalentPath</span>
           </div>
-          <p className="mt-2 max-w-md text-brand-100">One learning engine for students, mentors, associates and managers, run by seven cooperating AI agents.</p>
+          <p className="mt-2 max-w-md text-brand-100">Learn at your own pace with an AI tutor beside you, and get your skills verified.</p>
         </div>
         <ul className="space-y-5">
           {POINTS.map((p) => (
@@ -73,10 +73,10 @@ export default function LoginPage() {
       <div className="flex items-center justify-center bg-gradient-to-br from-brand-50 to-white p-4 sm:p-6">
         <Card className="w-full max-w-md p-6 sm:p-8">
           <h1 className="font-heading text-2xl font-bold text-brand-700">Sign in</h1>
-          <p className="mt-1 text-sm text-slate-500">One learning engine · four roles · seven agents · verified competency</p>
+          <p className="mt-1 text-sm text-slate-500">Welcome back. Sign in to continue learning.</p>
           <form className="mt-6 space-y-4" onSubmit={(e) => { e.preventDefault(); void submit(email, password, "form"); }}>
             <Field label="Email">{(id) => <Input id={id} type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />}</Field>
-            <Field label="Password">{(id) => <Input id={id} type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />}</Field>
+            <Field label="Password">{(id) => <PasswordInput id={id} autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />}</Field>
             <ErrorNote error={error} />
             <Button className="w-full" loading={busy === "form"} disabled={!!busy}>Sign in</Button>
           </form>
