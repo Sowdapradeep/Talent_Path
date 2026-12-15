@@ -88,7 +88,9 @@ test("student: a Java beginner gets step-by-step syntax and the quiz moves on", 
   const steps = page.getByTestId("lesson-steps");
   await expect(steps).toContainText("1. Your first program", { timeout: 15_000 });
   await expect(steps).toContainText("public static void main(String[] args)");
-  await expect(page.getByTestId("lesson-task")).toContainText("Expected output");
+  // Java runs in the editor now, so the task is a real exercise with tests
+  await expect(page.getByTestId("lesson-task")).toContainText("Sum the numbers");
+  await expect(page.getByTestId("lesson-task")).toContainText("Open in the editor");
   await page.getByRole("tab", { name: "Quiz", exact: true }).click();
   await expect(page.getByTestId("quiz-progress")).toHaveText(/Question 1 of [5-9]/);
   await page.getByRole("radio").first().check();
@@ -423,4 +425,36 @@ test("student: Create with AI matches a listed stack instead of creating it twic
   await box.getByRole("button", { name: /Create with AI/ }).click();
   await expect(page.getByText("Python is already listed")).toBeVisible();
   await expect(page.getByRole("button", { name: /^Python/ })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("mentor messages a student, who reads it in Messages; follow-up lists who needs attention", async ({ page, browser }) => {
+  await page.goto("/login");
+  await page.getByTestId("demo-mentor").click();
+  await expect(page.getByText("Welcome,")).toBeVisible();
+  await page.goto("/messages/send");
+  await expect(page.getByRole("heading", { name: "Send a message" })).toBeVisible();
+  const subject = `Checkpoint due ${Date.now()}`;
+  await page.getByTestId("choose-people").check();
+  await page.getByLabel("Search people").fill("Asha");
+  await page.getByRole("checkbox", { name: /Asha/ }).check();
+  await page.getByTestId("message-subject").fill(subject);
+  await page.getByTestId("message-body").fill("Please finish the Python checkpoint by Friday.");
+  await page.getByRole("checkbox", { name: "Also send it by email" }).uncheck();
+  await page.getByTestId("send-message").click();
+  await expect(page.getByText("Sent to 1 person")).toBeVisible();
+  await page.goto("/messages/sent");
+  await expect(page.getByText(subject)).toBeVisible();
+  await page.goto("/follow-up");
+  await expect(page.getByRole("heading", { name: "Follow-up" })).toBeVisible();
+
+  const ctx = await browser.newContext();
+  const student = await ctx.newPage();
+  await student.goto("/login");
+  await student.getByTestId("demo-student").click();
+  await expect(student.getByText("Welcome,")).toBeVisible();
+  await expect(student.getByRole("link", { name: /Messages/ }).getByLabel(/unread/)).toBeVisible();
+  await student.getByRole("link", { name: /Messages/ }).click();
+  await student.getByTestId("inbox").getByRole("button", { name: new RegExp(subject) }).click();
+  await expect(student.getByText("Please finish the Python checkpoint by Friday.")).toBeVisible();
+  await ctx.close();
 });

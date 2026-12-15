@@ -11,6 +11,7 @@ import { Badge, Card, CardBody, CardHeader, ErrorNote, Progress, Skeleton, Texta
 import { api } from "@/lib/api";
 import { useApi } from "@/lib/auth";
 import { cn } from "@/lib/utils";
+import { phoneEditorOptions } from "@/lib/languages";
 
 type Question = { id: string; concept: string; type: string; prompt: string; options: string[]; title?: string; language?: string; starter?: string; examples?: { input: string; output: string }[] };
 type ReviewRow = {
@@ -174,9 +175,9 @@ function Taking({ check, onDone, onChange }: { check: Check; onDone: (c: Check) 
             </div>
             {q && coding && (
               <div className="min-h-[20rem] flex-1" data-testid="check-editor">
-                <Editor height="100%" language={q.language === "javascript" ? "javascript" : q.language ?? "python"} value={source}
+                <Editor height="100%" language={q.language ?? "python"} value={source}
                   onChange={(v) => setCode(v ?? "")} theme="vs-dark"
-                  options={{ readOnly: done, minimap: { enabled: false }, fontSize: 14, scrollBeyondLastLine: false, automaticLayout: true, tabSize: 4, ariaLabel: "Your code" }} />
+                  options={{ readOnly: done, minimap: { enabled: false }, fontSize: 14, scrollBeyondLastLine: false, automaticLayout: true, tabSize: 4, ariaLabel: "Your code", ...phoneEditorOptions() }} />
               </div>
             )}
             {q && !coding && (

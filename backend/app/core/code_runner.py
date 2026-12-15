@@ -63,16 +63,28 @@ class CodeRunner(Protocol):
 _ERR_RE = re.compile(r"^(\w+(?:Error|Exception)|KeyboardInterrupt)\b", re.M)
 
 
+_JAVA_EXC_RE = re.compile(r"Exception in thread \"[^\"]*\" (?:[\w$]+\.)*(\w+(?:Error|Exception))")
+_JAVA_COMPILE_RE = re.compile(r"(?:^|[/\\\s])Main\.java:\d+: error:", re.M)
+
+
 def classify_error(stderr: str) -> str | None:
-    found = _ERR_RE.findall(stderr or "")
+    stderr = stderr or ""
+    java = _JAVA_EXC_RE.findall(stderr)
+    if java:
+        return java[-1]
+    if _JAVA_COMPILE_RE.search(stderr):
+        return "CompileError"
+    found = _ERR_RE.findall(stderr)
     return found[-1] if found else None
 
 
 class LocalRunner:
     """Development-only runner. NOT a security sandbox."""
 
-    COMMANDS = {"python": [sys.executable, "-I"], "javascript": ["node"]}
-    SUFFIX = {"python": ".py", "javascript": ".js"}
+    COMMANDS = {"python": [sys.executable, "-I"], "javascript": ["node"], "java": ["java"]}
+    SUFFIX = {"python": ".py", "javascript": ".js", "java": ".java"}
+    # Java: the source must declare `public class Main`; `java Main.java` compiles and runs it in one step.
+    TIME_LIMITS = {"java": max(TIME_LIMIT_S, 10)}  # JVM start-up and compilation come on top of the program
 
     def __init__(self) -> None:
         if settings.is_production:
@@ -81,17 +93,20 @@ class LocalRunner:
     def run(self, language: str, code: str, stdin: str) -> tuple[str, str, int, bool]:
         if language not in self.COMMANDS:
             raise Invalid(f"Language {language} is not supported by the local runner")
-        cmd = self.COMMANDS[language]
-        if shutil.which(cmd[0]) is None and not os.path.exists(cmd[0]):
+        cmd = list(self.COMMANDS[language])
+        if language == "java" and shutil.which("java") is None and os.environ.get("JAVA_HOME"):
+            cmd[0] = os.path.join(os.environ["JAVA_HOME"], "bin", "java")
+        if shutil.which(cmd[0]) is None and not os.path.exists(cmd[0]) and not os.path.exists(cmd[0] + ".exe"):
             raise ExternalServiceError(f"{cmd[0]} is not installed for local execution")
         with tempfile.TemporaryDirectory() as tmp:
-            path = os.path.join(tmp, "main" + self.SUFFIX[language])
+            path = os.path.join(tmp, ("Main" if language == "java" else "main") + self.SUFFIX[language])
             with open(path, "w", encoding="utf-8") as fh:
                 fh.write(code)
             try:
                 proc = subprocess.run([*cmd, path], input=stdin, capture_output=True, text=True,
-                                      timeout=TIME_LIMIT_S, cwd=tmp, encoding="utf-8")
-                return proc.stdout, proc.stderr, proc.returncode, False
+                                      timeout=self.TIME_LIMITS.get(language, TIME_LIMIT_S), cwd=tmp, encoding="utf-8")
+                # Show "Main.java:3" rather than the temporary folder the file ran from.
+                return proc.stdout, proc.stderr.replace(path, os.path.basename(path)), proc.returncode, False
             except subprocess.TimeoutExpired as exc:
                 return (exc.stdout or "") if isinstance(exc.stdout, str) else "", "", -1, True
 
@@ -113,7 +128,9 @@ class Judge0Runner:
     7-12 runtime errors (the learner's fault); 1-2 still queued and 13-14 internal errors (the
     service's fault), which raise ExternalServiceError so a learner is never graded on them."""
 
-    LANGUAGE_IDS = {"python": 71, "javascript": 63}
+    LANGUAGE_IDS = {"python": 71, "javascript": 63, "java": 62}  # 62: Java (OpenJDK 13), class Main
+    MEMORY_KB = {"java": 256_000}  # the JVM needs more memory than a script
+    CPU_S = {"java": 5.0}  # JVM start-up counts against the CPU limit
     SERVICE_FAULTS = {1, 2, 13, 14}
 
     def __init__(self, base_url: str, client: httpx.Client | None = None, retries: int = 1) -> None:
@@ -147,8 +164,11 @@ class Judge0Runner:
         def unb64(s: str | None) -> str:
             return base64.b64decode(s).decode(errors="replace") if s else ""
 
-        data = self._submit({"language_id": self.LANGUAGE_IDS[language], "source_code": b64(code), "stdin": b64(stdin),
-                             "cpu_time_limit": TIME_LIMIT_S, "enable_network": False})
+        body = {"language_id": self.LANGUAGE_IDS[language], "source_code": b64(code), "stdin": b64(stdin),
+                "cpu_time_limit": self.CPU_S.get(language, TIME_LIMIT_S), "enable_network": False}
+        if language in self.MEMORY_KB:
+            body["memory_limit"] = self.MEMORY_KB[language]
+        data = self._submit(body)
         status_id = (data.get("status") or {}).get("id")
         if status_id in self.SERVICE_FAULTS or status_id is None:
             raise ExternalServiceError(f"Code execution service could not run the code (status {status_id})")
@@ -186,7 +206,7 @@ def run_tests(runner: CodeRunner, problem: dict, code: str, include_hidden: bool
             et = classify_error(err)
             error_type = error_type or et
             if status == "ok":
-                status = "compile_error" if et in ("SyntaxError", "IndentationError") else "runtime_error"
+                status = "compile_error" if et in ("SyntaxError", "IndentationError", "CompileError") else "runtime_error"
         elif not passed and status == "ok":
             status = "wrong_answer"
         if e and not first_error:

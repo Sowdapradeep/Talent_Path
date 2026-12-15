@@ -123,7 +123,8 @@ def test_a_beginner_gets_a_step_by_step_java_lesson_and_a_full_quiz(client, as_u
     headings = [s["heading"] for s in lesson["sections"]]
     assert headings[0] == "1. Your first program" and len(headings) >= 6 and lesson["code_language"] == "java"
     assert "public static void main(String[] args)" in lesson["sections"][0]["code"] and lesson["intro"]
-    assert lesson["task"]["kind"] == "write" and lesson["task"]["expected"].startswith("1 squared is 1")
+    # Java runs in the editor, so the task is a practice exercise with tests (not a write-it-yourself task)
+    assert lesson["task"]["kind"] == "exercise" and lesson["task"]["problem_id"] == "java.sum-line"
     # the tutor starts from zero: the first program, its code, and what comes next
     [intro] = ctx["history"]
     assert intro["content"].startswith("Hi Ravi! Let's start **Java**: Java syntax and types.")

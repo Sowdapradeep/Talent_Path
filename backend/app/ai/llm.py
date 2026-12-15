@@ -170,7 +170,7 @@ def catalog_starter(cid: str) -> str | None:
 
 
 def _guess_language(cid: str) -> str | None:
-    return {"python": "python", "javascript": "javascript"}.get(cid.split(".", 1)[0])
+    return {"python": "python", "javascript": "javascript", "java": "java"}.get(cid.split(".", 1)[0])
 
 
 def _mentions(lower: str, name: str, cid: str) -> bool:
@@ -394,7 +394,7 @@ class FakeLLM:
             parts.append(f"In short: {notes}")
         example = (lesson.get("example") or {}).get("code")
         if example:
-            fence = "javascript" if c.get("language") == "javascript" else "python"
+            fence = c.get("language") if c.get("language") in ("javascript", "java") else "python"
             parts.append(f"See it in code:\n```{fence}\n{example.strip()}\n```")
         task = lesson.get("task") or {}
         if task.get("kind") == "exercise":

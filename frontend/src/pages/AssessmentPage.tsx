@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Badge, Card, CardBody, CardHeader, ErrorNote, Skeleton, Textarea } from "@/components/ui/primitives";
 import { api, levelName } from "@/lib/api";
 import { useApi } from "@/lib/auth";
+import { IoHint, languageName, phoneEditorOptions } from "@/lib/languages";
 
 export default function AssessmentPage() {
   const [params] = useSearchParams();
@@ -64,7 +65,7 @@ export default function AssessmentPage() {
     const used = (session.doubts ?? []).length > 0;
     return (
       <Proctor assessmentId={session.id} phase="assessment" integrity={session.integrity}>
-        <PageHeader title={`Independent assessment · ${session.technology_id}`} subtitle="Hidden tests are graded. The chatbot on the right is there if you need it, but only an attempt without it goes on to the viva."
+        <PageHeader title={`Independent assessment · ${languageName(session.technology_id)}`} subtitle="Hidden tests are graded. The chatbot is there if you need it, but only an attempt without it goes on to the viva."
           action={confirming ? (
             <div className="flex flex-wrap items-center gap-2 text-sm">
               <span>{done < total ? `${total - done} problem${total - done === 1 ? "" : "s"} not submitted (scores zero).` : "All problems submitted."} End the assessment?</span>
@@ -113,7 +114,7 @@ export default function AssessmentPage() {
                 <Button size="sm" loading={busy === t.id} disabled={!!busy} onClick={() => start(t.id)} data-testid={`start-${t.id}`}>Start</Button>
               </div>
             ))}
-            <p className="pt-2 text-xs text-slate-500">Practical coding verification currently covers Python and JavaScript. Other technologies are assessed by diagnostic and concept mastery until their practical tracks are added.</p>
+            <p className="pt-2 text-xs text-slate-500">Practical coding verification currently covers Python, JavaScript and Java. Other technologies are assessed by diagnostic and concept mastery until their practical tracks are added.</p>
           </CardBody>
         </Card>
         <Card>
@@ -155,7 +156,7 @@ function AssessmentProblem({ index, sessionId, problem, submitted, onSubmitted, 
   };
   return (
     <Card>
-      <CardHeader title={`${index}. ${problem.title}`} subtitle={`${problem.language} · ${problem.tests.length} sample + ${problem.hidden_test_count} hidden tests`}
+      <CardHeader title={`${index}. ${problem.title}`} subtitle={`${languageName(problem.language)} · ${problem.tests.length} sample + ${problem.hidden_test_count} hidden tests`}
         action={<Button onClick={submit} loading={busy}>{result ? "Resubmit" : "Submit"}</Button>} />
       <CardBody className="space-y-4">
         <section aria-label="Task" className="space-y-1">
@@ -166,9 +167,7 @@ function AssessmentProblem({ index, sessionId, problem, submitted, onSubmitted, 
           <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Input and output</h3>
           <p className="text-sm text-slate-700">
             Your program reads the input from standard input and prints the answer to standard output, exactly as in the example.
-            {" "}{problem.language === "javascript"
-              ? <>The starter code already reads the input; print each output line with <code className="rounded bg-slate-100 px-1 font-mono text-[13px]">console.log</code>.</>
-              : <>Read it with <code className="rounded bg-slate-100 px-1 font-mono text-[13px]">input()</code> or <code className="rounded bg-slate-100 px-1 font-mono text-[13px]">sys.stdin</code> and print with <code className="rounded bg-slate-100 px-1 font-mono text-[13px]">print</code>.</>}
+            {" "}<IoHint language={problem.language} />
           </p>
         </section>
         {problem.tests.length > 0 && (
@@ -188,7 +187,7 @@ function AssessmentProblem({ index, sessionId, problem, submitted, onSubmitted, 
         <div className="h-64 overflow-hidden rounded border border-slate-200 sm:h-72">
           <Editor height="100%" language={problem.language} value={code} onChange={(v) => { setCode(v ?? ""); onCode(v ?? ""); }}
                   loading={<Skeleton className="h-full w-full rounded-none" />}
-                  options={{ minimap: { enabled: false }, contextmenu: false, dragAndDrop: false, fontSize: 14, quickSuggestions: false, suggestOnTriggerCharacters: false, inlineSuggest: { enabled: false }, scrollBeyondLastLine: false, automaticLayout: true }} />
+                  options={{ minimap: { enabled: false }, contextmenu: false, dragAndDrop: false, fontSize: 14, quickSuggestions: false, suggestOnTriggerCharacters: false, inlineSuggest: { enabled: false }, scrollBeyondLastLine: false, automaticLayout: true, ...phoneEditorOptions() }} />
         </div>
         {result && (
           <div className="flex flex-wrap gap-2 text-sm" role="status">
@@ -257,7 +256,7 @@ function PracticeResult({ session, busy, error, onRetake, onClose }: { session: 
   const r = session.result as { score: number; analysis: string; strengths: string[]; weaknesses: string[]; reteach: Reteach[]; help_used: number };
   return (
     <div>
-      <PageHeader title={`Practice result · ${session.technology_id}`} subtitle="You used the chatbot, so this attempt does not go on to the viva. Study the re-teach, then retake it on your own." />
+      <PageHeader title={`Practice result · ${languageName(session.technology_id)}`} subtitle="You used the chatbot, so this attempt does not go on to the viva. Study the re-teach, then retake it on your own." />
       <div className={pageBody}>
         <ErrorNote error={error} />
         <div className="grid items-start gap-6 lg:grid-cols-3">

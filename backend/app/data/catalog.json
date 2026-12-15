@@ -26,7 +26,7 @@
     {"id": "python", "name": "Python", "category": "Language", "executable_language": "python"},
     {"id": "javascript", "name": "JavaScript", "category": "Language", "executable_language": "javascript"},
     {"id": "typescript", "name": "TypeScript", "category": "Language", "practice_language": "javascript"},
-    {"id": "java", "name": "Java", "category": "Language"},
+    {"id": "java", "name": "Java", "category": "Language", "executable_language": "java"},
     {"id": "html-css", "name": "HTML & CSS", "category": "Frontend"},
     {"id": "react", "name": "React", "category": "Frontend"},
     {"id": "angular", "name": "Angular", "category": "Frontend"},

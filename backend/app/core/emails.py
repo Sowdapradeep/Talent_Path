@@ -69,6 +69,15 @@ ROLE_WORD = {"student": "A student", "associate": "An associate", "mentor": "A m
              "admin": "An administrator"}
 
 
+def message(role: str, subject: str, body: str, link: str) -> tuple[str, str]:
+    """A reminder or announcement. Names the sender's role only, never the person."""
+    who = ROLE_WORD.get(role, "Someone").replace("A ", "your ", 1).replace("An ", "your ", 1) \
+        if role in ("mentor", "manager") else "the TalentPath administrators"
+    text = (f"Hello,\n\nYou have a new message on TalentPath from {who}.\n\n"
+            f"Subject: {subject}\n\n{body}\n\nRead it, and your other messages, in TalentPath (Messages):\n{link}" + _sign())
+    return f"TalentPath: {subject}", text
+
+
 def query_new(role: str, category: str, subject: str, body: str, link: str) -> tuple[str, str]:
     text = (f"Hello,\n\n{ROLE_WORD.get(role, 'A user')} has raised a new query in the TalentPath Help desk.\n\n"
             f"Category: {category}\nSubject: {subject}\n\nMessage:\n{body}\n\n"

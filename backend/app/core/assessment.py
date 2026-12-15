@@ -378,7 +378,8 @@ def diagnostic_summary(db: Session, s: AssessmentSession) -> dict:
         buckets["not_assessed" if row is None or row.state == "unknown" else row.state].append(c)
     return {"answered": len(answers), "correct": sum(a["correct"] for a in answers),
             "score": round(sum(a["correct"] for a in answers) / len(answers), 3) if answers else 0.0,
-            "concepts": buckets}
+            "concepts": buckets,
+            "names": {c: (db.get(Concept, c).name if db.get(Concept, c) else c) for c in concepts}}
 
 
 # ---------- code quality ----------
@@ -397,6 +398,13 @@ def quality_checks(language: str, code: str) -> dict:
         checks["no_bare_except"] = not any(isinstance(n, ast.ExceptHandler) and n.type is None for n in ast.walk(tree))
         names = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)}
         checks["descriptive_names"] = sum(len(x) == 1 and x not in "ijknx_" for x in names) <= 1
+    elif language == "java":
+        # Methods other than main, real class structure, no swallowed exceptions, readable names.
+        methods = re.findall(r"(?:public|private|protected|static|\s)+[\w<>\[\], ]+\s+(\w+)\s*\([^)]*\)\s*\{", code)
+        checks["uses_methods"] = any(m != "main" for m in methods)
+        checks["no_empty_catch"] = not re.search(r"catch\s*\([^)]*\)\s*\{\s*\}", code)
+        names = re.findall(r"\b(?:int|long|double|float|boolean|char|String|var)\s+(\w+)\s*[=;:]", code)
+        checks["descriptive_names"] = sum(len(x) == 1 and x not in "ijknx" for x in names) <= 1
     else:
         checks["uses_functions"] = bool(re.search(r"\bfunction\b|=>", code))
         checks["no_var"] = not re.search(r"\bvar\s", code)

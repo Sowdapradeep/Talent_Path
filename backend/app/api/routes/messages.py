@@ -1,0 +1,76 @@
+"""Messages: administrators, managers and mentors message the people they manage; everyone reads their inbox.
+Follow-up: the learners who have stalled, with a one-click nudge."""
+from __future__ import annotations
+
+from fastapi import APIRouter, BackgroundTasks, Depends
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+
+from app.api.deps import current_user, get_db
+from app.config import settings
+from app.core import accounts, emails, mailer, messages
+from app.db.models import User
+
+router = APIRouter(prefix="/api/messages", tags=["messages"])
+
+
+class SendIn(BaseModel):
+    subject: str = Field(min_length=1, max_length=messages.SUBJECT_MAX)
+    body: str = Field(min_length=1, max_length=messages.BODY_MAX)
+    user_ids: list[int] | None = None  # None: everyone you manage
+    email: bool = True
+
+
+def _mail(to: list[str], message: tuple[str, str]) -> None:
+    subject, text = message
+    for addr in to:
+        mailer.send(addr, subject, text)
+
+
+def _link() -> str:
+    return f"{settings.public_url}/messages"
+
+
+@router.get("/audience")
+def audience(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return [accounts.person_out(db, u) for u in messages.audience(db, user)]
+
+
+@router.post("", status_code=201)
+def send(body: SendIn, background: BackgroundTasks, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    m, recipients = messages.send(db, user, body.subject, body.body, body.user_ids, body.email)
+    if body.email:
+        background.add_task(_mail, [u.email for u in recipients], emails.message(user.role, m.subject, m.body, _link()))
+    return {"id": m.id, "recipients": len(recipients), "emailed": body.email and settings.email_enabled}
+
+
+@router.get("/inbox")
+def inbox(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return messages.inbox(db, user)
+
+
+@router.get("/unread")
+def unread(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return {"unread": messages.unread_count(db, user)}
+
+
+@router.post("/{message_id}/read", status_code=204)
+def read(message_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    messages.mark_read(db, user, message_id)
+
+
+@router.get("/sent")
+def sent(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return messages.sent(db, user)
+
+
+@router.get("/follow-up")
+def follow_up(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return messages.follow_up(db, user)
+
+
+@router.post("/follow-up/{user_id}/nudge", status_code=201)
+def nudge(user_id: int, background: BackgroundTasks, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    m, target = messages.nudge(db, user, user_id)
+    background.add_task(_mail, [target.email], emails.message(user.role, m.subject, m.body, _link()))
+    return {"id": m.id, "emailed": settings.email_enabled}

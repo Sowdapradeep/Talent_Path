@@ -586,6 +586,190 @@
           "hidden": true
         }
       ]
+    },
+    {
+      "id": "java.sum-line",
+      "tech": "java",
+      "language": "java",
+      "pool": "practice",
+      "difficulty": 1,
+      "concepts": [
+        "java.basics"
+      ],
+      "title": "Sum the numbers",
+      "statement": "Read whole numbers separated by spaces (all on one line) and print their sum. Numbers can be negative and the sum can be larger than an int holds, so use long.",
+      "starter": "import java.util.Scanner;\n\npublic class Main {\n    public static void main(String[] args) {\n        Scanner in = new Scanner(System.in);\n        // your code here\n    }\n}\n",
+      "tests": [
+        {
+          "input": "1 2 3",
+          "output": "6"
+        },
+        {
+          "input": "-5 10",
+          "output": "5",
+          "hidden": true
+        },
+        {
+          "input": "2000000000 2000000000",
+          "output": "4000000000",
+          "hidden": true
+        }
+      ]
+    },
+    {
+      "id": "java.count-words",
+      "tech": "java",
+      "language": "java",
+      "pool": "practice",
+      "difficulty": 2,
+      "concepts": [
+        "java.collections"
+      ],
+      "title": "Count words",
+      "statement": "Read a line of words. Count how often each word appears, ignoring upper/lower case, and print one line per word as `word count`, in alphabetical order. Tip: a TreeMap keeps its keys sorted.",
+      "starter": "import java.util.*;\n\npublic class Main {\n    public static void main(String[] args) {\n        Scanner in = new Scanner(System.in);\n        // your code here\n    }\n}\n",
+      "tests": [
+        {
+          "input": "the cat and the hat",
+          "output": "and 1\ncat 1\nhat 1\nthe 2"
+        },
+        {
+          "input": "Go go GO",
+          "output": "go 3",
+          "hidden": true
+        }
+      ]
+    },
+    {
+      "id": "java.rectangle",
+      "tech": "java",
+      "language": "java",
+      "pool": "practice",
+      "difficulty": 1,
+      "concepts": [
+        "java.oop"
+      ],
+      "title": "Rectangle class",
+      "statement": "Write a Rectangle class with private width and height, a constructor, and methods area() and perimeter(). Read the width and height, create a Rectangle, and print its area and perimeter separated by a space.",
+      "starter": "import java.util.Scanner;\n\npublic class Main {\n    public static void main(String[] args) {\n        Scanner in = new Scanner(System.in);\n        // your code here\n    }\n}\n",
+      "tests": [
+        {
+          "input": "3 4",
+          "output": "12 14"
+        },
+        {
+          "input": "1 1",
+          "output": "1 4",
+          "hidden": true
+        }
+      ]
+    },
+    {
+      "id": "java.diag.max-of-line",
+      "tech": "java",
+      "language": "java",
+      "pool": "diagnostic",
+      "difficulty": 1,
+      "concepts": [
+        "java.basics"
+      ],
+      "title": "Largest number",
+      "statement": "Read one or more whole numbers on one line and print the largest. The numbers can all be negative.",
+      "starter": "import java.util.Scanner;\n\npublic class Main {\n    public static void main(String[] args) {\n        Scanner in = new Scanner(System.in);\n        // your code here\n    }\n}\n",
+      "tests": [
+        {
+          "input": "3 9 2",
+          "output": "9"
+        },
+        {
+          "input": "-4 -2 -7",
+          "output": "-2",
+          "hidden": true
+        }
+      ]
+    },
+    {
+      "id": "java.diag.bank-account",
+      "tech": "java",
+      "language": "java",
+      "pool": "diagnostic",
+      "difficulty": 2,
+      "concepts": [
+        "java.oop"
+      ],
+      "title": "Bank account",
+      "statement": "Model a bank account as a class with a private balance that starts at 0. Each input pair is an operation and an amount, such as `deposit 50` or `withdraw 20`. A withdrawal larger than the balance is refused and changes nothing. Print the final balance and the number of refused withdrawals, separated by a space.",
+      "starter": "import java.util.Scanner;\n\npublic class Main {\n    public static void main(String[] args) {\n        Scanner in = new Scanner(System.in);\n        // your code here\n    }\n}\n",
+      "tests": [
+        {
+          "input": "deposit 50 withdraw 20 withdraw 100",
+          "output": "30 1"
+        },
+        {
+          "input": "withdraw 5 deposit 5 withdraw 5",
+          "output": "0 1",
+          "hidden": true
+        }
+      ]
+    },
+    {
+      "id": "java.diag.unique-sorted",
+      "tech": "java",
+      "language": "java",
+      "pool": "diagnostic",
+      "difficulty": 3,
+      "concepts": [
+        "java.collections"
+      ],
+      "title": "Unique and sorted",
+      "statement": "Read whole numbers on one line and print each distinct number once, smallest first, separated by single spaces.",
+      "starter": "import java.util.*;\n\npublic class Main {\n    public static void main(String[] args) {\n        Scanner in = new Scanner(System.in);\n        // your code here\n    }\n}\n",
+      "tests": [
+        {
+          "input": "5 1 5 3 1",
+          "output": "1 3 5"
+        },
+        {
+          "input": "7",
+          "output": "7",
+          "hidden": true
+        },
+        {
+          "input": "-1 -1 0",
+          "output": "-1 0",
+          "hidden": true
+        }
+      ]
+    },
+    {
+      "id": "java.assess.top-scorers",
+      "tech": "java",
+      "language": "java",
+      "pool": "assessment",
+      "difficulty": 2,
+      "concepts": [
+        "java.collections",
+        "java.oop"
+      ],
+      "title": "Top scorers",
+      "statement": "The first number is k. After it come pairs of `name points`; a name can appear several times and its points add up. Print the k players with the highest totals, one per line as `name total`, highest first. Break ties by name in alphabetical order. If there are fewer than k players, print them all.",
+      "starter": "import java.util.*;\n\npublic class Main {\n    public static void main(String[] args) {\n        Scanner in = new Scanner(System.in);\n        // your code here\n    }\n}\n",
+      "tests": [
+        {
+          "input": "2 ann 5 bob 7 ann 4 cy 1",
+          "output": "ann 9\nbob 7"
+        },
+        {
+          "input": "3 zed 2 amy 2",
+          "output": "amy 2\nzed 2",
+          "hidden": true
+        },
+        {
+          "input": "1 a 1 b 3 a 2",
+          "output": "a 3",
+          "hidden": true
+        }
+      ]
     }
   ]
 }

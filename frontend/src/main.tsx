@@ -18,6 +18,10 @@ const PeoplePage = lazyPage(() => import("@/pages/access/PeoplePage"));
 const PersonPage = lazyPage(() => import("@/pages/access/PersonPage"));
 const QueriesPage = lazyPage(() => import("@/pages/access/QueriesPage"));
 const CatalogReviewPage = lazyPage(() => import("@/pages/access/CatalogReviewPage"));
+const MessagesPage = lazyPage(() => import("@/pages/access/MessagesPage"));
+const SendMessagePage = lazyPage(() => import("@/pages/access/MessagesPage").then((m) => ({ default: m.SendMessagePage })));
+const SentMessagesPage = lazyPage(() => import("@/pages/access/MessagesPage").then((m) => ({ default: m.SentMessagesPage })));
+const FollowUpPage = lazyPage(() => import("@/pages/access/FollowUpPage"));
 const QueryDetailPage = lazyPage(() => import("@/pages/access/QueriesPage").then((m) => ({ default: m.QueryDetailPage })));
 
 // Screens other than sign-in and the dashboard load on first visit, so the Monaco editor
@@ -163,6 +167,10 @@ createRoot(document.getElementById("root")!).render(
               <Route path="profile" element={s(<PersonPage />)} />
               <Route path="queries" element={s(<QueriesPage />)} />
               <Route path="catalog-review" element={s(<CatalogReviewPage />)} />
+              <Route path="messages" element={s(<MessagesPage />)} />
+              <Route path="messages/send" element={s(<SendMessagePage />)} />
+              <Route path="messages/sent" element={s(<SentMessagesPage />)} />
+              <Route path="follow-up" element={s(<FollowUpPage />)} />
               <Route path="queries/:id" element={s(<QueryDetailPage />)} />
               <Route path="start" element={s(<StartLearningPage />)} />
               <Route path="diagnostic/:id" element={s(<DiagnosticPage />)} />

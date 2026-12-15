@@ -1,0 +1,103 @@
+"""Messages to the people you manage, the inbox, and the follow-up list with one-click nudges."""
+from datetime import timedelta
+
+from sqlalchemy import select
+
+from app.core import messages
+from app.db.models import AssessmentSession, Evidence, User, VerifiedSkill, utcnow
+
+MENTOR, STUDENT, OTHER_STUDENT = "mentor@demo.talentpath.dev", "student@demo.talentpath.dev", "student3@demo.talentpath.dev"
+
+
+def _user(db, email):
+    return db.scalar(select(User).where(User.email == email))
+
+
+def test_mentor_messages_their_students_who_read_it_in_their_inbox(client, db, as_user):
+    m = as_user(MENTOR)
+    audience = client.get("/api/messages/audience", headers=m).json()
+    assert audience and {p["role"] for p in audience} == {"student"}
+    ids = [p["id"] for p in audience]
+    r = client.post("/api/messages", json={"subject": "Checkpoint this week", "body": "Finish the Python checkpoint by Friday.",
+                                           "user_ids": ids[:1], "email": False}, headers=m)
+    assert r.status_code == 201 and r.json()["recipients"] == 1, r.text
+
+    reader = next(p for p in audience if p["id"] == ids[0])
+    s = as_user(reader["email"])
+    assert client.get("/api/messages/unread", headers=s).json()["unread"] == 1
+    box = client.get("/api/messages/inbox", headers=s).json()
+    assert box[0]["subject"] == "Checkpoint this week" and box[0]["from"]["role"] == "mentor" and not box[0]["read"]
+    assert client.post(f"/api/messages/{box[0]['id']}/read", headers=s).status_code == 204
+    assert client.get("/api/messages/unread", headers=s).json()["unread"] == 0
+    sent = client.get("/api/messages/sent", headers=m).json()
+    assert sent[0]["recipients"] == 1 and sent[0]["read"] == 1
+
+
+def test_everyone_option_and_scope_rules(client, db, as_user):
+    m = as_user(MENTOR)
+    everyone = client.post("/api/messages", json={"subject": "Hello class", "body": "Welcome!", "email": False}, headers=m)
+    assert everyone.status_code == 201
+    assert everyone.json()["recipients"] == len(client.get("/api/messages/audience", headers=m).json())
+    # another college's student, and a manager's associate, are out of a mentor's reach
+    outsider = _user(db, "associate@demo.talentpath.dev")
+    r = client.post("/api/messages", json={"subject": "x", "body": "y", "user_ids": [outsider.id], "email": False}, headers=m)
+    assert r.status_code == 403
+    # learners cannot send messages at all
+    s = as_user(STUDENT)
+    assert client.post("/api/messages", json={"subject": "x", "body": "y", "email": False}, headers=s).status_code == 403
+    assert client.get("/api/messages/follow-up", headers=s).status_code == 403
+    # but someone else's message cannot be marked read
+    msg_id = everyone.json()["id"]
+    assert client.post(f"/api/messages/{msg_id}/read", headers=as_user("manager@demo.talentpath.dev")).status_code == 404
+
+
+def test_daily_limit(client, as_user, monkeypatch):
+    monkeypatch.setattr(messages, "MAX_PER_DAY", 2)
+    m = as_user(MENTOR)
+    for _ in range(2):
+        assert client.post("/api/messages", json={"subject": "s", "body": "b", "email": False}, headers=m).status_code == 201
+    r = client.post("/api/messages", json={"subject": "s", "body": "b", "email": False}, headers=m)
+    assert r.status_code == 409 and r.json()["error"] == "daily_limit"
+
+
+def test_follow_up_lists_stalled_learners_and_nudges_once_a_day(client, db, as_user):
+    mentor = _user(db, MENTOR)
+    students = [u for u in messages.audience(db, mentor)]
+    stalled, failing, fine = students[0], students[1], students[2] if len(students) > 2 else None
+    now = utcnow()
+    db.query(Evidence).filter(Evidence.user_id.in_([s.id for s in students])).delete(synchronize_session=False)
+    db.add(Evidence(user_id=stalled.id, verb="answered", source="quiz", created_at=now - timedelta(days=12)))
+    db.add(Evidence(user_id=failing.id, verb="answered", source="quiz", created_at=now - timedelta(hours=2)))
+    db.add(AssessmentSession(user_id=failing.id, kind="topic_check", status="completed", completed_at=now - timedelta(days=1),
+                             state={"title": "Checkpoint 1: Python basics"}, result={"passed": False, "score": 0.5}))
+    for met in (False, False):
+        db.add(VerifiedSkill(user_id=failing.id, technology_id="python", met=met, level=1, score=0.4))
+    if fine:
+        db.add(Evidence(user_id=fine.id, verb="answered", source="quiz", created_at=now - timedelta(hours=1)))
+    db.commit()
+
+    h = as_user(MENTOR)
+    rows = {r["user"]["id"]: r for r in client.get("/api/messages/follow-up", headers=h).json()}
+    assert [x["code"] for x in rows[stalled.id]["reasons"]] == ["inactive"]
+    assert "12 days" in rows[stalled.id]["reasons"][0]["text"]
+    assert {x["code"] for x in rows[failing.id]["reasons"]} == {"failed_check", "viva_failures"}
+    assert "Checkpoint 1: Python basics (50%)" in rows[failing.id]["reasons"][0]["text"]
+    if fine:
+        assert fine.id not in rows
+
+    first = client.post(f"/api/messages/follow-up/{failing.id}/nudge", headers=h)
+    assert first.status_code == 201, first.text
+    again = client.post(f"/api/messages/follow-up/{failing.id}/nudge", headers=h)
+    assert again.status_code == 409 and again.json()["error"] == "nudged_recently"
+    if fine:
+        assert client.post(f"/api/messages/follow-up/{fine.id}/nudge", headers=h).json()["error"] == "nothing_to_nudge"
+    box = client.get("/api/messages/inbox", headers=as_user(failing.email)).json()
+    assert box[0]["kind"] == "nudge" and "retake" in box[0]["body"] and "viva" in box[0]["body"]
+
+
+def test_message_email_names_the_role_never_the_person():
+    from app.core import emails
+    subject, text = emails.message("mentor", "Week 3", "Please finish the checkpoint.", "https://x/messages")
+    assert subject == "TalentPath: Week 3" and "from your mentor" in text and "https://x/messages" in text
+    _, admin_text = emails.message("admin", "Maintenance", "Down on Sunday.", "https://x/messages")
+    assert "the TalentPath administrators" in admin_text

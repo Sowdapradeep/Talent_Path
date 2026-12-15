@@ -13,6 +13,7 @@ import { api } from "@/lib/api";
 import { useTheme } from "@/lib/theme";
 import { cn, pct } from "@/lib/utils";
 import { Markdown } from "./Markdown";
+import { languageName, phoneEditorOptions } from "@/lib/languages";
 
 /**
  * Interactive AI Learning Studio: three sections sharing one context.
@@ -34,6 +35,7 @@ const LAYOUT_KEY = "talentpath.studio.layout";
 const STARTERS: Record<string, (topic: string) => string> = {
   python: (t) => `# Scratchpad for: ${t}\n# Run it with the Run button; type program input in the terminal below.\n\nname = input()\nprint("Hello,", name)\n`,
   javascript: (t) => `// Scratchpad for: ${t}\n// Run it with the Run button; type program input in the terminal below.\n\nconst lines = require("fs").readFileSync(0, "utf8").trim().split("\\n");\nconsole.log("Hello,", lines[0]);\n`,
+  java: (t) => `// Scratchpad for: ${t}\n// Run it with the Run button; type program input in the terminal below.\n// Keep the class named Main.\nimport java.util.Scanner;\n\npublic class Main {\n    public static void main(String[] args) {\n        Scanner in = new Scanner(System.in);\n        String name = in.hasNextLine() ? in.nextLine() : "";\n        System.out.println("Hello, " + name);\n    }\n}\n`,
 };
 
 function loadLayout(): { widths: Record<PanelId, number>; collapsed: PanelId[] } {
@@ -533,7 +535,7 @@ function Lesson({ ctx, problem, onOpen, onQuiz }: { ctx: any; problem: any; onOp
   if (!l) return null;
   const task = l.task;
   const exercise = task.kind === "exercise" ? ctx.practice.find((p: any) => p.id === task.problem_id) : null;
-  const fence = l.example?.language === "javascript" ? "javascript" : "python";
+  const fence = ["javascript", "java"].includes(l.example?.language) ? l.example.language : "python";
   return (
     <>
       {l.why && (
@@ -880,7 +882,7 @@ function CodePanel(props: {
     >
       {ctx.concept.practice_language && (
         <div className="border-b border-amber-100 bg-amber-50 px-4 py-1.5 text-xs text-amber-900" data-testid="practice-language-note">
-          {ctx.concept.technology_name} is practised in {language === "python" ? "Python" : "JavaScript"} here: the starter shows the idea with runnable code. Press Run to see it work, then change it.
+          {ctx.concept.technology_name} is practised in {languageName(language)} here: the starter shows the idea with runnable code. Press Run to see it work, then change it.
         </div>
       )}
       {!problem && props.ctx.practice.length > 0 && (
@@ -889,7 +891,7 @@ function CodePanel(props: {
       <div className="min-h-[14rem] flex-1 border-b border-slate-100">
         <Editor height="100%" language={language} value={code} onChange={(v) => setCode(v ?? "")} theme={dark ? "vs-dark" : "light"}
                 loading={<Skeleton className="h-full w-full rounded-none" />}
-                options={{ minimap: { enabled: false }, fontSize: 14, scrollBeyondLastLine: false, automaticLayout: true, readOnly: locked, tabSize: 4 }} />
+                options={{ minimap: { enabled: false }, fontSize: 14, scrollBeyondLastLine: false, automaticLayout: true, readOnly: locked, tabSize: 4, ...phoneEditorOptions() }} />
       </div>
       <div className="flex max-h-[45%] min-h-[9rem] flex-col">
         <div className="flex items-center gap-1 border-b border-slate-100 px-3 py-1.5" role="tablist" aria-label="Output">

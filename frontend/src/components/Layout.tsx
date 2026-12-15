@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
-  ArrowLeft, Award, BookOpenText, Bot, BriefcaseBusiness, ClipboardCheck, House, Layers, MessageCircleQuestion, Route, WandSparkles, Bell, BookOpen, Briefcase, Building2, ChevronsLeft, ChevronsRight, GraduationCap, LifeBuoy, LogOut, Mail, Menu, Moon, Search, Sun, Target, UserPlus, Users, X, type LucideIcon,
+  ArrowLeft, Award, BookOpenText, Inbox, Send, UserRoundSearch, Bot, BriefcaseBusiness, ClipboardCheck, House, Layers, MessageCircleQuestion, Route, WandSparkles, Bell, BookOpen, Briefcase, Building2, ChevronsLeft, ChevronsRight, GraduationCap, LifeBuoy, LogOut, Mail, Menu, Moon, Search, Sun, Target, UserPlus, Users, X, type LucideIcon,
 } from "lucide-react";
 import { SearchPalette, type SearchTarget } from "@/components/SearchPalette";
 import { tokenStore, type User } from "@/lib/api";
@@ -56,7 +56,7 @@ function initials(name: string) {
   return name.split(/\s+/).filter((w) => /^[A-Za-z]/.test(w)).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");
 }
 
-type NavItem = { to: string; label: string; icon: LucideIcon; end?: boolean };
+type NavItem = { to: string; label: string; icon: LucideIcon; end?: boolean; badge?: "messages" };
 type Mode = { id: string; label: string; home: string; icon: LucideIcon; prefixes: string[]; items: NavItem[] };
 
 const PERSONAL: NavItem[] = [
@@ -68,8 +68,17 @@ const PERSONAL: NavItem[] = [
   { to: "/studio", label: "Learning Studio", icon: BookOpenText },
   { to: "/assessment", label: "Assessment & viva", icon: ClipboardCheck },
   { to: "/profile", label: "My skills", icon: Award },
+  { to: "/messages", label: "Messages", icon: Inbox, end: true, badge: "messages" },
   { to: "/queries", label: "Help & queries", icon: MessageCircleQuestion },
 ];
+
+/** Messaging the people you manage and following up on those who have stalled (admins, managers, mentors). */
+const REACH_OUT: NavItem[] = [
+  { to: "/follow-up", label: "Follow-up", icon: UserRoundSearch },
+  { to: "/messages/send", label: "Send a message", icon: Send },
+  { to: "/messages/sent", label: "Sent messages", icon: Mail },
+];
+const REACH_PREFIXES = ["/follow-up", "/messages/send", "/messages/sent"];
 
 /** The modes a role can switch between (Section 4.2): everyone learns; mentors and managers also monitor. */
 function modesFor(user: User): Mode[] {
@@ -82,6 +91,7 @@ function modesFor(user: User): Mode[] {
                 { to: "/people/directory", label: "People", icon: Users }] },
       { id: "helpdesk", label: "Help desk", home: "/queries", icon: LifeBuoy, prefixes: ["/queries"],
         items: [{ to: "/queries", label: "Queries", icon: MessageCircleQuestion }] },
+      { id: "reach", label: "Messages & follow-up", home: "/follow-up", icon: Send, prefixes: REACH_PREFIXES, items: REACH_OUT },
       { id: "agents", label: "Agent activity", home: "/activity", icon: Bot, prefixes: ["/activity"],
         items: [{ to: "/activity", label: "Agent activity", icon: Bot }] },
       { id: "catalog", label: "AI catalog review", home: "/catalog-review", icon: WandSparkles, prefixes: ["/catalog-review"],
@@ -89,11 +99,11 @@ function modesFor(user: User): Mode[] {
     ];
   }
   if (user.role === "mentor") {
-    return [personal, { id: "college", label: "College monitoring", home: "/college", icon: Building2, prefixes: ["/college", "/people"],
+    return [personal, { id: "college", label: "College monitoring", home: "/college", icon: Building2, prefixes: ["/college", "/people", ...REACH_PREFIXES],
       items: [{ to: "/college", label: "College overview", icon: Building2, end: true },
         { to: "/people", label: "Invite students", icon: UserPlus, end: true },
         { to: "/people/invites", label: "Invites", icon: Mail },
-        { to: "/people/directory", label: "My students", icon: Users }] }];
+        { to: "/people/directory", label: "My students", icon: Users }, ...REACH_OUT] }];
   }
   if (user.role === "manager") {
     return [
@@ -104,10 +114,10 @@ function modesFor(user: User): Mode[] {
         items: [{ to: "/manager/associates", label: "Associate directory", icon: Users }] },
       { id: "projects", label: "Project talent selection", home: "/manager/projects", icon: Briefcase, prefixes: ["/manager/projects"],
         items: [{ to: "/manager/projects", label: "Projects & candidates", icon: Briefcase }] },
-      { id: "mentors", label: "People access", home: "/people", icon: UserPlus, prefixes: ["/people"],
+      { id: "mentors", label: "People access", home: "/people", icon: UserPlus, prefixes: ["/people", ...REACH_PREFIXES],
         items: [{ to: "/people", label: "Invite people", icon: UserPlus, end: true },
                 { to: "/people/invites", label: "Invites", icon: Mail },
-                { to: "/people/directory", label: "Associates & mentors", icon: Users }] },
+                { to: "/people/directory", label: "Associates & mentors", icon: Users }, ...REACH_OUT] },
     ];
   }
   return [personal];
@@ -124,6 +134,8 @@ export function Layout() {
   const notes = useNotifications();
   const theme = useTheme();
   const goals = useApi<any[]>(user ? "/api/goals" : null, [location.pathname]);
+  const unreadMessages = useApi<{ unread: number }>(user && user.role !== "admin" ? "/api/messages/unread" : null, [location.pathname]);
+  const unread = unreadMessages.data?.unread ?? 0;
   const [drawer, setDrawer] = useState(false);
   const [bell, setBell] = useState(false);
   const [search, setSearch] = useState(false);
@@ -185,8 +197,15 @@ export function Layout() {
             compact && "justify-center px-0",
             isActive(l) ? "bg-brand-50 font-medium text-brand-700" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
           )}>
-          <l.icon size={17} aria-hidden className="shrink-0" /> {!compact && <span className="truncate">{l.label}</span>}
-          {compact && <span className="sr-only">{l.label}</span>}
+          <span className="relative shrink-0">
+            <l.icon size={17} aria-hidden />
+            {l.badge === "messages" && unread > 0 && compact && <span className="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-red-500" aria-hidden />}
+          </span>
+          {!compact && <span className="truncate">{l.label}</span>}
+          {l.badge === "messages" && unread > 0 && !compact && (
+            <span className="ml-auto rounded-full bg-red-500 px-1.5 text-[11px] font-semibold leading-5 text-white" aria-label={`${unread} unread`}>{unread}</span>
+          )}
+          {compact && <span className="sr-only">{l.label}{l.badge === "messages" && unread > 0 ? `, ${unread} unread` : ""}</span>}
         </NavLink>
       ))}
     </nav>
@@ -357,13 +376,13 @@ export function Layout() {
 
       <SearchPalette open={search} onClose={() => setSearch(false)} pages={pages} />
 
-      <div className="pointer-events-none fixed bottom-4 right-4 z-50 flex w-[min(24rem,calc(100vw-2rem))] flex-col gap-2" aria-live="polite">
+      <div className="pointer-events-none fixed right-4 top-16 z-50 flex w-[min(24rem,calc(100vw-2rem))] flex-col gap-2 sm:bottom-4 sm:top-auto [&>*:not(:first-child)]:hidden sm:[&>*:not(:first-child)]:flex" aria-live="polite">
         {notes.toasts.map((n) => (
-          <div key={n.id} className="pointer-events-auto flex items-start gap-3 rounded-lg border border-slate-200 bg-surface p-3 text-sm shadow-lg">
+          <div key={n.id} className="pointer-events-auto flex items-start gap-3 rounded-lg border border-slate-200 bg-surface p-2.5 text-sm shadow-lg sm:p-3">
             <Bell size={16} className="mt-0.5 shrink-0 text-brand-600" aria-hidden />
             <div className="flex-1">
               <div>{describeEvent(n.topic, n.payload)}</div>
-              <div className="mt-0.5 text-xs text-slate-400">via {agentName(n.source)} · A2A event {n.topic}</div>
+              <div className="mt-0.5 hidden text-xs text-slate-400 sm:block">via {agentName(n.source)} · A2A event {n.topic}</div>
             </div>
             <button onClick={() => notes.dismiss(n.id)} aria-label="Dismiss" className="text-slate-400 hover:text-slate-700"><X size={14} /></button>
           </div>

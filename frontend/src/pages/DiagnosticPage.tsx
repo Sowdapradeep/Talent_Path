@@ -9,6 +9,7 @@ import { Badge, Card, CardBody, CardHeader, ErrorNote, Progress, Skeleton } from
 import { api } from "@/lib/api";
 import { useApi } from "@/lib/auth";
 import { cn } from "@/lib/utils";
+import { IoHint, languageName, phoneEditorOptions } from "@/lib/languages";
 
 const RESULT_GROUPS = [
   { key: "mastered", label: "Mastered", tone: "green" },
@@ -124,20 +125,18 @@ export default function DiagnosticPage() {
                   </div>
                   <section aria-label="Code editor" className="min-w-0 space-y-1 lg:sticky lg:top-4 lg:self-start">
                     <div className="flex items-center justify-between text-xs text-slate-500">
-                      <span className="font-semibold uppercase tracking-wide">Your code · {item.language === "javascript" ? "JavaScript" : "Python"}</span>
+                      <span className="font-semibold uppercase tracking-wide">Your code · {languageName(item.language)}</span>
                       <button type="button" className="text-brand-700 hover:underline" onClick={() => setCode(item.starter)}>Reset to starter code</button>
                     </div>
                     <div className="h-80 overflow-hidden rounded-md border-2 border-slate-300 focus-within:border-brand-500 lg:h-[30rem]" data-testid="diagnostic-editor">
                       <Editor height="100%" language={item.language} value={source} onChange={(v) => setCode(v ?? "")} theme="vs-dark"
                         loading={<Skeleton className="h-full w-full rounded-none" />}
                         options={{ ariaLabel: "Your code", minimap: { enabled: false }, fontSize: 14, lineNumbers: "on", tabSize: 4,
-                                   scrollBeyondLastLine: false, automaticLayout: true, padding: { top: 10 } }} />
+                                   scrollBeyondLastLine: false, automaticLayout: true, padding: { top: 10 }, ...phoneEditorOptions() }} />
                     </div>
                     <p className="text-xs text-slate-500">
                       Your program reads the input and prints the answer, exactly like the example.{" "}
-                      {item.language === "javascript"
-                        ? <>The starter code already reads the input; print with <code className="rounded bg-slate-100 px-1 font-mono">console.log</code>.</>
-                        : <>Read with <code className="rounded bg-slate-100 px-1 font-mono">input()</code> and print with <code className="rounded bg-slate-100 px-1 font-mono">print</code>.</>}
+                      <IoHint language={item.language} />
                     </p>
                   </section>
                 </div>
@@ -172,7 +171,7 @@ export default function DiagnosticPage() {
                   <div className="mb-1 font-medium">{g.label} ({result.concepts[g.key].length})</div>
                   <div className="flex flex-wrap gap-1">
                     {result.concepts[g.key].length === 0 && <span className="text-xs text-slate-400">None</span>}
-                    {result.concepts[g.key].map((c: string) => <Badge key={c} tone={g.tone}>{c}</Badge>)}
+                    {result.concepts[g.key].map((c: string) => <Badge key={c} tone={g.tone}>{result.names?.[c] ?? c}</Badge>)}
                   </div>
                 </div>
               ))}

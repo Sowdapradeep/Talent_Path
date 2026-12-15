@@ -85,6 +85,12 @@ def variables(language: str, code: str) -> list[tuple[str, int]]:
             for t in targets:
                 if isinstance(t, ast.Name) and len(t.id) > 1 and t.id != "_":
                     found.setdefault(t.id, t.lineno)
+    elif language == "java":
+        decl = r"\b(?:int|long|double|float|boolean|char|String|var|[A-Z][\w.]*(?:<(?:[^<>;=]|<[^<>;=]*>)*>)?(?:\[\])?)\s+(\w{2,})\s*(?:=|:)"
+        for i, line in enumerate(code.splitlines(), 1):
+            for m in re.finditer(decl, line):
+                if m.group(1) not in ("args",):
+                    found.setdefault(m.group(1), i)
     else:
         for i, line in enumerate(code.splitlines(), 1):
             for m in re.finditer(r"\b(?:let|const|var)\s+(\w{2,})", line):

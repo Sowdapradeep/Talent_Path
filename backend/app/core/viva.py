@@ -143,6 +143,8 @@ def analyze_code(language: str, code: str) -> dict:
             if isinstance(n, (ast.ListComp, ast.SetComp, ast.GeneratorExp)):
                 features.setdefault("comprehension", f"line {n.lineno}")
         return {"features": features, "functions": [f.name for f in funcs]}
+    if language == "java":
+        return _analyze_java(code, features)
     # JavaScript: structural patterns
     funcs = re.findall(r"function\s+(\w+)|const\s+(\w+)\s*=\s*\(?[\w\s,]*\)?\s*=>", code)
     names = [a or b for a, b in funcs]
@@ -162,6 +164,29 @@ def analyze_code(language: str, code: str) -> dict:
     if re.search(r"\bclass\s+\w+", code):
         features["class"] = "your class"
     return {"features": features, "functions": names}
+
+
+def _analyze_java(code: str, features: dict[str, str]) -> dict:
+    """Java: the same features as for Python, found by structural patterns (no compiler needed)."""
+    def line_of(m: re.Match) -> str:
+        return f"line {code.count(chr(10), 0, m.start()) + 1}"
+    names = [n for n in re.findall(r"(?:public|private|protected|static|\s)+[\w<>\[\], ]+\s+(\w+)\s*\([^)]*\)\s*\{", code)
+             if n not in ("if", "for", "while", "switch", "catch")]
+    for name in names:
+        body = code.split(name, 1)[1] if name in code else ""
+        if name != "main" and len(re.findall(rf"\b{name}\s*\(", body)) >= 1 and re.search(rf"return[^;]*\b{name}\s*\(", code):
+            features.setdefault("recursion", f"`{name}`")
+    checks = [("dict", r"\b(?:Hash|Tree|LinkedHash)?Map\s*<"), ("sorting", r"\.sort\(|Collections\.sort\(|Arrays\.sort\("),
+              ("nested_loops", r"(?:for|while)\s*\([^)]*\)\s*\{[^}]*(?:for|while)\s*\("), ("error_handling", r"\btry\s*\{"),
+              ("comprehension", r"\.stream\(\)")]
+    for key, pattern in checks:
+        m = re.search(pattern, code, re.S)
+        if m:
+            features.setdefault(key, line_of(m))
+    classes = [c for c in re.findall(r"\bclass\s+(\w+)", code) if c != "Main"]
+    if classes:
+        features.setdefault("class", f"`{classes[0]}`")
+    return {"features": features, "functions": [n for n in names if n != "main"]}
 
 
 def real_runs(language: str, code: str, problem: dict, runner, attempt: int = 0) -> list[dict]:

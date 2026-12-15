@@ -2,7 +2,7 @@ import { useEffect, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Card } from "@/components/ui/primitives";
 
-export const PRIVACY_VERSION = "2026-12-15.2";
+export const PRIVACY_VERSION = "2026-12-15.3";
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -37,13 +37,19 @@ export default function PrivacyPage() {
               switching tabs or blocked copy and paste. We do not use your camera.</li>
             <li><b>Voice:</b> if you answer the viva by voice, we store the text of your answer, not the recording.</li>
             <li><b>Queries:</b> the questions you send to the TalentPath team and their replies.</li>
+            <li><b>Messages:</b> reminders and announcements sent to you by your mentor, manager or the administrators,
+              and whether you have opened them.</li>
+            <li><b>New stacks and roles:</b> if you ask the AI to create a technology stack or career role that is not
+              listed, we store what you asked for; an administrator reviews it before others see it.</li>
           </ul>
         </Section>
         <Section title="Who can see it">
           <ul className="list-disc space-y-1 pl-5">
             <li>You can see all of your own data.</li>
-            <li>Your <b>mentor</b> can see the progress of the students of their own college.</li>
-            <li><b>Managers</b> can see students of the colleges they are responsible for, and associates.</li>
+            <li>Your <b>mentor</b> can see the progress of the students of their own college, including when they were last
+              active, and can send them reminders.</li>
+            <li><b>Managers</b> can see students of the colleges they are responsible for, and associates, including when
+              associates were last active, and can send them reminders.</li>
             <li>TalentPath <b>administrators</b> manage accounts and can remove access.</li>
           </ul>
         </Section>
@@ -51,7 +57,8 @@ export default function PrivacyPage() {
           <ul className="list-disc space-y-1 pl-5">
             <li><b>Supabase</b> stores the database and <b>Amazon Web Services</b> runs the server, both in the EU (Ireland).</li>
             <li><b>Vercel</b> serves the web pages.</li>
-            <li>Invitations, password reset links and replies to your queries are sent by <b>email</b> (through Google's
+            <li>Invitations, password reset links, replies to your queries and messages from your mentor, manager or the
+              administrators are sent by <b>email</b> (through Google's
               Gmail service).</li>
             <li>When an AI model is switched on, your tutor questions, your code and viva answers are sent to it
               (<b>Groq</b>) to produce a reply. Without it, a built-in tutor answers and nothing leaves TalentPath.</li>
