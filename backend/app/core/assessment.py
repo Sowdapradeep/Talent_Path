@@ -23,7 +23,7 @@ from app.core import knowledge_graph as kg
 from app.core.code_runner import CodeRunner, run_tests
 from app.core.errors import Conflict, Forbidden, Invalid, NotFound
 from app.core.profiling import claimed_levels, goal_requirements
-from app.db.models import AssessmentSession, Concept, Evidence, LearningGoal, Submission, User, utcnow
+from app.db.models import AssessmentSession, Concept, Evidence, LearningGoal, Submission, Technology, User, utcnow
 
 
 # ---------- item bank ----------
@@ -68,10 +68,13 @@ def why_item(db: Session, concept: Concept) -> dict | None:
             "options": rotated, "answer": rotated.index(right), "explanation": right}
 
 
-def item_for(db: Session, concept_id: str, exclude: set[str] = frozenset()) -> dict:
-    for q in catalog.questions_for(concept_id):
-        if q["id"] not in exclude:
-            return q
+def item_for(db: Session, concept_id: str, exclude: set[str] = frozenset(), target: int | None = None) -> dict:
+    """An unused item for the concept; with a target difficulty, the authored item closest to it."""
+    pool = [q for q in catalog.questions_for(concept_id) if q["id"] not in exclude]
+    if pool:
+        if target is None:
+            return pool[0]
+        return min(pool, key=lambda q: (abs(int(q.get("difficulty", 2)) - target), pool.index(q)))
     gen = generate_item(db, catalog.get_concept(db, concept_id))
     if gen["id"] in exclude:
         raise NotFound("No more items for this concept")
@@ -90,6 +93,9 @@ def coding_item(problem: dict) -> dict:
             "difficulty": problem["difficulty"], "prompt": problem["statement"], "options": [],
             "title": problem["title"], "language": problem["language"], "starter": problem["starter"],
             "examples": [{"input": t["input"], "output": t["output"]} for t in problem["tests"] if not t.get("hidden")],
+            "input_format": problem.get("input_format", ""), "output_format": problem.get("output_format", ""),
+            "constraints": problem.get("constraints", []),
+            "hidden_tests": sum(1 for t in problem["tests"] if t.get("hidden")),
             "problem": problem}
 
 
@@ -112,9 +118,14 @@ def get_item(db: Session, qid: str) -> dict:
 def public_item(q: dict) -> dict:
     out = {k: q[k] for k in ("id", "concept", "type", "difficulty", "prompt", "options")} | {
         "generated": bool(q.get("generated"))}
-    if q["type"] == "coding":  # hidden tests stay on the server
-        out |= {k: q[k] for k in ("title", "language", "starter", "examples")}
+    if q["type"] == "coding":  # hidden tests stay on the server (only their number is shown)
+        out |= {k: q[k] for k in ("title", "language", "starter", "examples", "input_format", "output_format",
+                                  "constraints", "hidden_tests")}
     return out
+
+
+LEVEL_NAMES = {1: "Beginner", 2: "Intermediate", 3: "Advanced"}
+CLAIM_NAMES = {0: "New to it", 1: "Beginner", 2: "Intermediate", 3: "Advanced"}
 
 
 # ---------- diagnostic ----------
@@ -164,7 +175,7 @@ def _advance(db: Session, s: AssessmentSession) -> None:
             s.state = st
             return
         concept = min(candidates, key=lambda c: (abs(g.nodes[f"concept:{c}"]["difficulty"] - target), c))
-        item = item_for(db, concept, set(st["asked_items"]))
+        item = item_for(db, concept, set(st["asked_items"]), target)
         st["pending"] = {"item_id": item["id"], "tech": tech, "concept": concept}
         s.state = st
         return
@@ -174,8 +185,10 @@ def _advance(db: Session, s: AssessmentSession) -> None:
 
 def _coding_problem(st: dict, tech: str, q: dict, candidates: list[str]) -> dict | None:
     """The coding item for this technology, once, at the policy position, aimed at the current difficulty."""
-    if q["asked"] != policy.DIAGNOSTIC_CODING_ITEM_AT or tech in st.get("coded", []):
+    if q["asked"] < policy.DIAGNOSTIC_CODING_ITEM_AT or tech in st.get("coded", []):
         return None
+    if q.get("claimed_level", 0) == 0 and not any(a["correct"] for a in st["answers"] if a.get("tech") == tech):
+        return None  # someone new to the technology writes code only after showing they know some of it
     options = [p for p in diagnostic_problems(tech) if p["concepts"][0] in candidates]
     if not options:
         return None
@@ -188,11 +201,21 @@ def _has_direct_evidence(st: dict, concept: str) -> bool:
 
 def current_item(db: Session, s: AssessmentSession) -> dict | None:
     p = s.state.get("pending")
-    return public_item(get_item(db, p["item_id"])) if p else None
+    if not p:
+        return None
+    q = s.state["queue"][p["tech"]]
+    tech = db.get(Technology, p["tech"])
+    concept = db.get(Concept, p["concept"])
+    return public_item(get_item(db, p["item_id"])) | {
+        "tech": p["tech"], "tech_name": tech.name if tech else p["tech"],
+        "concept_name": concept.name if concept else p["concept"],
+        "level": LEVEL_NAMES.get(q["difficulty"], "Beginner"),
+        "claimed": CLAIM_NAMES.get(q.get("claimed_level", 0), "New to it")}
 
 
 def answer_diagnostic(db: Session, user: User, s: AssessmentSession, item_id: str, choice: int | None = None,
-                      code: str | None = None, runner: CodeRunner | None = None) -> dict:
+                      code: str | None = None, runner: CodeRunner | None = None, skip: bool = False) -> dict:
+    """Answer the current item. skip=True means "I haven't learned this yet": no guessing, it counts as not known."""
     if s.user_id != user.id:
         raise Forbidden("Not your assessment")
     if s.kind != "diagnostic" or s.status != "open":
@@ -203,7 +226,13 @@ def answer_diagnostic(db: Session, user: User, s: AssessmentSession, item_id: st
         raise Invalid("Answer the current question")
     item = get_item(db, item_id)
     run = None
-    if item["type"] == "coding":
+    if skip:
+        concepts = [p["concept"]]
+        correct = False
+        ev = xapi.record(db, user_id=user.id, verb="answered", source="diagnostic", concept_id=p["concept"],
+                         technology_id=p["tech"], score=0.0,
+                         detail={"item_id": item_id, "type": item["type"], "skipped": True})
+    elif item["type"] == "coding":
         if code is None or runner is None:
             raise Invalid("Submit code for this question")
         result = run_tests(runner, item["problem"], code, include_hidden=True)
@@ -243,10 +272,13 @@ def answer_diagnostic(db: Session, user: User, s: AssessmentSession, item_id: st
     q["difficulty"] = min(3, q["difficulty"] + 1) if correct else max(1, q["difficulty"] - 1)
     st["asked_items"] = [*st["asked_items"], item_id]
     st["asked_concepts"] = [*st["asked_concepts"], *[c for c in concepts if c not in st["asked_concepts"]]]
-    st["answers"] = [*st["answers"], *({"item_id": item_id, "concept": c, "correct": correct} for c in concepts[:1])]
+    st["answers"] = [*st["answers"], *({"item_id": item_id, "concept": c, "correct": correct, "tech": p["tech"],
+                                         "skipped": skip} for c in concepts[:1])]
     s.state = st
     _advance(db, s)
-    feedback = {"correct": correct, "explanation": item.get("explanation", "")}
+    feedback = {"correct": correct, "skipped": skip, "explanation": item.get("explanation", "")}
+    if skip:
+        feedback["explanation"] = "No problem. This topic goes on your roadmap, and the next question is a little easier."
     if run is not None:
         feedback |= {"run": run, "explanation": f"{run['passed']} of {run['total']} tests passed"
                      + (" (including hidden tests)." if correct else ". Hidden tests are not shown.")}

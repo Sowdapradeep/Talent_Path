@@ -2,7 +2,8 @@
 from sqlalchemy import select
 
 from app.db.models import Evidence, User
-from tests.test_learning_journey import DIAGNOSTIC_SOLUTIONS
+from app.core import catalog
+from tests.test_learning_journey import DIAGNOSTIC_SOLUTIONS, _generated_answer
 
 
 def _start_python(client, h):
@@ -11,10 +12,15 @@ def _start_python(client, h):
     return sid, client.get(f"/api/diagnostic/{sid}", headers=h).json()["item"]
 
 
+def _right(item):
+    return _generated_answer(item) if item["id"].startswith("gen.") else catalog.question(item["id"])["answer"]
+
+
 def _until_coding(client, h, sid, item):
-    """Answer option items (option 0) until the coding item comes up."""
+    """Answer option items correctly until the coding item comes up."""
     while item["type"] != "coding":
-        out = client.post(f"/api/diagnostic/{sid}/answer", json={"item_id": item["id"], "choice": 0}, headers=h).json()
+        out = client.post(f"/api/diagnostic/{sid}/answer", json={"item_id": item["id"], "choice": _right(item)},
+                          headers=h).json()
         assert not out["done"], "the diagnostic ended without a coding item"
         item = out["next"]
     return item
@@ -67,3 +73,35 @@ def test_option_item_requires_a_choice(client, as_user):
     assert item["type"] != "coding"
     r = client.post(f"/api/diagnostic/{sid}/answer", json={"item_id": item["id"], "code": "print(1)"}, headers=h)
     assert r.status_code == 422
+
+
+def test_coding_item_is_described_in_full_and_the_level_is_shown(client, as_user):
+    h = as_user("student@demo.talentpath.dev")
+    sid, item = _start_python(client, h)
+    assert item["level"] in {"Beginner", "Intermediate", "Advanced"} and item["tech_name"] == "Python"
+    assert item["concept_name"] and not item["concept_name"].startswith("python.")
+    item = _until_coding(client, h, sid, item)
+    assert item["input_format"] and item["output_format"] and item["constraints"]
+    assert item["hidden_tests"] >= 2 and len(item["prompt"]) > 60
+
+
+def test_new_learner_who_knows_nothing_gets_no_coding_item(client, as_user):
+    """Someone new to the technology who skips every question is never asked to write code."""
+    h = as_user("student@demo.talentpath.dev")
+    sid, item = _start_python(client, h)
+    while True:
+        assert item["type"] != "coding"
+        out = client.post(f"/api/diagnostic/{sid}/answer", json={"item_id": item["id"], "skip": True}, headers=h).json()
+        assert out["feedback"]["skipped"] and not out["feedback"]["correct"]
+        if out["done"]:
+            break
+        item = out["next"]
+        assert item["level"] == "Beginner"  # skipping keeps the questions at the easiest level
+    assert out["result"]["correct"] == 0
+
+
+def test_claimed_level_sets_the_starting_difficulty(client, as_user):
+    h = as_user("student@demo.talentpath.dev")
+    assert client.put("/api/me/claims", json=[{"technology_id": "python", "level": 3}], headers=h).status_code == 200
+    sid, item = _start_python(client, h)
+    assert item["level"] == "Advanced" and item["claimed"] == "Advanced" and item["difficulty"] >= 2

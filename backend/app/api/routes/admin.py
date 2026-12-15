@@ -12,14 +12,11 @@ from app.api.ratelimit import RateLimiter, client_ip, get_limiter
 from app.api.routes.auth import user_out
 from app.api.security import create_token
 from app.config import settings
-from app.core import accounts, mailer
+from app.core import accounts, emails, mailer
 from app.core.errors import NotFound
 from app.db.models import College, User
 
 router = APIRouter(prefix="/api", tags=["access management"])
-
-ROLE_WORDS = {"admin": "an administrator", "manager": "a manager", "mentor": "a mentor", "associate": "an associate",
-              "student": "a student"}
 
 
 class CollegeIn(BaseModel):
@@ -46,10 +43,7 @@ def create_invite(body: InviteIn, user: User = Depends(current_user), db: Sessio
     db.commit()
     link = accounts.invite_link(raw)
     college = db.get(College, inv.college_id) if inv.college_id else None
-    where = f" at {college.name}" if college else ""
-    emailed = mailer.send(inv.email, "You're invited to TalentPath",
-                          f"Hello,\n\n{user.name} has invited you to TalentPath as {ROLE_WORDS[inv.role]}{where}.\n\n"
-                          f"Open this link to set your password (valid for {settings.invite_days} days):\n{link}\n")
+    emailed = mailer.send(inv.email, *emails.invite(inv.role, college.name if college else None, link))
     return {**accounts.invite_out(inv), "link": link, "emailed": emailed}
 
 

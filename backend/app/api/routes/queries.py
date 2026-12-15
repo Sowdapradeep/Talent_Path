@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import current_user, get_db
 from app.config import settings
-from app.core import mailer, queries
+from app.core import emails, mailer, queries
 from app.db.models import User
 
 router = APIRouter(prefix="/api/queries", tags=["help desk"])
@@ -27,7 +27,8 @@ class StatusIn(BaseModel):
     status: str
 
 
-def _mail_all(to: list[str], subject: str, text: str) -> None:
+def _mail_all(to: list[str], message: tuple[str, str]) -> None:
+    subject, text = message
     for addr in to:
         mailer.send(addr, subject, text)
 
@@ -36,9 +37,8 @@ def _mail_all(to: list[str], subject: str, text: str) -> None:
 def create(body: QueryIn, background: BackgroundTasks, user: User = Depends(current_user), db: Session = Depends(get_db)):
     q = queries.create(db, user, body.subject, body.body, body.category)
     db.commit()
-    background.add_task(_mail_all, queries.admin_emails(db), f"New TalentPath query: {q.subject}",
-                        f"{user.name} ({user.role}, {user.email}) asked:\n\n{body.body}\n\n"
-                        f"Answer it in TalentPath: {settings.public_url}/queries/{q.id}\n")
+    background.add_task(_mail_all, queries.admin_emails(db),
+                        emails.query_new(user.role, q.category, q.subject, body.body, f"{settings.public_url}/queries/{q.id}"))
     return queries.detail(db, q)
 
 
@@ -61,11 +61,9 @@ def add_message(query_id: int, body: MessageIn, background: BackgroundTasks, use
     if user.role == "admin":
         owner = db.get(User, q.user_id)
         if owner is not None:
-            background.add_task(_mail_all, [owner.email], f"Reply to your TalentPath query: {q.subject}",
-                                f"Hello {owner.name},\n\n{user.name} replied:\n\n{body.body}\n\nSee the conversation: {link}\n")
+            background.add_task(_mail_all, [owner.email], emails.query_reply_to_user(q.subject, body.body, link))
     else:
-        background.add_task(_mail_all, queries.admin_emails(db), f"New reply on query: {q.subject}",
-                            f"{user.name} wrote:\n\n{body.body}\n\nOpen it: {link}\n")
+        background.add_task(_mail_all, queries.admin_emails(db), emails.query_reply_to_admins(user.role, q.subject, body.body, link))
     return queries.detail(db, q)
 
 

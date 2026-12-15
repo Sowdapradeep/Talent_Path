@@ -1,7 +1,7 @@
 # TalentPath
 
 Agentic AI-powered smart learning and skill recommendation platform — **Team Inspira, Virtusa Jatayu Season 6**
-(PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M).
+(PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, RAJA GANAPATHI M).
 
 One learning engine for four roles (Student, Mentor, Associate, Manager): pick a career role, a technology stack or an AI
 recommendation → diagnostic assessment → technology- and concept-level gap analysis → time-aware roadmap → three-pane

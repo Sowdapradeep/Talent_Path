@@ -11,13 +11,19 @@ async function finishDiagnostic(page: Page) {
     await expect(heading.or(complete)).toBeVisible();
     if (await complete.isVisible()) break;
     const current = await heading.textContent();
-    // Option items: pick the first option. Coding items: submit the starter code as it is.
-    if (await page.getByLabel("Your code").isVisible()) {
-      await expect(page.getByText("Expected output").first()).toBeVisible();
+    // Option items: pick the first option. Coding items: the full problem and a real editor are shown;
+    // submit the starter code as it is. The second question is answered "I haven't learned this yet".
+    if (n === 2) {
+      await page.getByRole("button", { name: "I haven't learned this yet" }).click();
+    } else if (await page.getByTestId("diagnostic-editor").isVisible()) {
+      await expect(page.getByTestId("diagnostic-editor").locator(".monaco-editor")).toBeVisible();
+      await expect(page.getByRole("region", { name: "Input format" })).toBeVisible();
+      await expect(page.getByTestId("diagnostic-example").first()).toContainText("Expected output");
+      await page.getByRole("button", { name: "Run and submit" }).click();
     } else {
       await page.locator("button.block").first().click();
+      await page.getByRole("button", { name: "Submit answer" }).click();
     }
-    await page.getByRole("button", { name: "Submit answer" }).click();
     // the next question has a new number; do not read the old one again
     await expect(page.getByRole("heading", { name: current ?? "", exact: true })).toHaveCount(0);
   }

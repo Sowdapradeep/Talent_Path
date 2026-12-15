@@ -116,6 +116,7 @@ class AnswerIn(BaseModel):
     item_id: str
     choice: int | None = None  # option items
     code: str | None = Field(default=None, max_length=20_000)  # coding items
+    skip: bool = False  # "I haven't learned this yet"
 
 
 @router.post("/diagnostic/{session_id}/answer")
@@ -123,7 +124,7 @@ def diagnostic_answer(session_id: int, body: AnswerIn, user: User = Depends(curr
                       db: Session = Depends(get_db), rt: AgentRuntime = Depends(get_runtime),
                       runner: CodeRunner = Depends(get_runner)):
     s = _diag(db, user, session_id)
-    out = assessment.answer_diagnostic(db, user, s, body.item_id, body.choice, body.code, runner)
+    out = assessment.answer_diagnostic(db, user, s, body.item_id, body.choice, body.code, runner, skip=body.skip)
     db.commit()
     if out["done"]:
         touched = [c for bucket in out["result"]["concepts"].values() for c in bucket]

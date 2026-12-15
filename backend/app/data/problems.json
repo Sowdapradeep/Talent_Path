@@ -1,63 +1,591 @@
 {
   "_note": "Coding problems read stdin and print to stdout. pool=practice is shown in Learning Mode; pool=assessment only in Assessment Mode; pool=diagnostic only inside the adaptive diagnostic, and hidden tests are never sent to the client.",
   "problems": [
-    {"id": "py.fizzbuzz", "tech": "python", "language": "python", "pool": "practice", "difficulty": 1, "concepts": ["python.control-flow"],
-     "title": "FizzBuzz up to N", "statement": "Read an integer N. For i from 1 to N print 'Fizz' if i is divisible by 3, 'Buzz' if by 5, 'FizzBuzz' if by both, otherwise i.",
-     "starter": "n = int(input())\n# print one line per number\n",
-     "tests": [{"input": "5", "output": "1\n2\nFizz\n4\nBuzz"}, {"input": "15", "output": "1\n2\nFizz\n4\nBuzz\nFizz\n7\n8\nFizz\nBuzz\n11\nFizz\n13\n14\nFizzBuzz", "hidden": true}]},
-    {"id": "py.max-of-list", "tech": "python", "language": "python", "pool": "practice", "difficulty": 1, "concepts": ["python.lists"],
-     "title": "Largest number", "statement": "Read a line of space-separated integers and print the largest one without using max().",
-     "starter": "nums = [int(x) for x in input().split()]\n",
-     "tests": [{"input": "3 9 2", "output": "9"}, {"input": "-5 -2 -9", "output": "-2", "hidden": true}]},
-    {"id": "py.char-count", "tech": "python", "language": "python", "pool": "practice", "difficulty": 1, "concepts": ["python.dicts"],
-     "title": "Count characters", "statement": "Read a word. Using a dictionary, count each character and print 'char:count' lines in alphabetical order of the character.",
-     "starter": "word = input().strip()\ncounts = {}\n",
-     "tests": [{"input": "banana", "output": "a:3\nb:1\nn:2"}, {"input": "abc", "output": "a:1\nb:1\nc:1", "hidden": true}]},
-    {"id": "py.word-frequency", "tech": "python", "language": "python", "pool": "practice", "difficulty": 2, "concepts": ["python.dicts", "python.control-flow"],
-     "title": "Word frequency", "statement": "Read a line of words. Print each distinct word with its count as 'word count', in order of first appearance.",
-     "starter": "words = input().split()\n",
-     "tests": [{"input": "to be or not to be", "output": "to 2\nbe 2\nor 1\nnot 1"}, {"input": "a a a", "output": "a 3", "hidden": true}, {"input": "x y", "output": "x 1\ny 1", "hidden": true}]},
-    {"id": "py.factorial", "tech": "python", "language": "python", "pool": "practice", "difficulty": 1, "concepts": ["python.recursion"],
-     "title": "Recursive factorial", "statement": "Read n (0 <= n <= 20) and print n! computed with a recursive function.",
-     "starter": "def fact(n):\n    pass\n\nprint(fact(int(input())))\n",
-     "tests": [{"input": "5", "output": "120"}, {"input": "0", "output": "1", "hidden": true}]},
-    {"id": "py.sum-digits", "tech": "python", "language": "python", "pool": "practice", "difficulty": 2, "concepts": ["python.recursion"],
-     "title": "Recursive digit sum", "statement": "Read a non-negative integer and print the sum of its digits using recursion (no loops).",
-     "starter": "def digit_sum(n):\n    pass\n\nprint(digit_sum(int(input())))\n",
-     "tests": [{"input": "1234", "output": "10"}, {"input": "7", "output": "7", "hidden": true}]},
-    {"id": "py.safe-divide", "tech": "python", "language": "python", "pool": "practice", "difficulty": 2, "concepts": ["python.errors"],
-     "title": "Safe division", "statement": "Read two lines a and b. Print a // b, or 'error' if either is not an integer or b is zero.",
-     "starter": "a = input()\nb = input()\n",
-     "tests": [{"input": "7\n2", "output": "3"}, {"input": "7\n0", "output": "error"}, {"input": "x\n2", "output": "error", "hidden": true}]},
-    {"id": "py.bank-account", "tech": "python", "language": "python", "pool": "practice", "difficulty": 2, "concepts": ["python.oop"],
-     "title": "Bank account class", "statement": "Implement class Account with deposit(x) and withdraw(x) (refuse if insufficient, printing 'insufficient'). Read commands like 'deposit 50' until 'end', then print the balance.",
-     "starter": "class Account:\n    def __init__(self):\n        self.balance = 0\n\nacc = Account()\n",
-     "tests": [{"input": "deposit 50\nwithdraw 20\nend", "output": "30"}, {"input": "withdraw 5\ndeposit 5\nend", "output": "insufficient\n5", "hidden": true}]},
-
-    {"id": "py.assess.inventory", "tech": "python", "language": "python", "pool": "assessment", "difficulty": 2, "concepts": ["python.dicts", "python.functions", "python.control-flow"],
-     "title": "Inventory ledger", "statement": "Read lines 'add ITEM QTY' or 'remove ITEM QTY' until 'end'. Removing more than available sets the item to 0. Then print items with quantity > 0 as 'ITEM QTY' sorted by item name; print 'empty' if none.",
-     "starter": "def main():\n    pass\n\nmain()\n",
-     "tests": [{"input": "add apple 5\nadd pear 2\nremove apple 3\nend", "output": "apple 2\npear 2"}, {"input": "add a 1\nremove a 5\nend", "output": "empty", "hidden": true}, {"input": "add b 2\nadd a 1\nadd b 3\nend", "output": "a 1\nb 5", "hidden": true}]},
-    {"id": "py.assess.nested-sum", "tech": "python", "language": "python", "pool": "assessment", "difficulty": 2, "concepts": ["python.recursion", "python.lists"],
-     "title": "Nested list sum", "statement": "Read a Python-style nested list of integers (e.g. [1,[2,[3]],4]) and print the sum of all integers, using recursion. You may parse with ast.literal_eval.",
-     "starter": "import ast\n\ndata = ast.literal_eval(input())\n",
-     "tests": [{"input": "[1,[2,[3]],4]", "output": "10"}, {"input": "[]", "output": "0", "hidden": true}, {"input": "[[[[5]]],-5,[1]]", "output": "1", "hidden": true}]},
-
-    {"id": "js.reverse-words", "tech": "javascript", "language": "javascript", "pool": "practice", "difficulty": 1, "concepts": ["javascript.arrays-objects"],
-     "title": "Reverse words", "statement": "Read one line and print the words in reverse order separated by single spaces.",
-     "starter": "const input = require('fs').readFileSync(0, 'utf8').trim();\n",
-     "tests": [{"input": "hello big world", "output": "world big hello"}, {"input": "one", "output": "one", "hidden": true}]},
-    {"id": "js.count-vowels", "tech": "javascript", "language": "javascript", "pool": "practice", "difficulty": 1, "concepts": ["javascript.functions"],
-     "title": "Count vowels", "statement": "Write a function countVowels(s) and print the number of vowels (a, e, i, o, u, case-insensitive) in the input line.",
-     "starter": "const s = require('fs').readFileSync(0, 'utf8').trim();\nfunction countVowels(s) {\n}\nconsole.log(countVowels(s));\n",
-     "tests": [{"input": "Education", "output": "5"}, {"input": "xyz", "output": "0", "hidden": true}]},
-    {"id": "js.assess.group-anagrams", "tech": "javascript", "language": "javascript", "pool": "assessment", "difficulty": 2, "concepts": ["javascript.arrays-objects", "javascript.functions"],
-     "title": "Group anagrams", "statement": "Read space-separated words. Group words that are anagrams. Print each group on one line (words in input order, space-separated); order groups by first appearance.",
-     "starter": "const words = require('fs').readFileSync(0, 'utf8').trim().split(/\\s+/);\n",
-     "tests": [{"input": "eat tea tan ate nat bat", "output": "eat tea ate\ntan nat\nbat"}, {"input": "abc", "output": "abc", "hidden": true}]},
-    {"id": "py.diag.even-sum", "tech": "python", "language": "python", "pool": "diagnostic", "difficulty": 1, "concepts": ["python.lists", "python.control-flow"], "title": "Sum of even numbers", "statement": "Read a line of space-separated integers and print the sum of the even ones.", "starter": "nums = [int(x) for x in input().split()]\n", "tests": [{"input": "1 2 3 4", "output": "6"}, {"input": "7 9", "output": "0", "hidden": true}, {"input": "-2 10 5", "output": "8", "hidden": true}]},
-    {"id": "py.diag.initials", "tech": "python", "language": "python", "pool": "diagnostic", "difficulty": 2, "concepts": ["python.functions"], "title": "Initials", "statement": "Write a function initials(name) that returns the upper-case first letter of each word. Read one line, call your function and print the result.", "starter": "def initials(name):\n    pass\n\nprint(initials(input()))\n", "tests": [{"input": "ada lovelace", "output": "AL"}, {"input": "grace brewster murray hopper", "output": "GBMH", "hidden": true}]},
-    {"id": "js.diag.longest-word", "tech": "javascript", "language": "javascript", "pool": "diagnostic", "difficulty": 1, "concepts": ["javascript.arrays-objects"], "title": "Longest word", "statement": "Read one line of words and print the longest word. If several are equally long, print the first.", "starter": "const words = require('fs').readFileSync(0, 'utf8').trim().split(/\\s+/);\n", "tests": [{"input": "a quick fox", "output": "quick"}, {"input": "ab cd", "output": "ab", "hidden": true}]},
-    {"id": "js.diag.clamp", "tech": "javascript", "language": "javascript", "pool": "diagnostic", "difficulty": 2, "concepts": ["javascript.functions"], "title": "Clamp", "statement": "Write a function clamp(x, lo, hi) that limits x to the range lo..hi. Read three integers x lo hi on one line and print clamp(x, lo, hi).", "starter": "function clamp(x, lo, hi) {\n}\nconst [x, lo, hi] = require('fs').readFileSync(0, 'utf8').trim().split(/\\s+/).map(Number);\nconsole.log(clamp(x, lo, hi));\n", "tests": [{"input": "5 1 3", "output": "3"}, {"input": "-4 0 9", "output": "0", "hidden": true}, {"input": "2 1 3", "output": "2", "hidden": true}]}
+    {
+      "id": "py.fizzbuzz",
+      "tech": "python",
+      "language": "python",
+      "pool": "practice",
+      "difficulty": 1,
+      "concepts": [
+        "python.control-flow"
+      ],
+      "title": "FizzBuzz up to N",
+      "statement": "Read an integer N. For i from 1 to N print 'Fizz' if i is divisible by 3, 'Buzz' if by 5, 'FizzBuzz' if by both, otherwise i.",
+      "starter": "n = int(input())\n# print one line per number\n",
+      "tests": [
+        {
+          "input": "5",
+          "output": "1\n2\nFizz\n4\nBuzz"
+        },
+        {
+          "input": "15",
+          "output": "1\n2\nFizz\n4\nBuzz\nFizz\n7\n8\nFizz\nBuzz\n11\nFizz\n13\n14\nFizzBuzz",
+          "hidden": true
+        }
+      ]
+    },
+    {
+      "id": "py.max-of-list",
+      "tech": "python",
+      "language": "python",
+      "pool": "practice",
+      "difficulty": 1,
+      "concepts": [
+        "python.lists"
+      ],
+      "title": "Largest number",
+      "statement": "Read a line of space-separated integers and print the largest one without using max().",
+      "starter": "nums = [int(x) for x in input().split()]\n",
+      "tests": [
+        {
+          "input": "3 9 2",
+          "output": "9"
+        },
+        {
+          "input": "-5 -2 -9",
+          "output": "-2",
+          "hidden": true
+        }
+      ]
+    },
+    {
+      "id": "py.char-count",
+      "tech": "python",
+      "language": "python",
+      "pool": "practice",
+      "difficulty": 1,
+      "concepts": [
+        "python.dicts"
+      ],
+      "title": "Count characters",
+      "statement": "Read a word. Using a dictionary, count each character and print 'char:count' lines in alphabetical order of the character.",
+      "starter": "word = input().strip()\ncounts = {}\n",
+      "tests": [
+        {
+          "input": "banana",
+          "output": "a:3\nb:1\nn:2"
+        },
+        {
+          "input": "abc",
+          "output": "a:1\nb:1\nc:1",
+          "hidden": true
+        }
+      ]
+    },
+    {
+      "id": "py.word-frequency",
+      "tech": "python",
+      "language": "python",
+      "pool": "practice",
+      "difficulty": 2,
+      "concepts": [
+        "python.dicts",
+        "python.control-flow"
+      ],
+      "title": "Word frequency",
+      "statement": "Read a line of words. Print each distinct word with its count as 'word count', in order of first appearance.",
+      "starter": "words = input().split()\n",
+      "tests": [
+        {
+          "input": "to be or not to be",
+          "output": "to 2\nbe 2\nor 1\nnot 1"
+        },
+        {
+          "input": "a a a",
+          "output": "a 3",
+          "hidden": true
+        },
+        {
+          "input": "x y",
+          "output": "x 1\ny 1",
+          "hidden": true
+        }
+      ]
+    },
+    {
+      "id": "py.factorial",
+      "tech": "python",
+      "language": "python",
+      "pool": "practice",
+      "difficulty": 1,
+      "concepts": [
+        "python.recursion"
+      ],
+      "title": "Recursive factorial",
+      "statement": "Read n (0 <= n <= 20) and print n! computed with a recursive function.",
+      "starter": "def fact(n):\n    pass\n\nprint(fact(int(input())))\n",
+      "tests": [
+        {
+          "input": "5",
+          "output": "120"
+        },
+        {
+          "input": "0",
+          "output": "1",
+          "hidden": true
+        }
+      ]
+    },
+    {
+      "id": "py.sum-digits",
+      "tech": "python",
+      "language": "python",
+      "pool": "practice",
+      "difficulty": 2,
+      "concepts": [
+        "python.recursion"
+      ],
+      "title": "Recursive digit sum",
+      "statement": "Read a non-negative integer and print the sum of its digits using recursion (no loops).",
+      "starter": "def digit_sum(n):\n    pass\n\nprint(digit_sum(int(input())))\n",
+      "tests": [
+        {
+          "input": "1234",
+          "output": "10"
+        },
+        {
+          "input": "7",
+          "output": "7",
+          "hidden": true
+        }
+      ]
+    },
+    {
+      "id": "py.safe-divide",
+      "tech": "python",
+      "language": "python",
+      "pool": "practice",
+      "difficulty": 2,
+      "concepts": [
+        "python.errors"
+      ],
+      "title": "Safe division",
+      "statement": "Read two lines a and b. Print a // b, or 'error' if either is not an integer or b is zero.",
+      "starter": "a = input()\nb = input()\n",
+      "tests": [
+        {
+          "input": "7\n2",
+          "output": "3"
+        },
+        {
+          "input": "7\n0",
+          "output": "error"
+        },
+        {
+          "input": "x\n2",
+          "output": "error",
+          "hidden": true
+        }
+      ]
+    },
+    {
+      "id": "py.bank-account",
+      "tech": "python",
+      "language": "python",
+      "pool": "practice",
+      "difficulty": 2,
+      "concepts": [
+        "python.oop"
+      ],
+      "title": "Bank account class",
+      "statement": "Implement class Account with deposit(x) and withdraw(x) (refuse if insufficient, printing 'insufficient'). Read commands like 'deposit 50' until 'end', then print the balance.",
+      "starter": "class Account:\n    def __init__(self):\n        self.balance = 0\n\nacc = Account()\n",
+      "tests": [
+        {
+          "input": "deposit 50\nwithdraw 20\nend",
+          "output": "30"
+        },
+        {
+          "input": "withdraw 5\ndeposit 5\nend",
+          "output": "insufficient\n5",
+          "hidden": true
+        }
+      ]
+    },
+    {
+      "id": "py.assess.inventory",
+      "tech": "python",
+      "language": "python",
+      "pool": "assessment",
+      "difficulty": 2,
+      "concepts": [
+        "python.dicts",
+        "python.functions",
+        "python.control-flow"
+      ],
+      "title": "Inventory ledger",
+      "statement": "Read lines 'add ITEM QTY' or 'remove ITEM QTY' until 'end'. Removing more than available sets the item to 0. Then print items with quantity > 0 as 'ITEM QTY' sorted by item name; print 'empty' if none.",
+      "starter": "def main():\n    pass\n\nmain()\n",
+      "tests": [
+        {
+          "input": "add apple 5\nadd pear 2\nremove apple 3\nend",
+          "output": "apple 2\npear 2"
+        },
+        {
+          "input": "add a 1\nremove a 5\nend",
+          "output": "empty",
+          "hidden": true
+        },
+        {
+          "input": "add b 2\nadd a 1\nadd b 3\nend",
+          "output": "a 1\nb 5",
+          "hidden": true
+        }
+      ]
+    },
+    {
+      "id": "py.assess.nested-sum",
+      "tech": "python",
+      "language": "python",
+      "pool": "assessment",
+      "difficulty": 2,
+      "concepts": [
+        "python.recursion",
+        "python.lists"
+      ],
+      "title": "Nested list sum",
+      "statement": "Read a Python-style nested list of integers (e.g. [1,[2,[3]],4]) and print the sum of all integers, using recursion. You may parse with ast.literal_eval.",
+      "starter": "import ast\n\ndata = ast.literal_eval(input())\n",
+      "tests": [
+        {
+          "input": "[1,[2,[3]],4]",
+          "output": "10"
+        },
+        {
+          "input": "[]",
+          "output": "0",
+          "hidden": true
+        },
+        {
+          "input": "[[[[5]]],-5,[1]]",
+          "output": "1",
+          "hidden": true
+        }
+      ]
+    },
+    {
+      "id": "js.reverse-words",
+      "tech": "javascript",
+      "language": "javascript",
+      "pool": "practice",
+      "difficulty": 1,
+      "concepts": [
+        "javascript.arrays-objects"
+      ],
+      "title": "Reverse words",
+      "statement": "Read one line and print the words in reverse order separated by single spaces.",
+      "starter": "const input = require('fs').readFileSync(0, 'utf8').trim();\n",
+      "tests": [
+        {
+          "input": "hello big world",
+          "output": "world big hello"
+        },
+        {
+          "input": "one",
+          "output": "one",
+          "hidden": true
+        }
+      ]
+    },
+    {
+      "id": "js.count-vowels",
+      "tech": "javascript",
+      "language": "javascript",
+      "pool": "practice",
+      "difficulty": 1,
+      "concepts": [
+        "javascript.functions"
+      ],
+      "title": "Count vowels",
+      "statement": "Write a function countVowels(s) and print the number of vowels (a, e, i, o, u, case-insensitive) in the input line.",
+      "starter": "const s = require('fs').readFileSync(0, 'utf8').trim();\nfunction countVowels(s) {\n}\nconsole.log(countVowels(s));\n",
+      "tests": [
+        {
+          "input": "Education",
+          "output": "5"
+        },
+        {
+          "input": "xyz",
+          "output": "0",
+          "hidden": true
+        }
+      ]
+    },
+    {
+      "id": "js.assess.group-anagrams",
+      "tech": "javascript",
+      "language": "javascript",
+      "pool": "assessment",
+      "difficulty": 2,
+      "concepts": [
+        "javascript.arrays-objects",
+        "javascript.functions"
+      ],
+      "title": "Group anagrams",
+      "statement": "Read space-separated words. Group words that are anagrams. Print each group on one line (words in input order, space-separated); order groups by first appearance.",
+      "starter": "const words = require('fs').readFileSync(0, 'utf8').trim().split(/\\s+/);\n",
+      "tests": [
+        {
+          "input": "eat tea tan ate nat bat",
+          "output": "eat tea ate\ntan nat\nbat"
+        },
+        {
+          "input": "abc",
+          "output": "abc",
+          "hidden": true
+        }
+      ]
+    },
+    {
+      "id": "py.diag.even-sum",
+      "tech": "python",
+      "language": "python",
+      "pool": "diagnostic",
+      "difficulty": 1,
+      "concepts": [
+        "python.lists",
+        "python.control-flow"
+      ],
+      "title": "Sum of even numbers",
+      "statement": "You are given a list of whole numbers. Add up only the even numbers (numbers that divide by 2 with no remainder, such as -2, 0, 4) and print the total. If there are no even numbers, print 0.",
+      "starter": "nums = [int(x) for x in input().split()]\n",
+      "tests": [
+        {
+          "input": "1 2 3 4",
+          "output": "6"
+        },
+        {
+          "input": "7 9",
+          "output": "0",
+          "hidden": true
+        },
+        {
+          "input": "-2 10 5",
+          "output": "8",
+          "hidden": true
+        }
+      ],
+      "input_format": "One line of integers separated by spaces.",
+      "output_format": "One integer: the sum of the even numbers.",
+      "constraints": [
+        "1 to 100 numbers",
+        "Each number is between -1000 and 1000",
+        "Negative even numbers count too"
+      ]
+    },
+    {
+      "id": "py.diag.initials",
+      "tech": "python",
+      "language": "python",
+      "pool": "diagnostic",
+      "difficulty": 2,
+      "concepts": [
+        "python.functions"
+      ],
+      "title": "Initials",
+      "statement": "Write a function initials(name) that takes a full name and returns the first letter of each word in upper case, joined together. For example, \"ada lovelace\" becomes \"AL\". Then read one line, call your function on it and print the result.",
+      "starter": "def initials(name):\n    pass\n\nprint(initials(input()))\n",
+      "tests": [
+        {
+          "input": "ada lovelace",
+          "output": "AL"
+        },
+        {
+          "input": "grace brewster murray hopper",
+          "output": "GBMH",
+          "hidden": true
+        },
+        {
+          "input": "x",
+          "output": "X",
+          "hidden": true
+        }
+      ],
+      "input_format": "One line containing a name of one or more words separated by single spaces.",
+      "output_format": "The initials in upper case, with no spaces.",
+      "constraints": [
+        "1 to 10 words",
+        "Words contain only letters",
+        "You must define and use initials(name)"
+      ]
+    },
+    {
+      "id": "js.diag.longest-word",
+      "tech": "javascript",
+      "language": "javascript",
+      "pool": "diagnostic",
+      "difficulty": 1,
+      "concepts": [
+        "javascript.arrays-objects"
+      ],
+      "title": "Longest word",
+      "statement": "You are given a sentence. Find the longest word and print it. If two or more words have the same greatest length, print the one that appears first.",
+      "starter": "const words = require('fs').readFileSync(0, 'utf8').trim().split(/\\s+/);\n",
+      "tests": [
+        {
+          "input": "a quick fox",
+          "output": "quick"
+        },
+        {
+          "input": "ab cd",
+          "output": "ab",
+          "hidden": true
+        },
+        {
+          "input": "aa bb c",
+          "output": "aa",
+          "hidden": true
+        },
+        {
+          "input": "hi there everyone",
+          "output": "everyone",
+          "hidden": true
+        }
+      ],
+      "input_format": "One line of words separated by single spaces.",
+      "output_format": "The longest word.",
+      "constraints": [
+        "1 to 50 words",
+        "Words contain only letters"
+      ]
+    },
+    {
+      "id": "js.diag.clamp",
+      "tech": "javascript",
+      "language": "javascript",
+      "pool": "diagnostic",
+      "difficulty": 2,
+      "concepts": [
+        "javascript.functions"
+      ],
+      "title": "Clamp",
+      "statement": "Write a function clamp(x, lo, hi) that keeps x inside the range lo to hi: if x is smaller than lo return lo, if x is larger than hi return hi, otherwise return x. Read the three numbers, call clamp and print the result.",
+      "starter": "function clamp(x, lo, hi) {\n}\nconst [x, lo, hi] = require('fs').readFileSync(0, 'utf8').trim().split(/\\s+/).map(Number);\nconsole.log(clamp(x, lo, hi));\n",
+      "tests": [
+        {
+          "input": "5 1 3",
+          "output": "3"
+        },
+        {
+          "input": "-4 0 9",
+          "output": "0",
+          "hidden": true
+        },
+        {
+          "input": "2 1 3",
+          "output": "2",
+          "hidden": true
+        },
+        {
+          "input": "5 1 10",
+          "output": "5",
+          "hidden": true
+        },
+        {
+          "input": "-20 -5 5",
+          "output": "-5",
+          "hidden": true
+        },
+        {
+          "input": "99 0 50",
+          "output": "50",
+          "hidden": true
+        }
+      ],
+      "input_format": "One line with three integers x lo hi separated by spaces.",
+      "output_format": "One integer: clamp(x, lo, hi).",
+      "constraints": [
+        "lo is always less than or equal to hi",
+        "Each number is between -10^6 and 10^6",
+        "You must define and use clamp(x, lo, hi)"
+      ]
+    },
+    {
+      "id": "py.diag.word-count",
+      "tech": "python",
+      "language": "python",
+      "pool": "diagnostic",
+      "difficulty": 3,
+      "concepts": [
+        "python.dicts",
+        "python.functions"
+      ],
+      "title": "Most frequent word",
+      "statement": "Write a function most_frequent(words) that returns the word that appears most often in a list. If two words appear the same number of times, return the one that comes first alphabetically. Read one line, split it into words (ignore upper/lower case by converting to lower case), and print the word followed by its count.",
+      "input_format": "One line of words separated by spaces.",
+      "output_format": "The most frequent word in lower case, a space, then how many times it appears.",
+      "constraints": [
+        "1 to 1000 words",
+        "Words contain only letters",
+        "Ties: alphabetically first word wins",
+        "Use a dictionary to count"
+      ],
+      "starter": "def most_frequent(words):\n    # count each word, then pick the winner\n    pass\n\n\nwords = input().lower().split()\n",
+      "tests": [
+        {
+          "input": "the cat and the hat",
+          "output": "the 2"
+        },
+        {
+          "input": "b a b a",
+          "output": "a 2",
+          "hidden": true
+        },
+        {
+          "input": "Hello hello WORLD",
+          "output": "hello 2",
+          "hidden": true
+        },
+        {
+          "input": "solo",
+          "output": "solo 1",
+          "hidden": true
+        }
+      ]
+    },
+    {
+      "id": "js.diag.group-scores",
+      "tech": "javascript",
+      "language": "javascript",
+      "pool": "diagnostic",
+      "difficulty": 3,
+      "concepts": [
+        "javascript.arrays-objects",
+        "javascript.functions"
+      ],
+      "title": "Best average score",
+      "statement": "Each entry is a name and a score, written as name:score. A name can appear more than once. Write a function bestAverage(entries) that groups the scores by name and returns the name with the highest average score. If two names have the same average, return the one that comes first alphabetically. Print the name and its average rounded to 1 decimal place.",
+      "input_format": "One line of entries name:score separated by spaces.",
+      "output_format": "The best name, a space, then its average with exactly one decimal place (for example 7.5).",
+      "constraints": [
+        "1 to 1000 entries",
+        "Scores are integers from 0 to 100",
+        "Ties: alphabetically first name wins",
+        "Use an object or Map to group"
+      ],
+      "starter": "function bestAverage(entries) {\n  // group scores by name, then compare averages\n}\n\nconst line = require(\"fs\").readFileSync(0, \"utf8\").trim();\nconst entries = line.split(\" \").map((e) => e.split(\":\"));\n",
+      "tests": [
+        {
+          "input": "ana:8 ben:6 ana:7",
+          "output": "ana 7.5"
+        },
+        {
+          "input": "zed:5 amy:5",
+          "output": "amy 5.0",
+          "hidden": true
+        },
+        {
+          "input": "kim:10",
+          "output": "kim 10.0",
+          "hidden": true
+        },
+        {
+          "input": "a:1 b:9 a:9 b:1 c:4",
+          "output": "a 5.0",
+          "hidden": true
+        }
+      ]
+    }
   ]
 }

@@ -11,6 +11,8 @@ DIAGNOSTIC_SOLUTIONS = {
     "code.js.diag.clamp": "function clamp(x, lo, hi) { return Math.min(hi, Math.max(lo, x)); }\n"
                           "const [x, lo, hi] = require('fs').readFileSync(0, 'utf8').trim().split(/\\s+/).map(Number);\n"
                           "console.log(clamp(x, lo, hi));\n",
+    "code.py.diag.word-count": 'from collections import Counter\ndef most_frequent(words):\n    c = Counter(words)\n    return min(c, key=lambda w: (-c[w], w))\nwords = input().lower().split()\nw = most_frequent(words)\nprint(w, words.count(w))\n',
+    "code.js.diag.group-scores": 'function bestAverage(entries) {\n  const g = {};\n  for (const [n, s] of entries) (g[n] ??= []).push(Number(s));\n  let best = null;\n  for (const n of Object.keys(g).sort()) {\n    const avg = g[n].reduce((a, b) => a + b, 0) / g[n].length;\n    if (best === null || avg > best[1]) best = [n, avg];\n  }\n  return best;\n}\nconst line = require("fs").readFileSync(0, "utf8").trim();\nconst entries = line.split(" ").map((e) => e.split(":"));\nconst [n, a] = bestAverage(entries);\nconsole.log(n + " " + a.toFixed(1));\n',
 }
 
 

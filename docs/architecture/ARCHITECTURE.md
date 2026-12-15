@@ -2,9 +2,9 @@
 title: Architecture Document for TalentPath
 project: TalentPath
 component: Platform
-document_id: TalentPath-Platform-AD-1.42
-version: "1.42"
-date: 2026-12-08
+document_id: TalentPath-Platform-AD-4.0
+version: "4.0"
+date: 2026-12-15
 company: Virtusa Corporation
 client: Virtusa Jatayu Season 6
 header_company: Team Inspira
@@ -15,56 +15,17 @@ authors:
   - CHIDAMBARAM N
   - SIRANJEEVI E
   - NIVETHIKA P
-  - GANAPATHI M
+  - RAJA GANAPATHI M
 ---
 
 # Document Revisions
 
 | Date | Version | Description | Author |
 |---|---|---|---|
-| 2026-12-07 | 1.0 | First full architecture baseline for the finalized TalentPath scope (four roles, three learning entry options, seven agents). | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
-| 2026-12-08 | 1.1 | Layout aligned with template TMP-AD-AD-5-002; agent worker process and event-log-backed notifications (Sections 4.5, 5.2). | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
-| 2026-12-08 | 1.2 | Grok as main LLM with Gemini as backup (C17); AWS production deployment (4.6, C27); MCP wire protocol (C20); xAPI forwarding to SQL LRS (C23); coding problems in the diagnostic (C07). | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
-| 2026-12-08 | 1.3 | Hybrid keyword + embedding retrieval (C25); Redis Streams retry and replica takeover (C18); Judge0 and Whisper retries and service-fault handling (C11, C26); embeddings service in the deployment (4.6). | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
-| 2026-12-08 | 1.4 | Web client usability: responsive layout for phones and tablets, loading, empty and error states, accessibility, per-screen code loading, one chart style (C01; 2.10, 4.4, 5.4). | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
-| 2026-12-08 | 1.5 | Learning Studio workspace: resizable and collapsible panels, previous/next topic, free-run terminal, Learn / Practice / Quiz / Resources tabs, Assessment Mode lock in the Studio (C10). Web client: light and dark theme, mode switcher for mentors and managers, global search, agent activity screen (C01). | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
-| 2026-12-08 | 1.6 | Self-reported skills are personal: each user adds their own skills from the full catalog with a level and a source (self, certificate, work experience), and saved skills are read back before editing (C06). | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
-| 2026-12-08 | 1.7 | Start learning: each of the three entry options (career role, technology stack, AI recommendation) has its own search box; technologies can be filtered by category; recommended technologies and suggested career roles are shown side by side with a match score; the "About you" card collapses to a one-line summary once saved (C01, C05, C06). | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
-| 2026-12-08 | 1.8 | Independent assessment and viva are proctored in the browser (full screen; copy, paste, drag-and-drop and right-click blocked; leaving the tab, window or full screen recorded and shown with the verification result). The assessment asks for confirmation before it ends, and the viva can be ended early, with unanswered questions scoring zero (C01, C07, C13, C14). | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
-| 2026-12-08 | 1.9 | Learning Studio opens on a home page that shows what is in progress (current goal, active roadmap and its stacks, recently studied topics, earlier goals) with Continue and Resume, instead of jumping straight to a topic (C10). | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
-| 2026-12-08 | 1.10 | Learning Studio layout: the code editor is the centre panel and the learning tasks are on the right; on wide screens the app top bar is hidden in the Studio (Ctrl + K search still works) (C01, C10). | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
-| 2026-12-08 | 1.11 | Narrower navigation sidebar (224 px instead of 256 px) to give pages more room; every link shows its full name on hover (C01). | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
-| 2026-12-08 | 1.12 | Top navigation bar removed on wide screens: mode switcher, search, current goal, theme and notifications moved into the sidebar. In a Studio topic the sidebar folds to an icon rail and an "All progress" button returns to the Studio home (C01, C10). | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
-| 2026-12-08 | 1.13 | Studio home layout: the current goal and the roadmap in progress are shown side by side, with stacks, recently studied topics and earlier goals in columns below (C10). | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
-| 2026-12-08 | 1.14 | Compact page title bar on every screen; the diagnostic and student detail pages have a Back button that returns to the previous screen (C01). | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
-| 2026-12-08 | 1.15 | A learner can follow several goals at once (up to four), each with its own roadmap. The daily study hours are shared between the roadmaps, and a topic needed by two goals is learned once and counts for both. The roadmap page has an Overall tab and one tab per goal; a goal can be stopped and resumed later (C01, C09, C10). | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
-| 2026-12-08 | 1.16 | Studio Resources stay on the topic: retrieval is limited to the topic's technology and its prerequisites, and resources are shown as key points, what the topic builds on, what it leads to and related reading. Questions that contain code show the code as a code block, separate from the question (C01, C07, C10, C25). | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
-| 2026-12-08 | 1.17 | Topic checks: a roadmap topic or checkpoint is marked done only by passing a short check (pass mark 70%) taken without the AI tutor. The check has its own help button; help is recorded and that question earns half credit. The result shows strengths, weaknesses and an AI analysis (C01, C03, C07, C09, C17). | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
-| 2026-12-08 | 1.18 | Studio home in two columns, technology stacks and career roles, each showing its goals and the stacks they include; a stack is shown only once (C10). | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
-| 2026-12-08 | 1.19 | Every assessment (topic check, checkpoint and independent assessment) has its own chatbot. Asking it is allowed, but that attempt is practice: it completes nothing and the independent assessment does not go on to the viva. At the end the doubts asked and the answers given are analysed into strengths and weaknesses, each weak concept is taught again, and the learner retakes it. Only an attempt finished without the chatbot completes the item (C01, C03, C07, C13, C17). Replaces the half-credit rule of 1.17. | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
-| 2026-12-08 | 1.20 | TalentPath logo (the team's hummingbird artwork with a transparent background, and a serif wordmark) in the sidebar and the sign-in page; the browser tab uses a crop of the wings and head on a white rounded tile, so it reads at 16 px on any tab colour (C01). | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
-| 2026-12-08 | 1.21 | Stacks without their own runtime get a Studio editor in a practice language: REST APIs, authentication, SQL (through Python's sqlite3), PostgreSQL, MySQL, FastAPI, Django, testing, security and ML basics in Python; TypeScript and Node.js in JavaScript. Each topic opens with a runnable starter that shows the idea. Stacks used only through their own tools (Git, Docker, cloud, HTML/CSS and others) explain where they are practised (C01, C04, C10, C11). | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
-| 2026-12-08 | 1.22 | The curated tutor used when no model is configured answers the kind of question asked: "how do I write…" gets the approach and a worked example (the topic's starter when it is practised in another language), "what/why" gets an explanation, and it mentions tests only when an exercise is open (C17). | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
-| 2026-12-08 | 1.23 | Independent assessment problems are laid out as questions: the task, how input and output work, and each sample test as Input and Expected output, with a note that hidden tests check other inputs (C01, C07). | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
-| 2026-12-08 | 1.24 | The Assessment & viva page has a Back button (to the previous screen, or the dashboard). The viva page has one to Assessment & viva once the viva is over; while it is open, End viva is the way out (C01, C13). | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
-| 2026-12-09 | 1.25 | The tutor starts each new topic itself: it greets the learner by first name ("Hi Ravi! Let's start Python: Dictionaries"), teaches the idea with an example and hands over the first task. The Learn tab is a full lesson: what you will learn, theory, key points, a worked example (with a step-by-step trace where available), what to watch out for, and "Your task in the editor" with numbered steps (C01, C10, C17). | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
-| 2026-12-09 | 1.26 | Beginner lessons: curated step-by-step lessons (backend/app/data/lessons.json) teach a stack from zero, each step with code, its output and notes; Java basics, OOP and collections are authored first, with a "write it yourself" task and its expected output. 15 authored Java questions replace the single generated one, and the Studio quiz now moves question by question with a final score. The offline tutor (used when no AI model is configured) answers beginner questions from a glossary of terms ("what is syntax?") and the matching lesson step, and never repeats its previous reply (C10, C17). | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
-| 2026-12-14 | 1.27 | The AI tutor teaches (the Learn tab is the reference): every reply follows one structure, Why we use it, Explanation, Example, How it works (line by line), Practice and the matching Learn-tab step; failing code gets What happened, Why it happens, How to fix it (taught on a similar example) and Practice. Replies stay under about 170 words (code not counted), never repeat, and "more" explains the idea another way; the same limits apply to model and offline replies (backend/app/ai/reply_format.py). A reviewed "why we use it" for all 88 topics and 28 beginner terms (backend/app/data/why.json) opens every reply, lesson and Learn tab. A Notes button beside the tutor downloads the topics discussed (this topic or all) as a printable HTML document (GET /api/studio/tutor/notes, backend/app/core/notes_export.py) (C10, C17). | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
-| 2026-12-14 | 1.28 | Sections and checkpoints for every stack: a roadmap splits each technology's topics into sections of 3 to 6 topics (at most about 8 study hours), each closed by a checkpoint (about 6 questions over the section's topics, plus up to 2 coding tasks for a stack that runs in the browser). The next section stays locked until the checkpoint before it is passed (403 `section_locked`). Topic strength in a check comes from answers and doubts together (correct +1, correct after a doubt +0.5, wrong 0, each doubt -0.25, at most -0.5): strong 0.8 or more, needs practice 0.5 or more, weak below. The result shows the three labels, then the chatbot re-teaches every topic that is not strong, one at a time, and the retake asks new questions (including new "why do we use it" questions). The chatbot during a check teaches the idea (Why we use it, Explanation, an unrelated Example), never the answer. The tutor receives only a section pack: the current section's topics and a progress note of up to 5 lines built from data (mastered, weak, asked about before, pace); an earlier topic gets a refresher, a later one "comes in section N". Code: core/roadmap.py, core/topic_check.py, core/help_review.py, core/section_pack.py, CheckPage, RoadmapPage. | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
-| 2026-12-14 | 1.29 | Viva redesign: 15 planned questions in 6 rounds built from the candidate's own submission (understanding 3, code-specific 4, trace the output 2, complexity 2, edge cases and bugs 2, change and concept 2), plus up to 5 follow-ups (a simpler probe after a weak answer, a deeper question after a strong one), so 15 to 20 questions. When a model is configured it writes the questions as JSON (one call, temperature 0.2); the server validates them (rounds and counts, line numbers that exist, rubric of 2 to 4 key ideas, no near-duplicates, no repeats of earlier vivas) and fills any gap from templates that quote the code. Trace questions are marked against the real output of the candidate's program, never a model's answer. Other answers are marked by meaning when a model is configured, otherwise by the key-idea rubric. Round weights 15/25/20/15/15/10; the viva passes at 85% or more with no round below 60%, and this is the viva gate of verification. Below that the candidate sees the round scores, the chatbot re-teaches each weak round, and the viva can be retaken with new questions up to 3 times; after that a mentor review is raised. The viva page shows "Question n of 15 · Round k of 6" and a timer, and the transcript stays editable before sending. Code: core/viva_plan.py (new), core/viva.py, ai/llm.py (viva_questions, viva_mark), POST /api/viva/{id}/retake, VivaPage. | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
-| 2026-12-14 | 1.30 | Step-by-step lessons for all 10 Python and 6 JavaScript topics (backend/app/data/lessons.json), in the format of the Java lessons: an intro, three teaching steps and a Common mistakes step, each with code, its output and notes. Every example with an output was run with Python or Node and its output checked. The runnable editor exercise stays the topic's task. | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
-| 2026-12-14 | 1.31 | Typography: main headings (page titles) use Publico Headline Bold, subheadings and body text use Synthese (Regular for body). Set once in the web client's theme (`--font-heading`, `--font-sans` in frontend/src/index.css). Both are licensed fonts: they are used when installed on the device, otherwise the fallbacks apply (Georgia for headings; Inter or Segoe UI for text). | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
-| 2026-12-14 | 1.32 | Agents and viva retakes: an agent audit (every published event against every subscribed agent) found no missed events; two fixes and one addition. (1) Retraining is added once: the Learning Path Agent adds targeted practice only for weak concepts without open practice, and a reassessment and viva only when none is open; a failed viva retake (`competency.not_met` with `viva_retake`) closes no roadmap item, and `competency.verified` closes every open assessment, viva and retraining item of that technology (new MCP tool `close_verified`). (2) The viva answer and end replies report the latest verification of the assessment, so a passed retake shows as verified. (3) Finishing a topic check or checkpoint publishes `check.finished` with the topics that were not strong; the Coach Agent runs weakness detection on them (interventions and mentor escalation as for other evidence) and the event shows in Agent activity. | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
-| 2026-12-14 | 1.33 | Hosted deployment option (docs/deploy.md): the frontend on Netlify (`netlify.toml`; a build step writes `_redirects` that forward `/api`, `/a2a`, `/mcp` and `/health` to the backend, so the browser calls one origin, and serve the single-page app on every other path), the backend on Render (`render.yaml`, one Docker instance with the agents in-process), PostgreSQL on Supabase (session pooler, port 5432) and Judge0 on a separate VM. New settings: `TALENTPATH_CORS_ORIGINS`, `TALENTPATH_SEED_DEMO` (synthetic demo accounts on or off), `JUDGE0_AUTH_TOKEN` (sent as `X-Auth-Token`) and `VITE_WS_URL` (the frontend's WebSocket address, because Netlify cannot forward WebSockets). The backend listens on `$PORT`, and `postgres://` URLs use the psycopg 3 driver. | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
-| 2026-12-15 | 1.34 | Backend hosting on an Oracle Cloud Always Free VM (Ampere A1, Ubuntu 22.04): `deploy/oracle/` holds a Docker Compose file (the API and Caddy, which obtains and renews the HTTPS certificate for a free `<ip>.sslip.io` name), `setup.sh` (opens the VM firewall, installs Docker, writes `.env` with a generated JWT secret, builds and starts, checks `/health`) and `update.sh` (pull and rebuild). Render stays documented as the alternative. Judge0 images are x86-only, so Judge0 runs separately. CI also runs the backend tests on PostgreSQL 16, and the backend package now includes only `app` and its data files. | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
-| 2026-12-15 | 1.35 | Chosen hosted deployment: the frontend on Vercel (`frontend/vercel.json`: Vite build, rewrites that forward `/api`, `/a2a`, `/mcp` and `/health` to the backend, single-page fallback; `VITE_WS_URL` for the WebSocket), the backend and Judge0 together on one AWS EC2 t3.small in eu-west-1 next to the Supabase database (`deploy/aws/`: Docker Compose with Caddy HTTPS, Judge0 with one worker and memory limits, 4 GB swap, cgroup v1; Judge0 has no public port and requires a token). | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
-| 2026-12-15 | 1.36 | Deployment live: frontend at https://talentpath-rose.vercel.app, backend and Judge0 at https://52-50-216-240.sslip.io on the AWS t3.small; server disk raised to 40 GB gp3 because the Judge0 image does not fit in 20 GB. Checked through the live site: sign-in, Python code run on Judge0, agent activity, WebSocket upgrade. | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
-| 2026-12-15 | 1.37 | Real use instead of demo: invite-only access (administrator role invites managers, mentors and associates and adds colleges; mentors invite their students), privacy notice with recorded consent, forgot-password and hand-over reset links, removing and giving back access, limits on failed sign-ins, Groq as the first AI model backend (Grok and Gemini remain backups), optional email through Resend, demo accounts and open sign-up switched off on the deployment (Section 5.3). | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
-| 2026-12-15 | 1.38 | Stage 2 (POC, being built now) described side by side with Stage 3 (full product): new Section 1.5 Delivery Stages with a comparison table and Figure 8 (Stage 2 deployment); Stage 2 notes in 1.2, the constraints, 2.2, 2.7, 2.8, 2.9, 3.3, 4.1, 4.6, 5.1, 5.2, 5.5 and 5.7; risks R10–R12; Appendix 4 points to the live POC. | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
-| 2026-12-15 | 1.39 | Stage 2 POC: Groq switched on in the live deployment with the model `openai/gpt-oss-120b` (the earlier default is not offered by Groq); first administrator invited. | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
-| 2026-12-15 | 1.40 | Help desk: users raise queries, administrators answer and resolve them on a separate Queries screen; email through SMTP (Gmail app password) for invites, resets and replies; access management split into separate Invite & colleges, Invites and People screens; show/hide button on password fields; plain-language sign-in text; privacy notice version 2026-12-15.2 (queries and email). | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
-| 2026-12-15 | 1.41 | Document brought in line with the build: TalentPath stated as built exclusively for Virtusa (1.1, 1.2, constraints, Section 7); the Administrator role, invites, help desk and Stage terms added to the scope, definitions, reuse table (3.1), logical view (4.2), use cases UC12–UC14 and Figure 3, implementation view (4.4) and expected responses; corrected statements that no longer matched the code (bcrypt instead of passlib, the error types, start-up creating tables instead of running migrations, PostgreSQL tests in CI, agents in the API process in Stage 2). | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
-| 2026-12-15 | 1.42 | Managers invite mentors for the colleges granted to them (capability `mentors.invite`) and manage those mentors (reset link, remove and give back access); new Mentor access screens for managers; `GET /api/invites/scope` gives each inviter the roles and colleges they may invite into (1.1, 3.1, 4.3, 5.3, Appendix 1). | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
+| 2026-12-07 | 1.0 | Review 1 – Architecture baseline. First full architecture for the finalized TalentPath scope: four learning roles, three learning entry options, the adaptive diagnostic, roadmap, three-section Learning Studio, assessment, code-specific viva, verification and the seven cooperating agents (A2A, MCP, xAPI), laid out on template TMP-AD-AD-5-002. | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, RAJA GANAPATHI M |
+| 2026-12-09 | 2.0 | Review 2 – Learning experience and core services. Grok and Gemini model chain, Judge0 runner with retries, Redis Streams bus, hybrid retrieval, xAPI forwarding and the AWS target deployment; the responsive web client and the Learning Studio (editor, tasks, tutor, quiz, resources); personal skill claims; several goals at once; topic checks with their own chatbot; in-browser proctoring of the assessment and viva; step-by-step beginner lessons. | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, RAJA GANAPATHI M |
+| 2026-12-14 | 3.0 | Review 3 – Teaching, checkpoints, viva and agents. Structured tutor replies (Why we use it, Explanation, Example, How it works, Practice) and downloadable notes; sections and checkpoints for every stack with strong / needs practice / weak scoring from answers and doubts; viva redesigned to 15–20 questions in 6 rounds from the candidate's own code with an 85% pass mark; agent audit fixes; lessons for Python and JavaScript; typography. | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, RAJA GANAPATHI M |
+| 2026-12-15 | 4.0 | Review 4 – Stage 2 POC live for real use at Virtusa. Deployed on Vercel, one AWS EC2 server (API, agents, Judge0) and Supabase PostgreSQL; Groq as the live model; invite-only access with an Administrator role, managers inviting mentors and mentors inviting students; privacy consent, password reset, sign-in limits and a help desk with detailed, name-free emails; diagnostic coding items with full problem descriptions, a code editor and difficulty set by the learner's own level; Stage 2 described beside Stage 3 (Section 1.5), references verified, performance measured on the POC (Appendix 2) and POC review findings recorded (Appendix 4). | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, RAJA GANAPATHI M |
 
 **Note:** These documents are strictly for specific Virtusa/client use only. They shall not be shared with an external party other than the client concerned. These documents should always be kept securely and employees shall use reasonable care protecting these documents from unauthorized use or disclosure to a third party. This category also covers client intellectual property where Virtusa has a non-disclosure agreement with the client.
 
@@ -82,15 +43,15 @@ Virtusa Corporation and Team Inspira have reviewed this document and hereby agre
 
 ## 1.1 Purpose
 
-This document provides a comprehensive architectural overview of the **TalentPath** platform, an agentic AI-powered smart learning and skill recommendation system **built exclusively for Virtusa**. It serves Virtusa's associates and managers, and the mentors and students of Virtusa's partner colleges. Only Virtusa grants access: Virtusa administrators invite managers, mentors and associates, managers invite mentors for the colleges they are responsible for, and mentors invite their own students (Section 5.3). There is no public sign-up. It uses several architectural views (logical, use case, implementation, process and deployment) to describe different aspects of the system. It captures and explains the significant architectural decisions made for the system.
+This document provides a comprehensive architectural overview of the **TalentPath** platform, an agentic AI-powered smart learning and skill recommendation system **built exclusively for Virtusa**. It serves Virtusa's managers and associates, and the mentors and students of Virtusa's partner colleges. Only Virtusa grants access: Virtusa administrators invite managers, mentors and associates, managers invite mentors for the colleges they are responsible for, and mentors invite their own students (Section 5.3). There is no public sign-up. It uses several architectural views (logical, use case, implementation, process and deployment) to describe different aspects of the system. It captures and explains the significant architectural decisions made for the system.
 
 The intended readers are the Virtusa Jatayu evaluators, the Team Inspira developers and any engineer who later extends the platform.
 
-This document is prepared by Team Inspira (PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M) for Virtusa Jatayu Season 6 and is kept in the same repository as the source code. Every component named here is linked to its implementation and tests in `docs/architecture/traceability.yaml`, and `scripts/check_sync.py` fails the build when the two drift apart.
+This document is prepared by Team Inspira (PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, RAJA GANAPATHI M) for Virtusa Jatayu Season 6 and is kept in the same repository as the source code. Every component named here is linked to its implementation and tests in `docs/architecture/traceability.yaml`, and `scripts/check_sync.py` fails the build when the two drift apart.
 
 ## 1.2 Scope
 
-TalentPath is one learning engine shared by four learning roles: **Student**, **Mentor**, **Associate** and **Manager**. A fifth role, **Administrator**, is held by Virtusa staff who manage access (colleges, invites, accounts) and answer users' queries; administrators do not use the learning screens. A user starts learning in one of three ways: by choosing a career role, by choosing a technology stack, or by accepting an AI recommendation. From there the platform:
+TalentPath is one learning engine shared by four learning roles: **Manager**, **Associate**, **Mentor** and **Student**. A fifth role, **Administrator**, is held by Virtusa staff who manage access (colleges, invites, accounts) and answer users' queries; administrators do not use the learning screens. A user starts learning in one of three ways: by choosing a career role, by choosing a technology stack, or by accepting an AI recommendation. From there the platform:
 
 - assesses what the user already knows with its own diagnostic assessment;
 - finds technology-level and concept-level gaps;
@@ -99,7 +60,7 @@ TalentPath is one learning engine shared by four learning roles: **Student**, **
 - detects concept-level weaknesses from observed evidence and adapts teaching and the roadmap;
 - verifies competency through an independent coding assessment and a code-specific voice viva;
 - maintains a verified skill profile;
-- gives mentors college-scoped monitoring and gives managers academic analysis, associate analysis and project talent selection;
+- gives managers academic analysis, associate analysis and project talent selection, and gives mentors college-scoped monitoring of their students;
 - lets Virtusa administrators give and remove access, and run a help desk where any user can raise a query and get a reply.
 
 **In scope:** everything listed above, the seven cooperating agents, role-based and college-scoped access control, invite-only access managed by Virtusa, the help desk, and analytics for every role.
@@ -151,18 +112,18 @@ All workforce, college and student records in the delivered system are **clearly
 
 ## 1.4 References
 
-| # | Title | Identifier / Version | Source |
-|---|---|---|---|
-| R1 | TalentPath — Finalized Project Idea | Team Inspira, Jatayu S6 | Project repository `docs/idea.md` |
-| R2 | Architecture Document Template | TMP-AD-AD-5-002 | Virtusa Corporation |
-| R3 | Agent2Agent (A2A) Protocol Specification | current public draft | a2a-protocol.org |
-| R4 | Model Context Protocol Specification | current release | modelcontextprotocol.io |
-| R5 | Experience API (xAPI) Specification | 1.0.3 | github.com/adlnet/xAPI-Spec |
-| R6 | ESCO Classification | v1.2 | esco.ec.europa.eu |
-| R7 | O*NET Database | 29.x | onetcenter.org |
-| R8 | Judge0 CE Documentation | 1.13 | judge0.com |
-| R9 | FastAPI Documentation | 0.11x | fastapi.tiangolo.com |
-| R10 | Implementation traceability matrix | living | `docs/architecture/traceability.yaml` |
+| Reference No | Title | Identifier / Version | Source | Verification (2026-12-15) |
+|---|---|---|---|---|
+| R1 | TalentPath — Finalized Project Idea | Team Inspira, Jatayu S6 | Project repository `docs/idea.md` | Present in the repository |
+| R2 | Architecture Document Template | TMP-AD-AD-5-002 | Virtusa Corporation | Layout of this document follows it |
+| R3 | Agent2Agent (A2A) Protocol Specification | 0.3.0 as implemented (`protocolVersion` in the Agent Cards) | a2a-protocol.org | Version 1.0 is now published; moving to it is Stage 3 work |
+| R4 | Model Context Protocol Specification | 2025-06-18 as implemented (`initialize` reply) | modelcontextprotocol.io | 2025-11-25 is the current release; 2025-06-18 remains a valid earlier revision |
+| R5 | Experience API (xAPI) Specification | 1.0.3 | github.com/adlnet/xAPI-Spec | Statements follow 1.0.3 verbs and structure |
+| R6 | ESCO Classification | v1.2 | esco.ec.europa.eu | v1.2 (minor update v1.2.1 available); used to inform the authored catalog, not imported |
+| R7 | O*NET Database | 29.x | onetcenter.org | Current release is 31.0; used to inform the authored catalog, not imported |
+| R8 | Judge0 CE Documentation | 1.13.1 | judge0.com | The version running in the Stage 2 deployment |
+| R9 | FastAPI Documentation | 0.165 or later (0.168.1 in the Stage 2 deployment) | fastapi.tiangolo.com | Checked in the running container |
+| R10 | Implementation traceability matrix | living | `docs/architecture/traceability.yaml` | Checked by `scripts/check_sync.py` on every change |
 
 ## 1.5 Delivery Stages
 
@@ -193,7 +154,7 @@ Both stages run the **same code**: the same learning loop, the same seven agents
 | Secrets | `.env` file on the server, never in Git | AWS Secrets Manager |
 | Logs and monitoring | Container logs on the server | Amazon CloudWatch logs and metrics |
 | Backups | None scheduled yet | Automated RDS backups and point-in-time recovery |
-| Capacity | A pilot group; one code run at a time; not load-tested | About 5,000 active learners (Section 2.2) |
+| Capacity | A pilot group; one code run at a time; single-user timings measured (Appendix 2), not load-tested | About 5,000 active learners (Section 2.2) |
 | Availability | One server, no redundancy; containers restart automatically | 99.5% target (Section 2.8) |
 | Cost | AWS free plan credits and free tiers of Vercel, Supabase and Groq | Pay-as-you-go AWS services |
 
@@ -278,7 +239,7 @@ These are targets, and they are verified in Appendix 2.
 | Viva turn (STT + question generation) | p95 < 5 s |
 | Manager candidate ranking (1,000 associates) | < 1 s |
 
-> **Stage 2 POC:** these targets are for Stage 3 and have not been measured on the POC. With one Judge0 worker, code runs queue when several learners run code at the same moment.
+> **Stage 2 POC:** these targets are for Stage 3. The POC was measured on 2026-12-15 (Appendix 2): every target except manager candidate ranking with 1,000 associates is met on the single t3.small server. With one Judge0 worker, code runs queue when several learners run code at the same moment.
 
 ## 2.10 Any Other Critical Goals Applicable
 
@@ -377,7 +338,7 @@ Each layer handles one well-defined area of the application.
 **The learning loop**, from start to finish:
 
 1. **Entry:** Role / Technology / Recommendation → **Skill profiling:** claimed skills decide what to assess.
-2. **Diagnostic assessment:** the measured results decide what to teach → **Gap analysis** at technology and concept level.
+2. **Diagnostic assessment:** questions start at the level the learner rated themselves (new to it and beginner start easy, intermediate in the middle, advanced at the hardest) and move up after a correct answer and down after a wrong one; "I haven't learned this yet" records the topic as not known instead of a guess. A learner new to a technology gets a coding task only after a correct answer, and the coding task (with a full description, input and output format, rules, examples and a code editor) is chosen at their current level. The measured results decide what to teach → **Gap analysis** at technology and concept level.
 3. **Roadmap:** prerequisite graph combined with the available time → **Learning Studio:** Tutor + Tasks + Editor sharing one context.
 4. **Weakness detection** from evidence → **adaptive intervention and roadmap change** → reassessment.
 5. **Independent assessment** → **code-specific viva** → **verification**.
@@ -623,11 +584,11 @@ The EC2 instance is a t3.small with a 40 GB disk (the Judge0 image does not fit 
 
 **Access is given, not taken (invite-only):** on a real deployment (`TALENTPATH_OPEN_SIGNUP=false`, `TALENTPATH_SEED_DEMO=false`) nobody signs up openly. A Virtusa **administrator** (role `admin`, capability `admin.manage`, no learning screens) adds colleges and invites managers (with their college grants), mentors (with their college), associates and other administrators. A **manager** invites mentors, only for the colleges granted to them (capability `mentors.invite`), and can create reset links for, remove and give back access to the mentors of those colleges. A **mentor** invites the students of their own college (capability `students.invite`). An invite is a one-time link valid for 7 days; the person sets their name and password and must accept the privacy notice (a `ConsentRecord` stores the notice version). The first administrator is created on the server with `python -m app.admin_cli invite-admin EMAIL`. Code: `core/accounts.py`, `api/routes/admin.py`.
 
-**Account recovery and removal:** "Forgot password" emails a one-time reset link (60 minutes) when email (Resend) is configured, and gives the same answer whether or not the address has an account. An administrator (any account) or a mentor (their students) can also create a reset link to hand over. They can remove and give back access (`AccountStatus`); a removed account is refused at sign-in and on every request. Only SHA-256 hashes of invite and reset tokens are stored.
+**Account recovery and removal:** "Forgot password" emails a one-time reset link (60 minutes) when email is configured, and gives the same answer whether or not the address has an account. An administrator (any account) or a mentor (their students) can also create a reset link to hand over. They can remove and give back access (`AccountStatus`); a removed account is refused at sign-in and on every request. Only SHA-256 hashes of invite and reset tokens are stored.
 
 **Help desk:** every signed-in user except administrators can raise a query (account, learning, assessment, technical or other) on the Help & queries screen and follow the conversation there. Administrators see all queries on a separate Queries screen, filter them by status (open, answered, resolved), reply and resolve them. A reply from an administrator sets the query to *answered*; a reply from the user re-opens it; the user can mark it resolved. Administrators are emailed about new queries and the user about each reply. Code: `core/queries.py`, `api/routes/queries.py`, tables `SupportQuery` and `SupportMessage`.
 
-**Email:** invites, password reset links and help-desk replies are sent through an SMTP server (in Stage 2, Gmail with an app password, port 587 with STARTTLS) or through Resend. A failed send never blocks the action: the invite or reset link is still shown to the administrator or mentor to hand over (`core/mailer.py`).
+**Email:** invites, password reset links and help-desk replies are sent through an SMTP server (in Stage 2, Gmail with an app password, port 587 with STARTTLS) or through Resend. Every email describes TalentPath and the next step in detail (for an invite: what the role can do, how to join, the link's validity and how to keep it private) and names no person: neither the inviter, an administrator nor the recipient appears in it, only the role (`core/emails.py`). A failed send never blocks the action: the invite or reset link is still shown to the administrator, manager or mentor to hand over (`core/mailer.py`).
 
 **Sign-in attempt limits:** failed sign-ins are limited to 5 a minute per email and 20 a minute per client address; forgot-password, reset and invite links are limited per address too (`api/ratelimit.py`, in-process, enough for one instance).
 
@@ -699,7 +660,7 @@ The EC2 instance is a t3.small with a 40 GB disk (the Judge0 image does not fit 
 | R11 | Stage 2 free tiers end or limit use | The AWS free plan credits last up to 6 months; Vercel's Hobby plan is for non-commercial use | Track the AWS credit balance; move the web client to Vercel Pro or CloudFront before wider company use |
 | R12 | Real personal data in the Stage 2 pilot | Privacy breach | Invite-only access, privacy notice with recorded consent, college scoping, removing access, limited sign-in attempts, hashed passwords and link tokens |
 
-**Current implementation limitations** (kept in step with the code by `scripts/check_sync.py`):
+**Current implementation limitations** (kept in step with the code by `scripts/check_sync.py`). Every status below was checked on 2026-12-15 against the code, the automated tests (146 backend, 12 browser) and the live Stage 2 deployment:
 
 <!-- BEGIN:STATUS -->
 | ID | Component | Status | Limitation / note |
@@ -710,11 +671,11 @@ The EC2 instance is a t3.small with a 40 GB disk (the Judge0 image does not fit 
 | C04 | Catalog & knowledge graph | partial | Catalog is authored seed data informed by ESCO/O*NET; automated ESCO/O*NET import is planned. |
 | C05 | Recommendation (entry option 3) | implemented | — |
 | C06 | Skill profile & concept mastery | implemented | — |
-| C07 | Assessment engine (adaptive diagnostic, independent assessment) | partial | Coding items (in the diagnostic and in practical verification) cover the executable technologies, Python and JavaScript; other technologies are assessed with option items only. |
+| C07 | Assessment engine (adaptive diagnostic, independent assessment) | partial | Coding items (in the diagnostic, at three levels, and in practical verification) run for the executable technologies, Python and JavaScript; other technologies, including Java, are assessed with option items only. |
 | C08 | Gap analysis | implemented | — |
 | C09 | Roadmap scheduler | implemented | — |
 | C10 | Learning Studio shared context | implemented | — |
-| C11 | Code runner | partial | The Judge0 adapter is tested against a stand-in Judge0 and runs against a real Judge0 1.13.1 in the Stage 2 deployment (checked by hand, not by an automated test); one Judge0 worker. |
+| C11 | Code runner | partial | The automated tests use a stand-in Judge0; the real Judge0 1.13.1 runs in the Stage 2 deployment and was measured there on 2026-12-15 (scripts/perf_check.py, Appendix 2), but no CI test runs against it; one Judge0 worker, so code runs queue under load. |
 | C12 | Weakness detection | implemented | — |
 | C13 | Viva engine | implemented | — |
 | C14 | Verification | implemented | — |
@@ -730,7 +691,7 @@ The EC2 instance is a t3.small with a 40 GB disk (the Judge0 image does not fit 
 | C24 | Real-time channel (WebSocket) | implemented | — |
 | C25 | Content retrieval (RAG) | partial | Hybrid retrieval is tested with the hashing embedder and a stand-in embedding service; it has not yet run against the BGE-M3 service. Similarity is computed in the application over the curated corpus; a pgvector index is planned for when content grows beyond it. |
 | C26 | Speech services | partial | Browser TTS and browser speech recognition work; the Whisper adapter (retry, limits, errors) is tested against a stand-in service, not yet a real Whisper server. |
-| C27 | Cloud deployment (AWS) | planned | Stage 2 runs on one AWS EC2 instance with Docker Compose (deploy/aws) and the web client on Vercel. The Stage 3 AWS layout (ECS, RDS, ElastiCache, CloudFront, Secrets Manager) is designed; its infrastructure-as-code is not written. |
+| C27 | Cloud deployment (AWS) | partial | Stage 2 runs live on one AWS EC2 instance with Docker Compose (deploy/aws) and the web client on Vercel. The Stage 3 AWS layout (ECS, RDS, ElastiCache, CloudFront, Secrets Manager) is designed; its infrastructure-as-code is not written. |
 | A1 | Skill Profiling Agent | implemented | — |
 | A2 | Role and Gap Analysis Agent | implemented | — |
 | A3 | Learning Path Agent | implemented | — |
@@ -780,7 +741,30 @@ The EC2 instance is a t3.small with a 40 GB disk (the Judge0 image does not fit 
 
 ## 2. Performance Bounds
 
-See the targets in Section 2.9. Measurement method: Locust load test against the Compose deployment with 500 simulated learners. AI latency is measured separately with Grok and Gemini configured. Results will be recorded here after the performance test run.
+The targets are in Section 2.9. Stage 3 verification will be a Locust load test against the Stage 3 deployment with 500 simulated learners. The Stage 2 POC has been measured for single-user response times as follows.
+
+**Stage 2 measurement**
+
+| Item | Value |
+|---|---|
+| Date and time | 2026-12-15, 09:21:17 to 09:21:44 UTC (server run, **27.1 s**); 09:21:52 to 09:22:46 UTC (network run, **54 s**) |
+| Server | The live AWS EC2 t3.small (2 vCPU, 2 GB memory, 4 GB swap), eu-west-1, inside the running API container (Python 3.12, FastAPI 0.168.1) |
+| Code execution and AI | The live Judge0 1.13.1 (one worker) and Groq `openai/gpt-oss-120b` |
+| Data | A throwaway SQLite database with synthetic demo data and 1,000 synthetic associates, deleted afterwards; the live Supabase data was not touched |
+| Method | `scripts/perf_check.py`: each operation repeated *n* times one after another (one user, no concurrent load); network times measured with `curl` from a client in India |
+
+| Operation | Target (Section 2.9) | n | p50 | p95 | Result |
+|---|---|---|---|---|---|
+| Non-AI API request (`GET /api/me`), in the server | p95 < 300 ms | 100 | 8 ms | 9 ms | Met |
+| Non-AI API request (`GET /api/catalog`), in the server | p95 < 300 ms | 100 | 12 ms | 18 ms | Met |
+| Non-AI API request through Vercel from India (`/api/public-config`) | p95 < 300 ms | 30 | 244 ms | 278 ms | Met (mostly network distance to eu-west-1) |
+| AI Tutor reply (full reply, not streamed) | p95 < 4 s | 5 | 0.84 s | 1.15 s | Met |
+| Code execution with test cases (Judge0, 2 tests) | p95 < 5 s | 10 | 0.39 s | 1.97 s | Met |
+| Roadmap generation after the diagnostic | < 2 s | 10 | 25 ms | 34 ms | Met |
+| Viva turn, server part (model marks the answer; speech-to-text runs in the browser) | p95 < 5 s | 5 | 0.34 s | 0.38 s | Met |
+| Manager candidate ranking (1,000 associates) | < 1 s | 5 | 1.54 s | 1.86 s | **Not met** on the POC server |
+
+**Findings:** response times are well within the targets for one user. Candidate ranking reads each associate's skills one by one; on the 2-vCPU POC server this takes 1.5 to 1.9 s for 1,000 associates. The fix is to load the verified skills and claims for all associates in one query each (Stage 3, or earlier if the pilot grows). Concurrent load has not been tested on the POC: with one Judge0 worker, code runs from several learners wait in a queue.
 
 ## 3. Identification of Critical Components
 
@@ -795,7 +779,25 @@ These components need particular attention during testing:
 
 ## 4. Review Comments on Architectural POC
 
-The Stage 2 proof of concept is live at `https://talentpath-rose.vercel.app` as an invite-only pilot (Section 1.5 and the Stage 2 part of Section 4.6). It runs the full loop with real Judge0 code execution on PostgreSQL, the curated tutor (Groq when its key is set), and the critical components are covered by automated tests that run on every change. Review comments will be recorded here after the Jatayu review.
+The Stage 2 proof of concept is live at `https://talentpath-rose.vercel.app` as an invite-only pilot for Virtusa (Section 1.5 and the Stage 2 part of Section 4.6). The comments below come from building, deploying and running the POC itself: what the POC showed about the architecture, and what was done about it.
+
+| No | Area | What the POC showed | Action taken | Status |
+|---|---|---|---|---|
+| 1 | Code execution (C11) | Judge0's image did not fit on a 20 GB server disk, and Judge0 1.13 needs cgroup v1 on Ubuntu 22.04 | Disk raised to 40 GB; cgroup v1 set in the server setup script (`deploy/aws`) | Resolved |
+| 2 | Code execution (C11) | Judge0 images are built for x86 only, so a free ARM server (Oracle Always Free) cannot run them | Backend and Judge0 placed together on one x86 AWS t3.small | Resolved |
+| 3 | Code execution (C11) | A 2 GB server can run only one Judge0 worker; code runs queue under load | One worker with memory limits and 4 GB swap; Stage 3 moves Judge0 to an Auto Scaling group | Accepted for the pilot |
+| 4 | Persistence (C22) | Supabase's transaction pooler (port 6543) hangs with the application's connection handling | The session pooler (port 5432) is used | Resolved |
+| 5 | Persistence (C22) | Tables are created at start-up; there are no scheduled backups | Recorded as risk R10; Stage 3 uses Alembic migrations and RDS backups | Open (Stage 3) |
+| 6 | Build and CI | The backend package failed to install on the hosting platform because the package folder was ambiguous; tests had only run on SQLite | Package limited to `app` and its data files; CI also runs every backend test on PostgreSQL 16 | Resolved |
+| 7 | AI model (C17) | The planned Groq model was not offered by Groq | Models available to the key were tried; `openai/gpt-oss-120b` gave the best answer in about one second and is the default | Resolved |
+| 8 | Web hosting | Static hosts (Netlify, Vercel) forward HTTP but not WebSockets | The web client opens the WebSocket directly to the backend (`VITE_WS_URL`) | Resolved |
+| 9 | Agents (C21) | An audit of every event against every agent found repeated retraining items after failed viva retakes, an outdated "not verified" result after a passed retake, and topic checks that did not reach the agents | Retraining added once and closed on verification; latest verification shown; `check.finished` event added | Resolved |
+| 10 | Viva (C13) | Five planned questions were too few to tell understanding from a copied solution | 15 planned questions in 6 rounds plus up to 5 follow-ups, trace answers checked against the real program output, 85% pass mark | Resolved |
+| 11 | Diagnostic (C07) | Coding items showed only a one-line task and a plain text box, and the same questions were asked whatever the learner's level | Full problem description, input and output format, rules and examples, a code editor, level-based difficulty, an Advanced coding task, and "I haven't learned this yet" | Resolved |
+| 12 | Access and data (C03) | Demo accounts and open sign-up were not acceptable once real people used the POC | Invite-only access by Virtusa, privacy consent, sign-in limits, demo data removed from the live database | Resolved |
+| 13 | Email | Emails must describe TalentPath, not the people who sent them | Detailed, role-based email texts that name no person | Resolved |
+| 14 | Performance | Single-user timings meet the targets except candidate ranking over 1,000 associates (Appendix 2) | Batch loading of skills is planned | Open |
+| 15 | Hosting cost | The AWS free plan credits last up to 6 months, and Vercel's Hobby plan is for non-commercial use | Recorded as risk R11 | Open (decision before wider use) |
 
 ## 5. Justification of Changes to Existing Architecture (Optional)
 

@@ -13,7 +13,7 @@ from app.api.deps import current_user, get_db, get_runtime
 from app.api.ratelimit import RateLimiter, client_ip, get_limiter
 from app.api.security import Unauthorized, create_token, hash_password, verify_password
 from app.config import settings
-from app.core import accounts, mailer, profiling
+from app.core import accounts, emails, mailer, profiling
 from app.core.errors import Conflict, Forbidden, Invalid
 from app.db.models import College, SkillClaim, User
 
@@ -134,10 +134,7 @@ def forgot(body: ForgotIn, request: Request, db: Session = Depends(get_db),
     if u is not None and settings.email_enabled and not accounts.is_disabled(db, u.id):
         raw = accounts.create_reset(db, u)
         db.commit()
-        mailer.send(u.email, "Reset your TalentPath password",
-                    f"Hello {u.name},\n\nOpen this link to choose a new password (valid for "
-                    f"{settings.reset_minutes} minutes):\n{accounts.reset_link(raw)}\n\n"
-                    "If you did not ask for this, ignore this email.")
+        mailer.send(u.email, *emails.password_reset(accounts.reset_link(raw)))
     return {"email_enabled": settings.email_enabled}
 
 

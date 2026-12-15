@@ -22,7 +22,7 @@ components:
     name: Authentication & RBAC (college scope, Assessment Mode lock)
     section: "5.3"
     status: implemented
-    code: [backend/app/core/access.py, backend/app/api/security.py, backend/app/core/accounts.py, backend/app/api/routes/admin.py, backend/app/api/ratelimit.py, backend/app/core/mailer.py, backend/app/admin_cli.py, backend/app/core/queries.py, backend/app/api/routes/queries.py, frontend/src/pages/access/]
+    code: [backend/app/core/access.py, backend/app/api/security.py, backend/app/core/accounts.py, backend/app/api/routes/admin.py, backend/app/api/ratelimit.py, backend/app/core/mailer.py, backend/app/core/emails.py, backend/app/admin_cli.py, backend/app/core/queries.py, backend/app/api/routes/queries.py, frontend/src/pages/access/]
     tests: [backend/tests/test_access_policy.py, backend/tests/test_topic_checks.py, backend/tests/test_accounts.py, backend/tests/test_queries.py, frontend/e2e/journeys.spec.ts]
   - id: C04
     name: Catalog & knowledge graph
@@ -47,7 +47,7 @@ components:
     name: Assessment engine (adaptive diagnostic, independent assessment)
     section: "4.2"
     status: partial
-    limitation: Coding items (in the diagnostic and in practical verification) cover the executable technologies, Python and JavaScript; other technologies are assessed with option items only.
+    limitation: Coding items (in the diagnostic, at three levels, and in practical verification) run for the executable technologies, Python and JavaScript; other technologies, including Java, are assessed with option items only.
     code: [backend/app/core/assessment.py, backend/app/data/questions.json, backend/app/data/problems.json, frontend/src/pages/DiagnosticPage.tsx, frontend/src/pages/AssessmentPage.tsx, frontend/src/components/Proctor.tsx, frontend/src/components/QuestionText.tsx, backend/app/core/topic_check.py, backend/app/core/help_review.py, backend/app/api/routes/checks.py, frontend/src/pages/CheckPage.tsx]
     tests: [backend/tests/test_learning_journey.py, backend/tests/test_verification_flow.py, backend/tests/test_diagnostic_coding.py, backend/tests/test_proctoring.py, backend/tests/test_topic_checks.py, frontend/e2e/journeys.spec.ts]
   - id: C08
@@ -72,7 +72,7 @@ components:
     name: Code runner
     section: "5.7"
     status: partial
-    limitation: The Judge0 adapter is tested against a stand-in Judge0 and runs against a real Judge0 1.13.1 in the Stage 2 deployment (checked by hand, not by an automated test); one Judge0 worker.
+    limitation: The automated tests use a stand-in Judge0; the real Judge0 1.13.1 runs in the Stage 2 deployment and was measured there on 2026-12-15 (scripts/perf_check.py, Appendix 2), but no CI test runs against it; one Judge0 worker, so code runs queue under load.
     code: [backend/app/core/code_runner.py]
     tests: [backend/tests/test_code_runner.py, backend/tests/test_service_adapters.py]
   - id: C12
@@ -174,9 +174,10 @@ components:
   - id: C27
     name: Cloud deployment (AWS)
     section: "4.6"
-    status: planned
-    limitation: Stage 2 runs on one AWS EC2 instance with Docker Compose (deploy/aws) and the web client on Vercel. The Stage 3 AWS layout (ECS, RDS, ElastiCache, CloudFront, Secrets Manager) is designed; its infrastructure-as-code is not written.
-    code: [docker-compose.yml, backend/Dockerfile, frontend/Dockerfile, deploy/aws/docker-compose.yml, deploy/aws/server-setup.sh, frontend/vercel.json]
+    status: partial
+    limitation: Stage 2 runs live on one AWS EC2 instance with Docker Compose (deploy/aws) and the web client on Vercel. The Stage 3 AWS layout (ECS, RDS, ElastiCache, CloudFront, Secrets Manager) is designed; its infrastructure-as-code is not written.
+    code: [docker-compose.yml, backend/Dockerfile, frontend/Dockerfile, deploy/aws/docker-compose.yml, deploy/aws/server-setup.sh, frontend/vercel.json, scripts/perf_check.py]
+    tests: [backend/tests/test_deploy_config.py]
 
 agents:
   - id: A1
