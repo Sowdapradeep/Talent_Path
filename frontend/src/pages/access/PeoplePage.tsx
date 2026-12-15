@@ -92,7 +92,35 @@ function BulkResultBox({ result, onClose }: { result: BulkResult; onClose: () =>
   );
 }
 
-/** A manager's colleges as chips; Edit opens a checklist with Save and Cancel. */
+/** Pick colleges with a drop-down (like Role); each chosen college shows as a chip that can be removed. */
+function CollegePicker({ id, value, colleges, onChange }: { id?: string; value: number[]; colleges: College[]; onChange: (ids: number[]) => void }) {
+  const left = colleges.filter((c) => !value.includes(c.id));
+  return (
+    <div className="space-y-2">
+      <Select id={id} value="" data-testid="college-picker"
+        onChange={(e) => { const v = Number(e.target.value); if (v) onChange([...value, v]); }}>
+        <option value="">{left.length ? (value.length ? "Add another college…" : "Choose a college…") : "All colleges added"}</option>
+        {left.map((c) => <option key={c.id} value={c.id}>{c.name}{c.city ? `, ${c.city}` : ""}</option>)}
+      </Select>
+      {value.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {value.map((cid) => {
+            const c = colleges.find((x) => x.id === cid);
+            return (
+              <span key={cid} className="inline-flex items-center gap-1 rounded-full bg-brand-50 py-0.5 pl-2.5 pr-1 text-sm text-brand-800 dark:bg-brand-900/40 dark:text-brand-200">
+                {c?.name ?? `College ${cid}`}
+                <button type="button" aria-label={`Remove ${c?.name ?? "college"}`} className="rounded-full p-0.5 hover:bg-white/70"
+                  onClick={() => onChange(value.filter((x) => x !== cid))}><X size={12} aria-hidden /></button>
+              </span>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** A manager's colleges as chips; Edit opens the same drop-down picker with Save and Cancel. */
 function ManagerColleges({ ids, colleges, onSave }: { ids: number[]; colleges: College[]; onSave: (ids: number[]) => Promise<void> }) {
   const [editing, setEditing] = useState(false);
   const [picked, setPicked] = useState<number[]>(ids);
@@ -110,15 +138,7 @@ function ManagerColleges({ ids, colleges, onSave }: { ids: number[]; colleges: C
   return (
     <div className="space-y-2 rounded-md border border-brand-200 bg-white p-2 dark:bg-slate-900" data-no-row>
       <div className="text-xs font-medium text-slate-600">Colleges this manager is responsible for</div>
-      <div className="max-h-40 space-y-1 overflow-auto">
-        {colleges.map((c) => (
-          <label key={c.id} className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={picked.includes(c.id)}
-              onChange={(e) => setPicked((x) => e.target.checked ? [...x, c.id] : x.filter((y) => y !== c.id))} />
-            {c.name}{c.city ? <span className="text-xs text-slate-500">, {c.city}</span> : null}
-          </label>
-        ))}
-      </div>
+      <CollegePicker value={picked} colleges={colleges} onChange={setPicked} />
       <div className="flex gap-2">
         <Button size="sm" loading={busy} onClick={async () => { setBusy(true); try { await onSave(picked); setEditing(false); } finally { setBusy(false); } }}>Save</Button>
         <Button size="sm" variant="ghost" onClick={() => setEditing(false)}>Cancel</Button>
@@ -325,17 +345,9 @@ export default function PeoplePage({ view = "invite" }: { view?: PeopleView }) {
                 </div>
               )}
               {isAdmin && role === "manager" && (
-                <fieldset className="space-y-1">
-                  <legend className="text-sm font-medium text-slate-700">Colleges this manager can see</legend>
-                  {colleges.length === 0 && <p className="text-xs text-slate-500">Add a college first.</p>}
-                  {colleges.map((c) => (
-                    <label key={c.id} className="flex items-center gap-2 text-sm">
-                      <input type="checkbox" checked={grants.includes(c.id)}
-                        onChange={(e) => setGrants((g) => e.target.checked ? [...g, c.id] : g.filter((x) => x !== c.id))} />
-                      {c.name}
-                    </label>
-                  ))}
-                </fieldset>
+                <Field label="Colleges this manager can see" hint={colleges.length === 0 ? "Add a college first." : "Choose one or more colleges."}>{(id) => (
+                  <CollegePicker id={id} value={grants} colleges={colleges} onChange={setGrants} />
+                )}</Field>
               )}
               <ErrorNote error={inviteError} />
               <Button loading={inviteBusy} data-testid="send-invite"><Mail size={14} aria-hidden /> {many ? `Send ${bulkCount || ""} invites`.replace("  ", " ") : "Send invite"}</Button>
