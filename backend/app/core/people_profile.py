@@ -23,8 +23,8 @@ def _when(dt) -> str | None:
 
 
 def profile(db: Session, viewer: User, target: User) -> dict:
-    own_admin = viewer.role == "admin" and viewer.id == target.id
-    if not (own_admin or accounts.can_manage(db, viewer, target)):
+    # everyone may open their own profile; others only for the people they manage
+    if not (viewer.id == target.id or accounts.can_manage(db, viewer, target)):
         raise Forbidden("You can open the profiles of the people you manage only", code="out_of_scope")
     college = db.get(College, target.college_id) if target.college_id else None
     invite = db.scalar(select(Invite).where(Invite.accepted_user_id == target.id).order_by(Invite.id.desc()))

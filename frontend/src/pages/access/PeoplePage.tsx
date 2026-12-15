@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
-import { Copy, Download, KeyRound, Mail, Upload, UserX, UserCheck, Users, X } from "lucide-react";
+import { Link, useNavigate } from "react-router-dom";
+import { ChevronRight, Copy, Download, Eye, KeyRound, Mail, Upload, UserX, UserCheck, Users, X } from "lucide-react";
 import { PageHeader, pageBody } from "@/components/Layout";
 import { Button } from "@/components/ui/button";
 import { Badge, Card, CardBody, CardHeader, Empty, ErrorNote, Field, Input, Select, Spinner, Textarea } from "@/components/ui/primitives";
@@ -112,6 +112,7 @@ export default function PeoplePage({ view = "invite" }: { view?: PeopleView }) {
   const { user } = useAuth();
   const toast = useToast();
   const isAdmin = user?.role === "admin";
+  const navigate = useNavigate();
   const who: Who = user?.role === "admin" ? "admin" : user?.role === "manager" ? "manager" : "mentor";
   const [scope, setScope] = useState<{ roles: string[]; colleges: { id: number; name: string; city: string }[] } | null>(null);
   const [colleges, setColleges] = useState<College[]>([]);
@@ -356,7 +357,7 @@ export default function PeoplePage({ view = "invite" }: { view?: PeopleView }) {
       </Card>}
 
       {view === "people" && <Card>
-        <CardHeader title={who === "admin" ? "People" : who === "manager" ? "Associates & mentors" : "My students"} subtitle="Select a name to open their profile. Create a password reset link, or remove and give back access." />
+        <CardHeader title={who === "admin" ? "People" : who === "manager" ? "Associates & mentors" : "My students"} subtitle="Select a person (or View profile) to open their profile. Create a password reset link, or remove and give back access." />
         <CardBody>
           {people === null ? <Spinner /> : people.length === 0 ? <Empty>No one has joined yet.</Empty> : (
             <div className="overflow-x-auto">
@@ -364,8 +365,19 @@ export default function PeoplePage({ view = "invite" }: { view?: PeopleView }) {
                 <thead className="text-xs uppercase text-slate-500"><tr><th className="py-2 pr-3">Name</th><th className="pr-3">Role</th><th className="pr-3">College</th><th className="pr-3">Access</th><th /></tr></thead>
                 <tbody className="divide-y divide-slate-100">
                   {people.map((p) => (
-                    <tr key={p.id} className={p.disabled ? "text-slate-400" : undefined}>
-                      <td className="py-2 pr-3"><Link to={`/people/${p.id}`} className="font-medium text-brand-700 hover:underline" title="Open profile">{p.name}</Link><div className="text-xs text-slate-500">{p.email}</div></td>
+                    <tr key={p.id} data-testid="person-row"
+                      className={`cursor-pointer hover:bg-brand-50/60 ${p.disabled ? "text-slate-400" : ""}`}
+                      onClick={(e) => {
+                        // a click anywhere on the row opens the profile, except on its buttons, links and pickers
+                        if ((e.target as HTMLElement).closest("button, a, input, label, details, summary")) return;
+                        navigate(p.id === user.id ? "/profile" : `/people/${p.id}`);
+                      }}>
+                      <td className="py-2 pr-3">
+                        <Link to={p.id === user.id ? "/profile" : `/people/${p.id}`} className="inline-flex items-center gap-1 font-medium text-brand-600 underline decoration-brand-300 underline-offset-2 hover:decoration-brand-600" title="Open profile">
+                          {p.name}{p.id === user.id ? " (you)" : ""}<ChevronRight size={14} aria-hidden />
+                        </Link>
+                        <div className="text-xs text-slate-500">{p.email}</div>
+                      </td>
                       <td className="pr-3 capitalize">{p.role}</td>
                       <td className="pr-3">
                         {p.role === "manager" && isAdmin ? (
@@ -385,6 +397,10 @@ export default function PeoplePage({ view = "invite" }: { view?: PeopleView }) {
                       </td>
                       <td className="pr-3">{p.disabled ? <Badge tone="red">removed</Badge> : <Badge tone="green">active</Badge>}</td>
                       <td className="whitespace-nowrap text-right">
+                        <Link to={p.id === user.id ? "/profile" : `/people/${p.id}`} data-testid="view-profile"
+                          className="mr-1 inline-flex items-center gap-1 rounded-md px-2 py-1 text-sm font-medium text-brand-700 hover:bg-brand-50">
+                          <Eye size={14} aria-hidden /> View profile
+                        </Link>
                         {p.id !== user.id && (
                           <>
                             <Button size="sm" variant="ghost" onClick={() => void resetLink(p)} title="Create a password reset link"><KeyRound size={14} aria-hidden /> Reset link</Button>

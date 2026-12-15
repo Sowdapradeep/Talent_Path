@@ -159,6 +159,7 @@ createRoot(document.getElementById("root")!).render(
               <Route path="people/invites" element={s(<PeoplePage key="invites" view="invites" />)} />
               <Route path="people/directory" element={s(<PeoplePage key="people" view="people" />)} />
               <Route path="people/:id" element={s(<PersonPage />)} />
+              <Route path="profile" element={s(<PersonPage />)} />
               <Route path="queries" element={s(<QueriesPage />)} />
               <Route path="queries/:id" element={s(<QueryDetailPage />)} />
               <Route path="start" element={s(<StartLearningPage />)} />

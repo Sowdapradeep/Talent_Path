@@ -335,3 +335,26 @@ test("mentor invites a whole class at once from a pasted list and a CSV file", a
   await expect(result.getByRole("button", { name: "Copy link" })).toHaveCount(3);
   await expect(result.getByRole("button", { name: "Download links (CSV)" })).toBeVisible();
 });
+
+test("selecting your own name opens your profile", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByTestId("demo-student").click();
+  await expect(page.getByText("Welcome,")).toBeVisible();
+  await page.getByTestId("my-profile").first().click();
+  await expect(page).toHaveURL(/\/profile$/);
+  await expect(page.getByText("student@demo.talentpath.dev").first()).toBeVisible();
+});
+
+test("in the people list, View profile and a click on the row both open the profile", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByTestId("demo-mentor").click();
+  await expect(page.getByText("Welcome,")).toBeVisible();
+  await page.goto("/people/directory");
+  const row = page.getByTestId("person-row").first();
+  await row.getByTestId("view-profile").click();
+  await expect(page).toHaveURL(/\/people\/\d+$/);
+  await expect(page.getByText("Joined")).toBeVisible();
+  await page.goBack();
+  await page.getByTestId("person-row").first().locator("td").nth(1).click();
+  await expect(page).toHaveURL(/\/people\/\d+$/);
+});

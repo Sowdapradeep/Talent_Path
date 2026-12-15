@@ -2,7 +2,7 @@
 import { Link, useParams } from "react-router-dom";
 import { PageHeader, pageBody } from "@/components/Layout";
 import { Badge, Card, CardBody, CardHeader, LoadState, Progress } from "@/components/ui/primitives";
-import { useApi } from "@/lib/auth";
+import { useApi, useAuth } from "@/lib/auth";
 
 const ABOUT_LABELS: Record<string, string> = {
   department: "Department", year_of_study: "Year of study", employee_id: "Employee ID", experience_years: "Experience (years)",
@@ -29,12 +29,15 @@ function initials(name: string) {
 }
 
 export default function PersonPage() {
-  const { id } = useParams();
+  const params = useParams();
+  const { user } = useAuth();
+  const own = !params.id;  // /profile opens your own profile
+  const id = params.id ?? user?.id;
   const data = useApi<any>(`/api/people/${id}`, [id]);
   const p = data.data?.person;
   return (
     <div>
-      <PageHeader title={p?.name ?? "Profile"} subtitle={p ? `${p.role_title}${p.college ? " · " + p.college : ""}` : undefined} back="/people/directory" />
+      <PageHeader title={p?.name ?? "Profile"} subtitle={p ? `${p.role_title}${p.college ? " · " + p.college : ""}` : undefined} back={own ? undefined : "/people/directory"} />
       <div className={pageBody}>
         <LoadState state={data}>{(d) => {
           const L = d.learning;

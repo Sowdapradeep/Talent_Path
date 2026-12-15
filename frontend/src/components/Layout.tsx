@@ -204,13 +204,16 @@ export function Layout() {
 
   const userBlock = (compact: boolean) => (
     <div className={cn("flex items-center gap-2.5 border-t border-slate-100 px-2 pt-3", compact && "flex-col px-0")}>
-      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-semibold text-slate-600" title={user.name} aria-hidden>{initials(user.name)}</div>
-      {!compact && (
-        <div className="min-w-0 flex-1 text-sm">
-          <div className="truncate font-medium" title={user.name}>{user.name}</div>
-          <div className="text-xs text-slate-500"><span className="capitalize">{user.role}</span>{user.is_synthetic ? " · demo" : ""}</div>
-        </div>
-      )}
+      <Link to="/profile" onClick={() => setDrawer(false)} aria-label="My profile" title="My profile" data-testid="my-profile"
+        className={cn("flex min-w-0 items-center gap-2.5 rounded-md p-1 -m-1 hover:bg-slate-100 dark:hover:bg-slate-800", compact ? "justify-center" : "flex-1")}>
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-semibold text-slate-600" aria-hidden>{initials(user.name)}</div>
+        {!compact && (
+          <div className="min-w-0 flex-1 text-sm">
+            <div className="truncate font-medium">{user.name}</div>
+            <div className="text-xs text-slate-500"><span className="capitalize">{user.role}</span>{user.is_synthetic ? " · demo" : ""}</div>
+          </div>
+        )}
+      </Link>
       <button className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900" onClick={signOut} aria-label="Sign out" title="Sign out">
         <LogOut size={16} />
       </button>

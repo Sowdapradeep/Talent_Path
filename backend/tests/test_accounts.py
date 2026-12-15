@@ -301,3 +301,15 @@ def test_mentor_invites_a_whole_class_at_once(client, db, as_user, monkeypatch):
     many = ",".join(f"p{i}@kit.example" for i in range(accounts.BULK_MAX + 1))
     assert client.post("/api/invites/bulk", headers=mh, json={"role": "student", "emails": many}).status_code == 422
     assert client.post("/api/invites/bulk", headers=mh, json={"role": "student", "emails": "nothing here"}).status_code == 422
+
+
+def test_everyone_can_open_their_own_profile_only(client, as_user):
+    for who in ("student@demo.talentpath.dev", "associate@demo.talentpath.dev", "mentor@demo.talentpath.dev",
+                "manager@demo.talentpath.dev"):
+        h = as_user(who)
+        me = client.get("/api/me", headers=h).json()
+        r = client.get(f"/api/people/{me['id']}", headers=h)
+        assert r.status_code == 200 and r.json()["person"]["email"] == who
+    student = as_user("student@demo.talentpath.dev")
+    other = client.get("/api/me", headers=as_user("associate@demo.talentpath.dev")).json()["id"]
+    assert client.get(f"/api/people/{other}", headers=student).status_code == 403
