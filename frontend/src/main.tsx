@@ -1,4 +1,4 @@
-import { Component, lazy, StrictMode, Suspense, type ComponentType, type ReactNode } from "react";
+import { Component, lazy, StrictMode, Suspense, useEffect, useState, type ComponentType, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import "./index.css";
@@ -122,6 +122,19 @@ function Protected() {
 
 const s = (el: ReactNode) => <Screen>{el}</Screen>;
 
+/** The loading screen stays for at least 2 seconds when the site is opened (counted from the first paint
+ * of the page, so a slow network does not add to it). Moving between screens afterwards is not delayed. */
+const SPLASH_MS = 2000;
+function Splash({ children }: { children: ReactNode }) {
+  const [done, setDone] = useState(() => performance.now() >= SPLASH_MS);
+  useEffect(() => {
+    if (done) return;
+    const t = window.setTimeout(() => setDone(true), SPLASH_MS - performance.now());
+    return () => window.clearTimeout(t);
+  }, [done]);
+  return done ? <>{children}</> : <BrandLoader />;
+}
+
 /** Administrators manage access and do not learn here, so their home is People & access. */
 function Home() {
   const { user } = useAuth();
@@ -132,6 +145,7 @@ createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <AuthProvider>
       <ToastProvider>
+        <Splash>
         <BrowserRouter>
           <Routes>
             <Route path="/login" element={<LoginPage />} />
@@ -166,6 +180,7 @@ createRoot(document.getElementById("root")!).render(
             </Route>
           </Routes>
         </BrowserRouter>
+        </Splash>
       </ToastProvider>
     </AuthProvider>
   </StrictMode>,
