@@ -2,8 +2,8 @@
 title: Architecture Document for TalentPath
 project: TalentPath
 component: Platform
-document_id: TalentPath-Platform-AD-1.38
-version: "1.38"
+document_id: TalentPath-Platform-AD-1.39
+version: "1.39"
 date: 2026-12-08
 company: Virtusa Corporation
 client: Virtusa Jatayu Season 6
@@ -61,6 +61,7 @@ authors:
 | 2026-12-15 | 1.36 | Deployment live: frontend at https://talentpath-rose.vercel.app, backend and Judge0 at https://52-50-216-240.sslip.io on the AWS t3.small; server disk raised to 40 GB gp3 because the Judge0 image does not fit in 20 GB. Checked through the live site: sign-in, Python code run on Judge0, agent activity, WebSocket upgrade. | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
 | 2026-12-15 | 1.37 | Real use instead of demo: invite-only access (administrator role invites managers, mentors and associates and adds colleges; mentors invite their students), privacy notice with recorded consent, forgot-password and hand-over reset links, removing and giving back access, limits on failed sign-ins, Groq as the first AI model backend (Grok and Gemini remain backups), optional email through Resend, demo accounts and open sign-up switched off on the deployment (Section 5.3). | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
 | 2026-12-15 | 1.38 | Stage 2 (POC, being built now) described side by side with Stage 3 (full product): new Section 1.5 Delivery Stages with a comparison table and Figure 8 (Stage 2 deployment); Stage 2 notes in 1.2, the constraints, 2.2, 2.7, 2.8, 2.9, 3.3, 4.1, 4.6, 5.1, 5.2, 5.5 and 5.7; risks R10–R12; Appendix 4 points to the live POC. | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
+| 2026-12-15 | 1.39 | Stage 2 POC: Groq switched on in the live deployment with the model `openai/gpt-oss-120b` (the earlier default is not offered by Groq); first administrator invited. | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
 
 **Note:** These documents are strictly for specific Virtusa/client use only. They shall not be shared with an external party other than the client concerned. These documents should always be kept securely and employees shall use reasonable care protecting these documents from unauthorized use or disclosure to a third party. This category also covers client intellectual property where Virtusa has a non-disclosure agreement with the client.
 
@@ -175,7 +176,7 @@ Both stages run the **same code**: the same learning loop, the same seven agents
 | Event bus | In-memory bus inside the API process | Redis Streams with consumer groups (Amazon ElastiCache) |
 | Database | Supabase PostgreSQL (eu-west-1, session pooler); tables are created at start-up | Amazon RDS for PostgreSQL, Multi-AZ, pgvector, Alembic migrations, point-in-time recovery |
 | Code execution | Judge0 1.13.1 on the same EC2 instance, one worker, token-protected, no public port | Judge0 on an ECS EC2 Auto Scaling group |
-| AI model | Built-in curated tutor; Groq when its key is set (Grok and Gemini as backups) | Grok (main) and Gemini (backup) |
+| AI model | Groq (`openai/gpt-oss-120b`), with the built-in curated tutor as the fallback (Grok and Gemini can be added as backups) | Grok (main) and Gemini (backup) |
 | Speech | Browser speech synthesis and speech recognition | Whisper speech-to-text service; browser speech synthesis |
 | Content retrieval (RAG) | Keyword ranking plus a built-in hashing embedder | BGE-M3 embedding service and pgvector |
 | Activity records (xAPI) | Kept in the `Evidence` table | Also forwarded to a SQL LRS |
@@ -695,7 +696,7 @@ The EC2 instance is a t3.small with a 40 GB disk (the Judge0 image does not fit 
 | C14 | Verification | implemented | — |
 | C15 | Talent selection | implemented | — |
 | C16 | Analytics | implemented | — |
-| C17 | LLM provider | partial | Groq, then Grok, then Gemini, then curated content is tested with stand-in HTTP responses; it has not yet run against the live model APIs (the deployment needs GROQ_API_KEY and TALENTPATH_LLM=live). |
+| C17 | LLM provider | partial | Groq, then Grok, then Gemini, then curated content is tested with stand-in HTTP responses. Groq (openai/gpt-oss-120b) runs live in the Stage 2 deployment (checked by hand); Grok and Gemini have not run against their live APIs. |
 | C18 | Event bus | partial | The Redis Streams bus (delivery, retry, dead letter, replica takeover, API + separate worker) is tested against an in-memory Redis (fakeredis); it has not yet run against a real Redis server. |
 | C19 | A2A layer (Agent Cards, JSON-RPC message/send) | implemented | — |
 | C20 | MCP tool registry | implemented | — |
