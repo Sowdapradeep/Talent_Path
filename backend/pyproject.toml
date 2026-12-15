@@ -21,6 +21,12 @@ dependencies = [
 production = ["psycopg[binary]>=3.1", "pgvector>=0.3", "redis>=5.0"]
 dev = ["pytest>=8", "pyyaml>=6", "python-docx>=1.1", "matplotlib>=3.8", "redis>=5.0", "fakeredis>=2.20"]
 
+[tool.setuptools.packages.find]
+include = ["app*"]
+
+[tool.setuptools.package-data]
+app = ["data/*.json"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
