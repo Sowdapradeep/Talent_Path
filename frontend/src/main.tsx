@@ -1,4 +1,4 @@
-import { Component, lazy, StrictMode, Suspense, type ReactNode } from "react";
+import { Component, lazy, StrictMode, Suspense, type ComponentType, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import "./index.css";
@@ -10,32 +10,53 @@ import { PageSkeleton } from "@/components/ui/primitives";
 import { BrandLoader } from "@/components/BrandLoader";
 import LoginPage from "@/pages/LoginPage";
 import DashboardPage from "@/pages/DashboardPage";
-const InvitePage = lazy(() => import("@/pages/access/InvitePage"));
-const ForgotPage = lazy(() => import("@/pages/access/ForgotPage"));
-const ResetPage = lazy(() => import("@/pages/access/ResetPage"));
-const PrivacyPage = lazy(() => import("@/pages/access/PrivacyPage"));
-const PeoplePage = lazy(() => import("@/pages/access/PeoplePage"));
-const PersonPage = lazy(() => import("@/pages/access/PersonPage"));
-const QueriesPage = lazy(() => import("@/pages/access/QueriesPage"));
-const QueryDetailPage = lazy(() => import("@/pages/access/QueriesPage").then((m) => ({ default: m.QueryDetailPage })));
+const InvitePage = lazyPage(() => import("@/pages/access/InvitePage"));
+const ForgotPage = lazyPage(() => import("@/pages/access/ForgotPage"));
+const ResetPage = lazyPage(() => import("@/pages/access/ResetPage"));
+const PrivacyPage = lazyPage(() => import("@/pages/access/PrivacyPage"));
+const PeoplePage = lazyPage(() => import("@/pages/access/PeoplePage"));
+const PersonPage = lazyPage(() => import("@/pages/access/PersonPage"));
+const QueriesPage = lazyPage(() => import("@/pages/access/QueriesPage"));
+const QueryDetailPage = lazyPage(() => import("@/pages/access/QueriesPage").then((m) => ({ default: m.QueryDetailPage })));
 
 // Screens other than sign-in and the dashboard load on first visit, so the Monaco editor
 // and most of the chart code are not in the first download.
-const StartLearningPage = lazy(() => import("@/pages/StartLearningPage"));
-const DiagnosticPage = lazy(() => import("@/pages/DiagnosticPage"));
-const CheckPage = lazy(() => import("@/pages/CheckPage"));
-const RoadmapPage = lazy(() => import("@/pages/RoadmapPage"));
-const StudioPage = lazy(() => import("@/features/studio/StudioPage"));
-const StudioLauncher = lazy(() => import("@/features/studio/StudioLauncher"));
-const ActivityPage = lazy(() => import("@/pages/ActivityPage"));
-const AssessmentPage = lazy(() => import("@/pages/AssessmentPage"));
-const VivaPage = lazy(() => import("@/features/viva/VivaPage"));
-const ProfilePage = lazy(() => import("@/pages/ProfilePage"));
-const CollegePage = lazy(() => import("@/pages/CollegePage"));
-const StudentDetailPage = lazy(() => import("@/pages/StudentDetailPage"));
-const AcademicPage = lazy(() => import("@/pages/manager/AcademicPage"));
-const AssociatesPage = lazy(() => import("@/pages/manager/AssociatesPage"));
-const ProjectsPage = lazy(() => import("@/pages/manager/ProjectsPage"));
+const StartLearningPage = lazyPage(() => import("@/pages/StartLearningPage"));
+const DiagnosticPage = lazyPage(() => import("@/pages/DiagnosticPage"));
+const CheckPage = lazyPage(() => import("@/pages/CheckPage"));
+const RoadmapPage = lazyPage(() => import("@/pages/RoadmapPage"));
+const StudioPage = lazyPage(() => import("@/features/studio/StudioPage"));
+const StudioLauncher = lazyPage(() => import("@/features/studio/StudioLauncher"));
+const ActivityPage = lazyPage(() => import("@/pages/ActivityPage"));
+const AssessmentPage = lazyPage(() => import("@/pages/AssessmentPage"));
+const VivaPage = lazyPage(() => import("@/features/viva/VivaPage"));
+const ProfilePage = lazyPage(() => import("@/pages/ProfilePage"));
+const CollegePage = lazyPage(() => import("@/pages/CollegePage"));
+const StudentDetailPage = lazyPage(() => import("@/pages/StudentDetailPage"));
+const AcademicPage = lazyPage(() => import("@/pages/manager/AcademicPage"));
+const AssociatesPage = lazyPage(() => import("@/pages/manager/AssociatesPage"));
+const ProjectsPage = lazyPage(() => import("@/pages/manager/ProjectsPage"));
+
+// After a new deployment, a tab opened earlier still asks for the old screen files, which no longer exist.
+// Reload once to pick up the new version (the flag stops a reload loop if the file is really missing).
+const RELOAD_KEY = "talentpath.reloaded-for-update";
+const isUpdateError = (e: unknown) =>
+  /dynamically imported module|Importing a module script failed|error loading dynamically imported module/i
+    .test(String((e as Error)?.message ?? e));
+function reloadForUpdate(): boolean {
+  if (sessionStorage.getItem(RELOAD_KEY)) return false;
+  sessionStorage.setItem(RELOAD_KEY, "1");
+  window.location.reload();
+  return true;
+}
+window.addEventListener("vite:preloadError", (event) => { if (reloadForUpdate()) event.preventDefault(); });
+
+function lazyPage<T extends ComponentType<any>>(load: () => Promise<{ default: T }>) {
+  return lazy(() => load().then((m) => { sessionStorage.removeItem(RELOAD_KEY); return m; }).catch((err) => {
+    if (isUpdateError(err) && reloadForUpdate()) return new Promise<never>(() => {});
+    throw err;
+  }));
+}
 
 /** Keeps one broken screen from blanking the whole app. */
 class ErrorBoundary extends Component<{ children: ReactNode; resetKey: string }, { error: Error | null }> {
@@ -48,6 +69,17 @@ class ErrorBoundary extends Component<{ children: ReactNode; resetKey: string },
   }
   render() {
     if (!this.state.error) return this.props.children;
+    if (isUpdateError(this.state.error)) {
+      return (
+        <div className="mx-auto max-w-lg p-8 text-center" role="alert">
+          <h1 className="font-heading text-lg font-bold">TalentPath has been updated</h1>
+          <p className="mt-2 text-sm text-slate-500">Reload the page to open the latest version. Your work is saved.</p>
+          <div className="mt-4 flex justify-center gap-2">
+            <Button onClick={() => { sessionStorage.removeItem(RELOAD_KEY); window.location.reload(); }}>Reload</Button>
+          </div>
+        </div>
+      );
+    }
     return (
       <div className="mx-auto max-w-lg p-8 text-center" role="alert">
         <h1 className="font-heading text-lg font-bold">Something went wrong on this screen</h1>

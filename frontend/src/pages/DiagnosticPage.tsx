@@ -52,7 +52,7 @@ export default function DiagnosticPage() {
   return (
     <div>
       <PageHeader back="/studio" title="Diagnostic assessment" subtitle="A short check of what you already know. Questions get harder when you answer correctly and easier when you don't, so your roadmap starts at the right level." />
-      <div className="mx-auto max-w-3xl space-y-4 p-4 sm:p-8">
+      <div className="mx-auto w-full max-w-7xl space-y-4 p-4 sm:p-6 lg:p-8">
         <ErrorNote error={error ?? state.error} onRetry={state.error && !state.data ? state.reload : undefined} />
         {state.loading && !state.data && <><Skeleton className="h-2" /><Skeleton className="h-72 rounded-xl" /></>}
         {progress && (
@@ -81,7 +81,8 @@ export default function DiagnosticPage() {
                 </div>} />
             <CardBody className="space-y-4">
               {coding ? (
-                <>
+                <div className="grid gap-6 lg:grid-cols-2">
+                  <div className="min-w-0 space-y-4">
                   <section aria-label="Task" className="space-y-1">
                     <h3 className="text-base font-semibold text-slate-900">{item.title}</h3>
                     <QuestionText text={item.prompt} />
@@ -120,12 +121,13 @@ export default function DiagnosticPage() {
                       <p className="text-xs text-slate-500">{item.hidden_tests} hidden test{item.hidden_tests === 1 ? "" : "s"} also check other inputs, so your code must work for any valid input, not just the example.</p>
                     )}
                   </section>
-                  <section aria-label="Code editor" className="space-y-1">
+                  </div>
+                  <section aria-label="Code editor" className="min-w-0 space-y-1 lg:sticky lg:top-4 lg:self-start">
                     <div className="flex items-center justify-between text-xs text-slate-500">
                       <span className="font-semibold uppercase tracking-wide">Your code · {item.language === "javascript" ? "JavaScript" : "Python"}</span>
                       <button type="button" className="text-brand-700 hover:underline" onClick={() => setCode(item.starter)}>Reset to starter code</button>
                     </div>
-                    <div className="h-72 overflow-hidden rounded-md border-2 border-slate-300 focus-within:border-brand-500 sm:h-80" data-testid="diagnostic-editor">
+                    <div className="h-80 overflow-hidden rounded-md border-2 border-slate-300 focus-within:border-brand-500 lg:h-[30rem]" data-testid="diagnostic-editor">
                       <Editor height="100%" language={item.language} value={source} onChange={(v) => setCode(v ?? "")} theme="vs-dark"
                         loading={<Skeleton className="h-full w-full rounded-none" />}
                         options={{ ariaLabel: "Your code", minimap: { enabled: false }, fontSize: 14, lineNumbers: "on", tabSize: 4,
@@ -138,14 +140,14 @@ export default function DiagnosticPage() {
                         : <>Read with <code className="rounded bg-slate-100 px-1 font-mono">input()</code> and print with <code className="rounded bg-slate-100 px-1 font-mono">print</code>.</>}
                     </p>
                   </section>
-                </>
+                </div>
               ) : (
                 <>
                   <QuestionText text={item.prompt} />
-                  <div className="space-y-2" role="radiogroup" aria-label="Answer options">
+                  <div className="grid gap-2 md:grid-cols-2" role="radiogroup" aria-label="Answer options">
                     {item.options.map((o: string, i: number) => (
                       <button key={i} role="radio" aria-checked={choice === i} onClick={() => setChoice(i)}
-                              className={cn("block w-full rounded-md border px-3 py-2.5 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500",
+                              className={cn("block h-full w-full rounded-md border px-3 py-2.5 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500",
                                 choice === i ? "border-brand-500 bg-brand-50" : "border-slate-200 hover:bg-slate-50")}>
                         <span className="mr-2 font-medium text-slate-400">{String.fromCharCode(65 + i)}.</span>{o}
                       </button>

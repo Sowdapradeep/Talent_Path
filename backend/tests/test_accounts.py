@@ -271,3 +271,33 @@ def test_manager_adds_a_college_which_is_granted_to_them(client, db, as_user):
     assert client.post("/api/colleges", json={"name": "kumaraguru college"}, headers=mh).status_code == 409
     for who in ("mentor@demo.talentpath.dev", "associate@demo.talentpath.dev", "student@demo.talentpath.dev"):
         assert client.post("/api/colleges", json={"name": "Other College"}, headers=as_user(who)).status_code == 403
+
+
+def test_split_emails_reads_pasted_text_and_csv():
+    text = 'email\n"A.One@kit.example", b@kit.example; c@kit.example\nnot-an-email\na.one@kit.example'
+    found, bad = accounts.split_emails(text)
+    assert found == ["a.one@kit.example", "b@kit.example", "c@kit.example"] and bad == ["not-an-email"]
+
+
+def test_mentor_invites_a_whole_class_at_once(client, db, as_user, monkeypatch):
+    from app.api.routes import admin as admin_routes
+    sent = []
+    monkeypatch.setattr(admin_routes.mailer, "send", lambda to, subject, text, client=None: sent.append(to) or True)
+    monkeypatch.setattr(type(admin_routes.settings), "email_enabled", property(lambda self: True))
+    mh = as_user("mentor@demo.talentpath.dev")
+    existing = "student@demo.talentpath.dev"
+    r = client.post("/api/invites/bulk", headers=mh, json={
+        "role": "student", "emails": f"s1@kit.example, s2@kit.example\ns3@kit.example\n{existing}\nbad-entry"})
+    assert r.status_code == 201, r.text
+    body = r.json()
+    assert body["invited"] == 3 and body["skipped"] == 1 and body["invalid"] == ["bad-entry"] and body["emailing"]
+    assert [x["status"] for x in body["results"]] == ["invited", "invited", "invited", "skipped"]
+    assert sorted(sent) == ["s1@kit.example", "s2@kit.example", "s3@kit.example"]  # one email each
+    # each link is personal and joins the mentor's college
+    joined = _accept(client, body["results"][0]["link"]).json()["user"]
+    assert joined["role"] == "student" and joined["email"] == "s1@kit.example"
+    # a mentor still cannot bulk-invite another role; limits are enforced
+    assert client.post("/api/invites/bulk", headers=mh, json={"role": "mentor", "emails": "x@kit.example"}).status_code == 403
+    many = ",".join(f"p{i}@kit.example" for i in range(accounts.BULK_MAX + 1))
+    assert client.post("/api/invites/bulk", headers=mh, json={"role": "student", "emails": many}).status_code == 422
+    assert client.post("/api/invites/bulk", headers=mh, json={"role": "student", "emails": "nothing here"}).status_code == 422

@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Copy, KeyRound, Mail, UserX, UserCheck, X } from "lucide-react";
+import { Copy, Download, KeyRound, Mail, Upload, UserX, UserCheck, Users, X } from "lucide-react";
 import { PageHeader, pageBody } from "@/components/Layout";
 import { Button } from "@/components/ui/button";
-import { Badge, Card, CardBody, CardHeader, Empty, ErrorNote, Field, Input, Select, Spinner } from "@/components/ui/primitives";
+import { Badge, Card, CardBody, CardHeader, Empty, ErrorNote, Field, Input, Select, Spinner, Textarea } from "@/components/ui/primitives";
 import { useToast } from "@/components/toast";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -32,6 +32,62 @@ function LinkBox({ title, link, note, onClose }: { title: string; link: string; 
         </Button>
       </div>
       <p className="mt-2 text-xs text-slate-600">{note}</p>
+    </div>
+  );
+}
+
+type BulkResult = {
+  results: { email: string; status: "invited" | "skipped"; link?: string; reason?: string }[];
+  invalid: string[]; invited: number; skipped: number; emailing: boolean;
+};
+
+const EMAIL_RE = /[A-Za-z0-9._%+'-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g;
+const countEmails = (text: string) => new Set((text.match(EMAIL_RE) ?? []).map((e) => e.toLowerCase())).size;
+
+function BulkResultBox({ result, onClose }: { result: BulkResult; onClose: () => void }) {
+  const toast = useToast();
+  const invited = result.results.filter((r) => r.status === "invited");
+  const downloadCsv = () => {
+    const rows = [["email", "status", "invite link or reason"],
+      ...result.results.map((r) => [r.email, r.status, r.link ?? r.reason ?? ""])];
+    const csv = rows.map((r) => r.map((c) => `"${c.replace(/"/g, '""')}"`).join(",")).join("\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+    const a = document.createElement("a");
+    a.href = url; a.download = "talentpath-invites.csv"; a.click();
+    URL.revokeObjectURL(url);
+  };
+  return (
+    <div className="rounded-lg border border-brand-200 bg-brand-50 p-3 text-sm" role="status" data-testid="bulk-result">
+      <div className="flex items-start justify-between gap-2">
+        <div className="font-medium text-brand-800">
+          {result.invited} invited{result.skipped ? `, ${result.skipped} skipped` : ""}{result.invalid.length ? `, ${result.invalid.length} not an email` : ""}
+        </div>
+        <button onClick={onClose} aria-label="Close" className="rounded p-0.5 text-slate-500 hover:bg-white"><X size={14} /></button>
+      </div>
+      <p className="mt-1 text-xs text-slate-600">
+        {result.emailing
+          ? "Each person is being emailed their own link now. You can also download the links."
+          : "Email is not set up, so send each person their own link yourself (download them below)."} Each link works once and expires in 7 days.
+      </p>
+      <div className="mt-2 max-h-64 overflow-auto rounded border border-brand-100 bg-white">
+        <table className="w-full text-left text-xs">
+          <tbody className="divide-y divide-slate-100">
+            {result.results.map((r) => (
+              <tr key={r.email}>
+                <td className="px-2 py-1.5">{r.email}</td>
+                <td className="px-2"><Badge tone={r.status === "invited" ? "green" : "amber"}>{r.status}</Badge></td>
+                <td className="px-2 text-slate-500">{r.status === "invited"
+                  ? <button className="text-brand-700 hover:underline" onClick={() => { void navigator.clipboard?.writeText(r.link!); toast.success("Link copied"); }}>Copy link</button>
+                  : r.reason}</td>
+              </tr>
+            ))}
+            {result.invalid.map((x) => (
+              <tr key={"bad-" + x}><td className="px-2 py-1.5">{x}</td><td className="px-2"><Badge tone="red">not an email</Badge></td><td /></tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {invited.length > 0 && <Button size="sm" variant="outline" className="mt-2" onClick={downloadCsv}><Download size={14} aria-hidden /> Download links (CSV)</Button>}
     </div>
   );
 }
@@ -88,6 +144,16 @@ export default function PeoplePage({ view = "invite" }: { view?: PeopleView }) {
   const [inviteBusy, setInviteBusy] = useState(false);
   const [inviteError, setInviteError] = useState<unknown>(null);
   const [shown, setShown] = useState<{ title: string; link: string; note: string } | null>(null);
+  const [many, setMany] = useState(false);
+  const [bulkText, setBulkText] = useState("");
+  const [bulkResult, setBulkResult] = useState<BulkResult | null>(null);
+  const bulkCount = useMemo(() => countEmails(bulkText), [bulkText]);
+
+  const readFile = async (file: File | undefined) => {
+    if (!file) return;
+    const text = await file.text();
+    setBulkText((t) => (t.trim() ? t.trim() + "\n" : "") + text);
+  };
 
   const sendInvite = async () => {
     setInviteBusy(true);
@@ -100,6 +166,15 @@ export default function PeoplePage({ view = "invite" }: { view?: PeopleView }) {
         cid = c.id;
         setCollegeId(String(c.id)); setNewCollege(""); setNewCity("");
         toast.success(`College "${c.name}" added`);
+      }
+      if (many) {
+        const r = await api<BulkResult>("/api/invites/bulk", { method: "POST", json: {
+          emails: bulkText, role, college_id: needsCollege && who !== "mentor" ? cid : null,
+          manager_college_ids: role === "manager" ? grants : [] } });
+        setBulkResult(r); setShown(null);
+        if (r.invited) setBulkText("");
+        void load();
+        return;
       }
       const inv = await api<Invite>("/api/invites", { method: "POST", json: {
         email, role, college_id: needsCollege && who !== "mentor" ? cid : null,
@@ -156,6 +231,7 @@ export default function PeoplePage({ view = "invite" }: { view?: PeopleView }) {
       <PageHeader title={TITLES[view][who][0]} subtitle={TITLES[view][who][1]} />
       {loadError ? <ErrorNote error={loadError} onRetry={() => void load()} /> : null}
       {shown && <LinkBox {...shown} onClose={() => setShown(null)} />}
+      {bulkResult && <BulkResultBox result={bulkResult} onClose={() => setBulkResult(null)} />}
 
       {view === "invite" && <div className="grid gap-6 lg:grid-cols-2">
         <Card>
@@ -163,7 +239,32 @@ export default function PeoplePage({ view = "invite" }: { view?: PeopleView }) {
             : who === "manager" ? "Choose the role. A mentor joins the college you choose; an associate needs no college." : "The student joins your college."} />
           <CardBody>
             <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void sendInvite(); }}>
-              <Field label="Email">{(id) => <Input id={id} type="email" required value={email} onChange={(e) => setEmail(e.target.value)} data-testid="invite-email" />}</Field>
+              <div className="inline-flex rounded-md border border-slate-200 p-0.5 text-sm" role="group" aria-label="How many people">
+                <button type="button" aria-pressed={!many} onClick={() => setMany(false)}
+                  className={`rounded px-3 py-1.5 ${!many ? "bg-brand-600 text-white" : "text-slate-600 hover:bg-slate-50"}`}>
+                  <Mail size={13} className="mr-1 inline" aria-hidden />One person</button>
+                <button type="button" aria-pressed={many} onClick={() => setMany(true)} data-testid="invite-many"
+                  className={`rounded px-3 py-1.5 ${many ? "bg-brand-600 text-white" : "text-slate-600 hover:bg-slate-50"}`}>
+                  <Users size={13} className="mr-1 inline" aria-hidden />Many people</button>
+              </div>
+              {!many ? (
+                <Field label="Email">{(id) => <Input id={id} type="email" required value={email} onChange={(e) => setEmail(e.target.value)} data-testid="invite-email" />}</Field>
+              ) : (
+                <div className="space-y-2">
+                  <Field label="Emails" hint="Paste the emails, one per line or separated by commas, or upload a CSV file. Up to 100 at a time. Everyone gets the same role and college, and their own invite email.">{(id) => (
+                    <Textarea id={id} rows={6} required value={bulkText} onChange={(e) => setBulkText(e.target.value)}
+                      placeholder={"student1@college.edu\nstudent2@college.edu\n…"} data-testid="invite-emails" />
+                  )}</Field>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+                    <label className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-slate-200 px-2 py-1 hover:bg-slate-50">
+                      <Upload size={13} aria-hidden /> Upload CSV
+                      <input type="file" accept=".csv,.txt,text/csv,text/plain" className="sr-only" data-testid="invite-csv"
+                        onChange={(e) => { void readFile(e.target.files?.[0]); e.target.value = ""; }} />
+                    </label>
+                    <span data-testid="invite-count">{bulkCount} email{bulkCount === 1 ? "" : "s"} found{bulkCount > 100 ? " (more than 100: split them)" : ""}</span>
+                  </div>
+                </div>
+              )}
               {(scope?.roles.length ?? 0) > 1 && (
                 <Field label="Role">{(id) => (
                   <Select id={id} value={role} onChange={(e) => setRole(e.target.value)} data-testid="invite-role">
@@ -201,7 +302,7 @@ export default function PeoplePage({ view = "invite" }: { view?: PeopleView }) {
                 </fieldset>
               )}
               <ErrorNote error={inviteError} />
-              <Button loading={inviteBusy} data-testid="send-invite"><Mail size={14} aria-hidden /> Send invite</Button>
+              <Button loading={inviteBusy} data-testid="send-invite"><Mail size={14} aria-hidden /> {many ? `Send ${bulkCount || ""} invites`.replace("  ", " ") : "Send invite"}</Button>
             </form>
           </CardBody>
         </Card>

@@ -3,7 +3,7 @@ colleges; mentors for their students),
 and the public invite acceptance."""
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Request
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy.orm import Session
 
@@ -46,6 +46,41 @@ def create_invite(body: InviteIn, user: User = Depends(current_user), db: Sessio
     college = db.get(College, inv.college_id) if inv.college_id else None
     emailed = mailer.send(inv.email, *emails.invite(inv.role, college.name if college else None, link))
     return {**accounts.invite_out(inv), "link": link, "emailed": emailed}
+
+
+class BulkInviteIn(BaseModel):
+    emails: str = Field(max_length=20000, description="Pasted emails or the text of a CSV file")
+    role: str = Field(pattern="^(admin|manager|mentor|associate|student)$")
+    college_id: int | None = None
+    manager_college_ids: list[int] = Field(default_factory=list)
+
+
+def _send_invite_emails(items: list[tuple[str, str, str | None, str]]) -> None:
+    for to, role, college, link in items:
+        mailer.send(to, *emails.invite(role, college, link))
+
+
+@router.post("/invites/bulk", status_code=201)
+def create_invites_bulk(body: BulkInviteIn, background: BackgroundTasks, user: User = Depends(current_user),
+                        db: Session = Depends(get_db)):
+    """Invite many people at once (for example a whole class). Each gets their own email and link."""
+    found, bad = accounts.split_emails(body.emails)
+    results = accounts.create_invites_bulk(db, user, found, body.role, body.college_id, body.manager_college_ids)
+    db.commit()
+    out, mails = [], []
+    for r in results:
+        if r["status"] == "invited":
+            inv = r["invite"]
+            link = accounts.invite_link(r["raw"])
+            college = db.get(College, inv.college_id) if inv.college_id else None
+            mails.append((inv.email, inv.role, college.name if college else None, link))
+            out.append({"email": inv.email, "status": "invited", "link": link})
+        else:
+            out.append({"email": r["email"], "status": "skipped", "reason": r["reason"]})
+    if mails and settings.email_enabled:
+        background.add_task(_send_invite_emails, mails)  # sent after the reply, so a big class does not wait
+    return {"results": out, "invalid": bad, "invited": len(mails), "skipped": len(out) - len(mails),
+            "emailing": bool(mails) and settings.email_enabled}
 
 
 @router.get("/invites/scope")

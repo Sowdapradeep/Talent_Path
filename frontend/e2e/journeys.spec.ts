@@ -317,3 +317,21 @@ test("manager chooses the role, invites an associate and a mentor for a new coll
   await expect(page.getByRole("cell", { name: email })).toBeVisible();
   await expect(page.getByRole("cell", { name: assoc })).toBeVisible();
 });
+
+test("mentor invites a whole class at once from a pasted list and a CSV file", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByTestId("demo-mentor").click();
+  await expect(page.getByText("Welcome,")).toBeVisible();
+  await page.goto("/people");
+  await page.getByTestId("invite-many").click();
+  const t = Date.now();
+  await page.getByTestId("invite-emails").fill(`a.${t}@college.example, b.${t}@college.example\nnot-an-email`);
+  await page.getByTestId("invite-csv").setInputFiles({
+    name: "class.csv", mimeType: "text/csv", buffer: Buffer.from(`email\nc.${t}@college.example\n`) });
+  await expect(page.getByTestId("invite-count")).toHaveText("3 emails found");
+  await page.getByTestId("send-invite").click();
+  const result = page.getByTestId("bulk-result");
+  await expect(result).toContainText("3 invited, 1 not an email");
+  await expect(result.getByRole("button", { name: "Copy link" })).toHaveCount(3);
+  await expect(result.getByRole("button", { name: "Download links (CSV)" })).toBeVisible();
+});

@@ -12,7 +12,8 @@ def test_vercel_forwards_api_paths_and_falls_back_to_the_app():
     rewrites = {r["source"]: r["destination"] for r in cfg["rewrites"]}
     for path in ("/api/:path*", "/a2a/:path*", "/mcp", "/health"):
         assert rewrites[path].startswith("https://"), path
-    assert cfg["rewrites"][-1] == {"source": "/(.*)", "destination": "/index.html"}  # last, after the API paths
+    # last, after the API paths; a missing file under /assets gets a 404 instead of the app page
+    assert cfg["rewrites"][-1] == {"source": "/((?!assets/).*)", "destination": "/index.html"}
 
 
 def test_only_caddy_is_published_and_judge0_needs_a_token():

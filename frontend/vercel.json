@@ -8,6 +8,6 @@
     { "source": "/a2a/:path*", "destination": "https://52-50-216-240.sslip.io/a2a/:path*" },
     { "source": "/mcp", "destination": "https://52-50-216-240.sslip.io/mcp" },
     { "source": "/health", "destination": "https://52-50-216-240.sslip.io/health" },
-    { "source": "/(.*)", "destination": "/index.html" }
+    { "source": "/((?!assets/).*)", "destination": "/index.html" }
   ]
 }

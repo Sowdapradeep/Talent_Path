@@ -10,6 +10,7 @@ or a mentor (their students) can also create one to hand over. Only SHA-256 hash
 from __future__ import annotations
 
 import hashlib
+import re
 import secrets
 from datetime import timedelta
 
@@ -190,6 +191,47 @@ def create_invite(db: Session, inviter: User, email: str, role: str, college_id:
     db.add(inv)
     db.flush()
     return inv, raw
+
+
+BULK_MAX = 100
+_EMAIL = re.compile(r"[A-Za-z0-9._%+'-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")
+
+
+def split_emails(text: str) -> tuple[list[str], list[str]]:
+    """Emails from pasted text or a CSV file (commas, semicolons, spaces or new lines between them).
+    Returns (unique emails in order, pieces that are not emails). A CSV header such as "email" is ignored."""
+    found: list[str] = []
+    bad: list[str] = []
+    for piece in re.split(r"[\s,;]+", text or ""):
+        piece = piece.strip().strip('"<>').strip()
+        if not piece or piece.lower() in ("email", "e-mail", "emails", "mail"):
+            continue
+        if _EMAIL.fullmatch(piece):
+            e = piece.lower()
+            if e not in found:
+                found.append(e)
+        else:
+            bad.append(piece)
+    return found, bad
+
+
+def create_invites_bulk(db: Session, inviter: User, emails: list[str], role: str, college_id: int | None = None,
+                        manager_college_ids: list[int] | None = None) -> list[dict]:
+    """One invite per email, same role and college. The role and college are checked once (an error there
+    stops everything); an email that already has an account is skipped and reported, the rest are invited."""
+    if not emails:
+        raise Invalid("Add at least one email")
+    if len(emails) > BULK_MAX:
+        raise Invalid(f"Up to {BULK_MAX} emails at a time")
+    results: list[dict] = []
+    for email in emails:
+        try:
+            with db.begin_nested():
+                inv, raw = create_invite(db, inviter, email, role, college_id, manager_college_ids)
+            results.append({"email": inv.email, "status": "invited", "invite": inv, "raw": raw})
+        except Conflict as e:
+            results.append({"email": email, "status": "skipped", "reason": str(e)})
+    return results
 
 
 def _open_invite(db: Session, raw: str) -> Invite:
