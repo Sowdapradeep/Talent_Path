@@ -184,11 +184,3 @@ export function LoadState<T>({ state, skeleton, children }: {
   if (state.loading) return <>{skeleton ?? <PageSkeleton />}</>;
   return null;
 }
-
-export function SyntheticBanner() {
-  return (
-    <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs text-amber-800">
-      Demo records are clearly labelled <b>synthetic data</b>: not real students, colleges or employees.
-    </div>
-  );
-}

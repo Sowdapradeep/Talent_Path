@@ -2,7 +2,7 @@ import { Link } from "react-router-dom";
 import { Bar, BarChart, CartesianGrid, LabelList, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { PageHeader, pageBody } from "@/components/Layout";
 import { barGap, barProps, ChartFrame, gridProps, legendProps, useSeries, tooltipProps, xAxisProps, yAxisProps } from "@/components/charts";
-import { Card, CardBody, CardHeader, ErrorNote, Skeleton, SyntheticBanner } from "@/components/ui/primitives";
+import { Card, CardBody, CardHeader, ErrorNote, Skeleton } from "@/components/ui/primitives";
 import { useApi } from "@/lib/auth";
 import { pct } from "@/lib/utils";
 
@@ -16,7 +16,6 @@ export default function AcademicPage() {
     <div>
       <PageHeader title="Academic analysis" subtitle="Compare competency across the colleges you are authorized for." />
       <div className={pageBody}>
-        <SyntheticBanner />
         <ErrorNote error={rows.error} onRetry={rows.reload} />
         <Card>
           <CardHeader title="Students by college" subtitle="Total, campus-to-corporate ready, and needing guidance" />

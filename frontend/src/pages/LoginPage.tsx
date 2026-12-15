@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { Bot, Map, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, ErrorNote, Field, Input, PasswordInput, SyntheticBanner } from "@/components/ui/primitives";
+import { Card, ErrorNote, Field, Input, PasswordInput } from "@/components/ui/primitives";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 
@@ -99,7 +99,6 @@ export default function LoginPage() {
                 </Button>
               ))}
             </div>
-            <div className="mt-3"><SyntheticBanner /></div>
           </div>}
         </Card>
       </div>

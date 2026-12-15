@@ -6,7 +6,7 @@ import { PageHeader, pageBody } from "@/components/Layout";
 import { barProps, ChartFrame, gridProps, pctAxis, pctTooltip, useSeries, xAxisProps } from "@/components/charts";
 import { useToast } from "@/components/toast";
 import { Button } from "@/components/ui/button";
-import { Badge, Card, CardBody, CardHeader, Empty, ErrorNote, Input, Select, Skeleton, Stat, SyntheticBanner } from "@/components/ui/primitives";
+import { Badge, Card, CardBody, CardHeader, Empty, ErrorNote, Input, Select, Skeleton, Stat } from "@/components/ui/primitives";
 import { api } from "@/lib/api";
 import { useApi, useAuth } from "@/lib/auth";
 import { pct } from "@/lib/utils";
@@ -60,7 +60,6 @@ export default function CollegePage() {
           </Select>
         )} />
       <div className={pageBody}>
-        <SyntheticBanner />
         <ErrorNote error={analytics.error} onRetry={analytics.reload} />
         <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
           <Stat label="Students" loading={!a} value={a?.students} hint={a?.college.name} />

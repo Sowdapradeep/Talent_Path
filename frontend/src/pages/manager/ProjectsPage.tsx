@@ -3,7 +3,7 @@ import { Briefcase, MapPin, Plus, Trash2, Users } from "lucide-react";
 import { PageHeader } from "@/components/Layout";
 import { useToast } from "@/components/toast";
 import { Button } from "@/components/ui/button";
-import { Badge, Card, CardBody, CardHeader, Empty, ErrorNote, Field, Input, LoadState, Select, Skeleton, SyntheticBanner } from "@/components/ui/primitives";
+import { Badge, Card, CardBody, CardHeader, Empty, ErrorNote, Field, Input, LoadState, Select, Skeleton } from "@/components/ui/primitives";
 import { api } from "@/lib/api";
 import { useApi } from "@/lib/auth";
 import { cn } from "@/lib/utils";
@@ -18,7 +18,6 @@ export default function ProjectsPage() {
       <PageHeader title="Project talent selection" subtitle="Transparent matching on verified competencies, availability and location. You make the final decision." />
       <div className="grid gap-6 p-4 sm:p-8 lg:grid-cols-3 [&>*]:min-w-0">
         <div className="space-y-4">
-          <SyntheticBanner />
           <Card>
             <CardHeader title="Upcoming projects" />
             <CardBody className="space-y-2">

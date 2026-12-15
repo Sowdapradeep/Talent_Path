@@ -3,7 +3,7 @@ import { Bar, BarChart, CartesianGrid, LabelList, Legend, ResponsiveContainer, T
 import { Search } from "lucide-react";
 import { PageHeader, pageBody } from "@/components/Layout";
 import { barGap, barProps, ChartFrame, gridProps, legendProps, useSeries, tooltipProps, xAxisProps, yAxisProps } from "@/components/charts";
-import { Badge, Card, CardBody, CardHeader, ErrorNote, Input, Skeleton, Stat, SyntheticBanner } from "@/components/ui/primitives";
+import { Badge, Card, CardBody, CardHeader, ErrorNote, Input, Skeleton, Stat } from "@/components/ui/primitives";
 import { useApi } from "@/lib/auth";
 import { pct } from "@/lib/utils";
 
@@ -25,7 +25,6 @@ export default function AssociatesPage() {
     <div>
       <PageHeader title="Associate analysis" subtitle="Verified competencies, upskilling progress and workforce skill gaps." />
       <div className={pageBody}>
-        <SyntheticBanner />
         <ErrorNote error={wf.error} onRetry={wf.reload} />
         <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
           <Stat label="Associates" loading={!w} value={w?.associates} />

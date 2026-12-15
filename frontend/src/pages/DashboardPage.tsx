@@ -4,7 +4,7 @@ import { ArrowRight, BrainCircuit, CheckCircle2, Map as MapIcon, ShieldCheck, Tr
 import { PageHeader, pageBody } from "@/components/Layout";
 import { barProps, ChartFrame, gridProps, useSeries, STATUS, tooltipProps, xAxisProps, yAxisProps } from "@/components/charts";
 import { Button } from "@/components/ui/button";
-import { Badge, Card, CardBody, CardHeader, Empty, ErrorNote, Progress, Skeleton, Stat, SyntheticBanner } from "@/components/ui/primitives";
+import { Badge, Card, CardBody, CardHeader, Empty, ErrorNote, Progress, Skeleton, Stat } from "@/components/ui/primitives";
 import { levelName } from "@/lib/api";
 import { useApi, useAuth } from "@/lib/auth";
 import { pct } from "@/lib/utils";
@@ -29,7 +29,6 @@ export default function DashboardPage() {
     <div>
       <PageHeader title={`Welcome, ${user?.name}`} subtitle="Your personal learning dashboard: the same engine for every role." />
       <div className={pageBody}>
-        {user?.is_synthetic && <SyntheticBanner />}
         <ErrorNote error={analytics.error} onRetry={analytics.reload} />
         <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
           <Stat label="Roadmap progress" icon={<MapIcon size={16} />} loading={goal.loading && !goal.data} value={pct(roadmap.data?.progress.ratio)}
