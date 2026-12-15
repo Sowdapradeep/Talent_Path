@@ -5,7 +5,7 @@
 
 ## AWS EC2: backend and Judge0 on one server
 
-- Server: Ubuntu 22.04, t3.small (2 vCPU, 2 GB plus 4 GB swap), 20 GB gp3, Elastic IP, CPU credits "standard" (no surplus
+- Server: Ubuntu 22.04, t3.small (2 vCPU, 2 GB plus 4 GB swap), 40 GB gp3 (the Judge0 image needs more than 20 GB), Elastic IP, CPU credits "standard" (no surplus
   charges). Security group: 80 and 443 open, 22 only from the owner's IP. Judge0 has no public port; the API reaches it inside
   the server with a token.
 - On the server, from `~/Telent_Path/deploy/aws`: `./server-setup.sh` (first run switches to cgroup v1 and asks for a

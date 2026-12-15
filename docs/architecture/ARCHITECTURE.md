@@ -2,8 +2,8 @@
 title: Architecture Document for TalentPath
 project: TalentPath
 component: Platform
-document_id: TalentPath-Platform-AD-1.35
-version: "1.35"
+document_id: TalentPath-Platform-AD-1.36
+version: "1.36"
 date: 2026-12-08
 company: Virtusa Corporation
 client: Virtusa Jatayu Season 6
@@ -58,6 +58,7 @@ authors:
 | 2026-12-14 | 1.33 | Hosted deployment option (docs/deploy.md): the frontend on Netlify (`netlify.toml`; a build step writes `_redirects` that forward `/api`, `/a2a`, `/mcp` and `/health` to the backend, so the browser calls one origin, and serve the single-page app on every other path), the backend on Render (`render.yaml`, one Docker instance with the agents in-process), PostgreSQL on Supabase (session pooler, port 5432) and Judge0 on a separate VM. New settings: `TALENTPATH_CORS_ORIGINS`, `TALENTPATH_SEED_DEMO` (synthetic demo accounts on or off), `JUDGE0_AUTH_TOKEN` (sent as `X-Auth-Token`) and `VITE_WS_URL` (the frontend's WebSocket address, because Netlify cannot forward WebSockets). The backend listens on `$PORT`, and `postgres://` URLs use the psycopg 3 driver. | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
 | 2026-12-15 | 1.34 | Backend hosting on an Oracle Cloud Always Free VM (Ampere A1, Ubuntu 22.04): `deploy/oracle/` holds a Docker Compose file (the API and Caddy, which obtains and renews the HTTPS certificate for a free `<ip>.sslip.io` name), `setup.sh` (opens the VM firewall, installs Docker, writes `.env` with a generated JWT secret, builds and starts, checks `/health`) and `update.sh` (pull and rebuild). Render stays documented as the alternative. Judge0 images are x86-only, so Judge0 runs separately. CI also runs the backend tests on PostgreSQL 16, and the backend package now includes only `app` and its data files. | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
 | 2026-12-15 | 1.35 | Chosen hosted deployment: the frontend on Vercel (`frontend/vercel.json`: Vite build, rewrites that forward `/api`, `/a2a`, `/mcp` and `/health` to the backend, single-page fallback; `VITE_WS_URL` for the WebSocket), the backend and Judge0 together on one AWS EC2 t3.small in eu-west-1 next to the Supabase database (`deploy/aws/`: Docker Compose with Caddy HTTPS, Judge0 with one worker and memory limits, 4 GB swap, cgroup v1; Judge0 has no public port and requires a token). | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
+| 2026-12-15 | 1.36 | Deployment live: frontend at https://talentpath-rose.vercel.app, backend and Judge0 at https://52-50-216-240.sslip.io on the AWS t3.small; server disk raised to 40 GB gp3 because the Judge0 image does not fit in 20 GB. Checked through the live site: sign-in, Python code run on Judge0, agent activity, WebSocket upgrade. | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
 
 **Note:** These documents are strictly for specific Virtusa/client use only. They shall not be shared with an external party other than the client concerned. These documents should always be kept securely and employees shall use reasonable care protecting these documents from unauthorized use or disclosure to a third party. This category also covers client intellectual property where Virtusa has a non-disclosure agreement with the client.
 
