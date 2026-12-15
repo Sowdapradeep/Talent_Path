@@ -6,6 +6,9 @@ const API = "http://127.0.0.1:8001";
 export default defineConfig({
   testDir: "./e2e",
   timeout: 60_000,
+  // On CI: retry a failed journey once (shared runners are sometimes slow) and report failures as annotations.
+  retries: process.env.CI ? 1 : 0,
+  reporter: process.env.CI ? [["github"], ["list"]] : "list",
   use: { baseURL: "http://localhost:5174", trace: "retain-on-failure" },
   webServer: [
     {
