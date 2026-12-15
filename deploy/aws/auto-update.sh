@@ -40,6 +40,7 @@ cd deploy/aws
 if TALENTPATH_VERSION=${NEW:0:7} docker compose up -d --build api >> "$LOG" 2>&1; then
   log "deployed ${NEW:0:7}"
   install -m 755 "$REPO_DIR/deploy/aws/auto-update.sh" /usr/local/bin/talentpath-auto-update.sh  # pick up script changes
+  docker image prune -f >> "$LOG" 2>&1  # old API images would fill the disk
 else
   log "build failed for ${NEW:0:7}"
 fi

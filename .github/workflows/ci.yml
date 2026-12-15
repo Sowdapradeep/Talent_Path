@@ -56,6 +56,14 @@ jobs:
       - run: npm ci
       - run: npm run build
 
+  docker-image:
+    # The server builds this same image; a Dockerfile that does not build fails here, so the server skips it.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t talentpath-api:ci backend
+      - run: docker run --rm talentpath-api:ci python -c "import app.main; print('image ok')"
+
   e2e:
     needs: [backend, frontend]
     runs-on: ubuntu-latest
