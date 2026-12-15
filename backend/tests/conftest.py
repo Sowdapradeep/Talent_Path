@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import os
+
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import text
 from sqlalchemy.orm import sessionmaker
 
 from app.ai.llm import FakeLLM
@@ -12,10 +15,19 @@ from app.main import create_app
 from app.seed import DEMO_PASSWORD
 
 
+# Tests run on in-memory SQLite; CI also runs them on PostgreSQL (the production database) by setting
+# TALENTPATH_TEST_DATABASE_URL. Each test then starts from an empty schema.
+TEST_DB = os.getenv("TALENTPATH_TEST_DATABASE_URL", "")
+
+
 @pytest.fixture
 def session_factory():
     knowledge_graph.reset_cache()
-    engine = make_engine("sqlite://")
+    engine = make_engine(TEST_DB or "sqlite://")
+    if TEST_DB:
+        with engine.begin() as conn:
+            conn.execute(text("DROP SCHEMA public CASCADE"))
+            conn.execute(text("CREATE SCHEMA public"))
     create_schema(engine)
     yield sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
     engine.dispose()
