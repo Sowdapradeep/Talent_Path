@@ -229,8 +229,7 @@ def build_context(db: Session, user: User, concept_id: str, problem_id: str | No
                            "exercise_id": i.exercise_id, "reasons": i.reasons, "status": i.status,
                            "created_at": i.created_at.isoformat()} for i in interventions],
         "practice": practice_problems(concept_id),
-        "quiz": [assessment.public_item(q) for q in catalog.questions_for(concept_id)]
-                or [assessment.public_item(assessment.generate_item(db, concept))],
+        "quiz": [assessment.public_item(q) for q in assessment.quiz_pool(db, concept)],
         "retrieved": rag.retrieve(db, f"{concept.name} {query}", concept_id, within=_scope(db, concept)),
         "resources": resources(db, concept),
         "hints_used": hint_level(db, user.id, problem_id) if problem_id else 0,

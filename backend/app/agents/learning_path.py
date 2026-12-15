@@ -22,7 +22,8 @@ class LearningPathAgent(Agent):
         elif ev.topic == "weakness.detected":
             r = ctx.tool("insert_roadmap_step", user_id=ev.user_id, concept_id=ev.payload["concept_id"],
                          reason="; ".join(ev.payload["reasons"]), strategy=ev.payload.get("strategy", "targeted_practice"))
-            ctx.emit("roadmap.modified", {**r, "why": "weakness", "concept_id": ev.payload["concept_id"]})
+            if r.get("added"):
+                ctx.emit("roadmap.modified", {**r, "why": "weakness", "concept_id": ev.payload["concept_id"]})
         elif ev.topic == "schedule.slipped":
             r = ctx.tool("reschedule_roadmap", user_id=ev.user_id)
             ctx.emit("roadmap.modified", {**r, "why": "schedule_slipped", "slip_days": ev.payload["slip_days"]})

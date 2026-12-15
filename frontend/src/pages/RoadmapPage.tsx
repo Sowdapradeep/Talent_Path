@@ -1,4 +1,5 @@
 import { Fragment, useState } from "react";
+import { enterFullscreen, exitFullscreen } from "@/components/Proctor";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowRight, CalendarDays, CheckCircle2, Circle, ClipboardCheck, Clock, Lock, Plus, RefreshCw, Square } from "lucide-react";
 import { PageHeader, pageBody } from "@/components/Layout";
@@ -170,10 +171,12 @@ function GoalRoadmap({ goal, road, onChange, onStopped }: { goal: Goal; road: Ro
 
   // a topic is done only when its check is passed, without the AI tutor
   const takeCheck = async (id: number) => {
+    void enterFullscreen(); // checks are proctored: full screen must start from this click
     setBusyItem(id);
     const out = await toast.run(() => api<{ id: number }>("/api/checks", { method: "POST", json: { item_id: id } }));
     setBusyItem(null);
     if (out) navigate(`/check/${out.id}`);
+    else exitFullscreen();
   };
   const replan = async () => {
     setReplanning(true);

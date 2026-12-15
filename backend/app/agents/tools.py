@@ -123,9 +123,16 @@ def build_registry(llm: LLMProvider) -> ToolRegistry:
 
     @reg.register("insert_roadmap_step", "Insert targeted practice before the next roadmap item", RoadmapStep)
     def _insert(db: Session, user_id: int, concept_id: str, reason: str, strategy: str):
-        r = roadmap.roadmap_for(db, user_id, concept_id=concept_id)
+        try:
+            r = roadmap.roadmap_for(db, user_id, concept_id=concept_id)
+        except NotFound:  # studying a topic outside any roadmap: the tutor's help is enough, nothing to insert
+            return {"roadmap_id": None, "item_id": None, "added": False}
+        open_step = next((i for i in roadmap.items(db, r) if i.kind == "remediation" and i.concept_id == concept_id
+                          and i.status != "done"), None)
+        if open_step is not None:  # already has open targeted practice for this topic: do not add another
+            return {"roadmap_id": r.id, "item_id": open_step.id, "version": r.version, "added": False}
         item = roadmap.insert_remediation(db, r, concept_id, reason, strategy)
-        return {"roadmap_id": r.id, "item_id": item.id, "version": r.version}
+        return {"roadmap_id": r.id, "item_id": item.id, "version": r.version, "added": True}
 
     @reg.register("add_retraining", "Add targeted retraining and a reassessment to the roadmap", Retraining)
     def _retrain(db: Session, user_id: int, technology_id: str, concept_ids: list[str], reason: str):

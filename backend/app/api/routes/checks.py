@@ -8,8 +8,9 @@ from sqlalchemy.orm import Session
 from app.agents.runtime import AgentRuntime
 from app.ai.llm import LLMProvider
 from app.api.deps import current_user, get_db, get_llm, get_runner, get_runtime
-from app.core import access, topic_check
+from app.core import access, assessment, topic_check
 from app.core.code_runner import CodeRunner
+from app.core.errors import Conflict
 from app.db.models import User
 
 router = APIRouter(prefix="/api/checks", tags=["topic checks"])
@@ -50,6 +51,22 @@ def answer(sid: int, body: AnswerIn, user: User = Depends(current_user), db: Ses
            runner: CodeRunner = Depends(get_runner)):
     s = topic_check.get(db, user, sid)
     out = topic_check.answer(db, user, s, body.item_id, body.choice, body.code, runner)
+    db.commit()
+    return out
+
+
+class IntegrityIn(BaseModel):
+    kind: str = Field(max_length=40)
+
+
+@router.post("/{sid}/integrity")
+def integrity(sid: int, body: IntegrityIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Proctoring events during a topic check or checkpoint (full screen left, tab or window left, copy and
+    paste blocked). They are recorded and shown with the result; they do not change the score."""
+    s = topic_check.get(db, user, sid)
+    if s.status != "open":
+        raise Conflict("This check is over")
+    out = assessment.record_integrity(db, user, s, body.kind, "check")
     db.commit()
     return out
 

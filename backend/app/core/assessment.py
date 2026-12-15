@@ -68,6 +68,71 @@ def why_item(db: Session, concept: Concept) -> dict | None:
             "options": rotated, "answer": rotated.index(right), "explanation": right}
 
 
+def _near_misses(out: str) -> list[str]:
+    """Plausible wrong outputs: a number off by one, True/False swapped, lines in the wrong order, the last line
+    missing. Each differs from the real output, which is fixed, so only one option is right."""
+    lines = out.split("\n")
+    found: list[str] = []
+    m = re.search(r"-?\d+", out)
+    if m:
+        n = int(m.group())
+        found.append(out[:m.start()] + str(n + 1) + out[m.end():])
+    if re.search(r"\b(True|False|true|false)\b", out):
+        swap = {"True": "False", "False": "True", "true": "false", "false": "true"}
+        found.append(re.sub(r"\b(True|False|true|false)\b", lambda x: swap[x.group()], out, count=1))
+    if len(lines) >= 2 and lines[0] != lines[-1]:
+        found.append("\n".join([lines[-1], *lines[1:-1], lines[0]]))
+    if len(lines) >= 2:
+        found.append("\n".join(lines[:-1]))
+    nums = list(re.finditer(r"-?\d+", out))
+    if len(nums) >= 2:
+        k = nums[-1]
+        found.append(out[:k.start()] + str(int(k.group()) - 1) + out[k.end():])
+    return found
+
+
+def output_items(concept_id: str) -> list[dict]:
+    """"What does this code print?" questions from the topic's lesson examples. The right answer is the example's
+    recorded output (each was run when the lesson was written); the wrong ones are outputs of the other examples."""
+    content = catalog.lesson_content(concept_id)
+    if not content:
+        return []
+    examples = [(i, s) for i, s in enumerate(content["sections"]) if s.get("code") and s.get("output")]
+    outputs = {i: "\n".join(s["output"]) if isinstance(s["output"], list) else str(s["output"]) for i, s in examples}
+    lang = content.get("language", "")
+    items = []
+    for i, sec in examples:
+        right = outputs[i]
+        wrong = [o for o in _near_misses(right) if o != right]
+        wrong += [o for j, o in outputs.items() if j != i and o != right]  # other examples only if needed
+        wrong = list(dict.fromkeys(wrong))[:3]
+        if len(wrong) < 2:
+            continue
+        options = [right, *wrong]
+        seed = int(hashlib.sha256(f"out{concept_id}{i}".encode()).hexdigest(), 16)
+        rotation = seed % len(options)
+        rotated = options[rotation:] + options[:rotation]
+        code = "\n".join(sec["code"]) if isinstance(sec["code"], list) else str(sec["code"])
+        items.append({"id": f"out.{concept_id}.{i}", "concept": concept_id, "type": "output", "difficulty": 1,
+                      "generated": True, "prompt": f"What does this code print?\n\n```{lang}\n{code}\n```",
+                      "options": rotated, "answer": rotated.index(right),
+                      "explanation": f"It prints:\n{right}\n(from the lesson step \"{sec.get('heading', '')}\")"})
+    return items
+
+
+def quiz_pool(db: Session, concept: Concept) -> list[dict]:
+    """Every practice-quiz question for a topic: authored ones, "why do we use it", and "what does this code
+    print" from the lesson. The generated description question is added only when there would be fewer than 3."""
+    pool = list(catalog.questions_for(concept.id))
+    w = why_item(db, concept)
+    if w:
+        pool.append(w)
+    pool += output_items(concept.id)
+    if len(pool) < 3:
+        pool.append(generate_item(db, concept))
+    return pool
+
+
 def item_for(db: Session, concept_id: str, exclude: set[str] = frozenset(), target: int | None = None) -> dict:
     """An unused item for the concept; with a target difficulty, the authored item closest to it."""
     pool = [q for q in catalog.questions_for(concept_id) if q["id"] not in exclude]
@@ -107,6 +172,11 @@ def get_item(db: Session, qid: str) -> dict:
         return coding_item(p)
     if qid.startswith("gen."):
         return generate_item(db, catalog.get_concept(db, qid[4:]))
+    if qid.startswith("out."):
+        for item in output_items(qid[4:qid.rindex(".")]):
+            if item["id"] == qid:
+                return item
+        raise NotFound(f"Unknown item {qid}")
     if qid.startswith("why."):
         item = why_item(db, catalog.get_concept(db, qid[4:]))
         if item is None:

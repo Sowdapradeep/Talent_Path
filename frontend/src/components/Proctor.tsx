@@ -22,12 +22,12 @@ export function enterFullscreen(): Promise<void> {
 }
 
 const MESSAGES: Partial<Record<IntegrityKind, string>> = {
-  copy_blocked: "Copying is disabled during the assessment.",
-  cut_blocked: "Cutting is disabled during the assessment.",
-  paste_blocked: "Pasting is disabled during the assessment. Type your answer yourself.",
-  drop_blocked: "Dropping text in is disabled during the assessment.",
-  context_menu_blocked: "The right-click menu is disabled during the assessment.",
-  tab_hidden: "You left the assessment tab. This was recorded.",
+  copy_blocked: "Copying is disabled during this test.",
+  cut_blocked: "Cutting is disabled during this test.",
+  paste_blocked: "Pasting is disabled during this test. Type your answer yourself.",
+  drop_blocked: "Dropping text in is disabled during this test.",
+  context_menu_blocked: "The right-click menu is disabled during this test.",
+  tab_hidden: "You left the test tab. This was recorded.",
   window_blur: "You switched to another window. This was recorded.",
 };
 
@@ -37,9 +37,12 @@ const MESSAGES: Partial<Record<IntegrityKind, string>> = {
  * and reports leaving the tab or window to the server. Browsers do not let a page stop someone switching
  * tabs, so that is detected and recorded rather than prevented.
  */
-export function Proctor({ assessmentId, phase, integrity, children }: {
-  assessmentId: number; phase: "assessment" | "viva"; integrity?: { total: number; counts: Record<string, number> }; children: ReactNode;
+export function Proctor({ assessmentId, phase, integrity, reportUrl, children }: {
+  assessmentId?: number; phase: "assessment" | "viva" | "checkpoint"; integrity?: { total: number; counts: Record<string, number> };
+  /** where events are sent; assessments and vivas use their assessment, a checkpoint its check */
+  reportUrl?: string; children: ReactNode;
 }) {
+  const url = reportUrl ?? `/api/assessments/${assessmentId}/integrity`;
   const [full, setFull] = useState(isFullscreen());
   // events already on the server (earlier in the assessment, or before a reload)
   const [count, setCount] = useState(() => (integrity ? integrity.total - (integrity.counts.fullscreen_unavailable ?? 0) : 0));
@@ -55,8 +58,8 @@ export function Proctor({ assessmentId, phase, integrity, children }: {
       window.clearTimeout(noticeTimer.current);
       noticeTimer.current = window.setTimeout(() => setNotice(null), 4000);
     }
-    void api(`/api/assessments/${assessmentId}/integrity`, { method: "POST", json: { kind } }).catch(() => undefined);
-  }, [assessmentId]);
+    void api(url, { method: "POST", json: { kind } }).catch(() => undefined);
+  }, [url]);
 
   const warned = useRef(false);
   useEffect(() => {

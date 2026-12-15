@@ -204,3 +204,36 @@ def test_a_finished_check_reaches_the_coach_agent_with_its_weak_topics(client, a
     handled = set(db.scalars(select(EventLog.handled_by).where(EventLog.event_id == ev.event_id,
                                                                EventLog.handled_by.is_not(None))))
     assert {"coach", "analytics"} <= handled
+
+
+def test_checks_are_proctored_and_record_integrity_events(client, as_user, db):
+    h = as_user("student2@demo.talentpath.dev")
+    item = _first(_python_roadmap(client, h))
+    check = client.post("/api/checks", json={"item_id": item["id"]}, headers=h).json()
+    assert check["integrity"]["total"] == 0
+    for kind in ("tab_hidden", "paste_blocked", "window_blur"):
+        assert client.post(f"/api/checks/{check['id']}/integrity", json={"kind": kind}, headers=h).status_code == 200
+    assert client.post(f"/api/checks/{check['id']}/integrity", json={"kind": "nonsense"}, headers=h).status_code == 422
+    # another learner cannot write to it
+    other = as_user("student@demo.talentpath.dev")
+    assert client.post(f"/api/checks/{check['id']}/integrity", json={"kind": "tab_hidden"}, headers=other).status_code == 403
+    _answer_all(client, h, db, check)
+    out = client.post(f"/api/checks/{check['id']}/finish", headers=h).json()
+    assert out["integrity"]["total"] == 3 and out["integrity"]["left_assessment"] == 2
+    # the score is not changed by the events, and a finished check takes no more events
+    assert out["result"]["passed"]
+    assert client.post(f"/api/checks/{check['id']}/integrity", json={"kind": "tab_hidden"}, headers=h).status_code == 409
+
+
+def test_practice_quiz_has_a_pool_and_output_questions_are_marked_right(client, as_user):
+    h = as_user("student2@demo.talentpath.dev")
+    ctx = client.get("/api/studio/context?concept_id=python.lists", headers=h)
+    assert ctx.status_code == 200, ctx.text
+    quiz = ctx.json()["quiz"]
+    assert len(quiz) >= 5 and len({q["id"] for q in quiz}) == len(quiz)
+    out = next(q for q in quiz if q["type"] == "output")
+    assert "What does this code print?" in out["prompt"] and len(set(out["options"])) == len(out["options"])
+    from app.core import assessment
+    key = assessment.get_item(None, out["id"])["answer"]
+    assert client.post("/api/studio/quiz", json={"item_id": out["id"], "choice": key}, headers=h).json()["correct"]
+    assert not client.post("/api/studio/quiz", json={"item_id": out["id"], "choice": (key + 1) % 4}, headers=h).json()["correct"]

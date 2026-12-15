@@ -214,7 +214,8 @@ export default function StudioPage() {
 
   const panels: Record<PanelId, ReactNode> = {
     tutor: <TutorPanel ctx={ctx} problemId={problemId} locked={locked} failing={failing} onChange={() => loadContext(problemId)} />,
-    learn: <LearningPanel ctx={ctx} problem={problem} intervention={openIntervention} locked={locked} onChoose={(p) => choose(p)} onQuiz={() => loadContext(problemId)} />,
+    learn: <LearningPanel ctx={ctx} problem={problem} intervention={openIntervention} locked={locked} onChoose={(p) => choose(p)} onQuiz={() => loadContext(problemId)}
+      onNextTopic={seq.next ? () => navigate(`/studio/${seq.next.id}`) : null} />,
     code: (
       <CodePanel
         ctx={ctx} problem={problem} language={language} locked={locked} dark={dark} code={code} setCode={setCode}
@@ -617,7 +618,18 @@ function Lesson({ ctx, problem, onOpen, onQuiz }: { ctx: any; problem: any; onOp
   );
 }
 
-function LearningPanel({ ctx, problem, intervention, locked, onChoose, onQuiz }: { ctx: any; problem: any; intervention: any; locked: boolean; onChoose: (p: any) => void; onQuiz: () => void }) {
+const QUIZ_ROUND = 5;
+const shuffled = <T,>(xs: T[]) => { const a = [...xs]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+type QuizQ = { item: any; order: number[] };  // order[k] = original index of the option shown in place k
+
+/** A quiz round: up to 5 questions from the topic's pool, preferring ones not asked last round; options shuffled. */
+function makeRound(pool: any[], lastAsked: Set<string>): QuizQ[] {
+  const fresh = shuffled(pool.filter((q) => !lastAsked.has(q.id)));
+  const seen = shuffled(pool.filter((q) => lastAsked.has(q.id)));
+  return [...fresh, ...seen].slice(0, QUIZ_ROUND).map((item) => ({ item, order: shuffled(item.options.map((_: string, i: number) => i)) }));
+}
+
+function LearningPanel({ ctx, problem, intervention, locked, onChoose, onQuiz, onNextTopic }: { ctx: any; problem: any; intervention: any; locked: boolean; onChoose: (p: any) => void; onQuiz: () => void; onNextTopic: (() => void) | null }) {
   const [tab, setTab] = useState<LearnTab>("learn");
   const toast = useToast();
   const [quizChoice, setQuizChoice] = useState<number | null>(null);
@@ -625,17 +637,24 @@ function LearningPanel({ ctx, problem, intervention, locked, onChoose, onQuiz }:
   const [checking, setChecking] = useState(false);
   const [quizIndex, setQuizIndex] = useState(0);
   const [quizScore, setQuizScore] = useState(0);
-  const quizTotal = ctx.quiz.length;
+  const [round, setRound] = useState<QuizQ[]>(() => makeRound(ctx.quiz, new Set()));
+  const quizTotal = round.length;
   const quizDone = quizIndex >= quizTotal;
-  const quiz = quizDone ? null : ctx.quiz[quizIndex];
-  useEffect(() => { setQuizIndex(0); setQuizScore(0); setQuizChoice(null); setQuizResult(null); }, [ctx.concept.id]);
+  const current = quizDone ? null : round[quizIndex];
+  const quiz = current?.item ?? null;
+  useEffect(() => { setRound(makeRound(ctx.quiz, new Set())); setQuizIndex(0); setQuizScore(0); setQuizChoice(null); setQuizResult(null); }, [ctx.concept.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const nextQuestion = () => { setQuizIndex((i) => i + 1); setQuizChoice(null); setQuizResult(null); };
-  const restartQuiz = () => { setQuizIndex(0); setQuizScore(0); setQuizChoice(null); setQuizResult(null); };
-  useEffect(() => { if (intervention) setTab("learn"); }, [intervention?.id]);
+  const restartQuiz = () => {
+    setRound(makeRound(ctx.quiz, new Set(round.map((q) => q.item.id))));
+    setQuizIndex(0); setQuizScore(0); setQuizChoice(null); setQuizResult(null);
+  };
+  // a new coach suggestion opens the Learn tab, but never in the middle of a quiz: it waits for the result
+  const quizActive = tab === "quiz" && !quizDone && (quizIndex > 0 || !!quizResult);
+  useEffect(() => { if (intervention && !quizActive) setTab("learn"); }, [intervention?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const answer = async () => {
     if (quizChoice == null) return;
     setChecking(true);
-    const out = await toast.run(() => api("/api/studio/quiz", { method: "POST", json: { item_id: quiz.id, choice: quizChoice } }));
+    const out = await toast.run(() => api("/api/studio/quiz", { method: "POST", json: { item_id: quiz.id, choice: current!.order[quizChoice] } }));
     setChecking(false);
     if (out) { setQuizResult(out); if (out.correct) setQuizScore((n) => n + 1); onQuiz(); }
   };
@@ -709,32 +728,47 @@ function LearningPanel({ ctx, problem, intervention, locked, onChoose, onQuiz }:
         )}
 
         {tab === "quiz" && (
-          quizTotal === 0 ? <div className="text-slate-500">No quiz for this topic yet.</div>
+          ctx.quiz.length === 0 ? <div className="text-slate-500">No quiz for this topic yet.</div>
           : quizDone ? (
             <section className="space-y-3 rounded-lg border border-slate-200 p-4" data-testid="quiz-done">
               <h3 className="font-semibold">Quiz finished: {quizScore} of {quizTotal} correct</h3>
               <p className="text-slate-600">
-                {quizScore === quizTotal ? "All correct. When you are ready, take the topic check from your roadmap to clear this topic."
-                  : "Re-read the Learn tab for the ones you missed, ask the tutor about them, then try the quiz again."}
+                {intervention && quizScore < quizTotal && (
+                  <span className="mb-2 block rounded-md bg-brand-50 px-3 py-2 text-xs text-brand-800">
+                    The coach has a different explanation for you. <button className="font-medium underline" onClick={() => setTab("learn")}>Open it in Learn</button>.
+                  </span>
+                )}
+                {quizScore === quizTotal ? "All correct. Move on to the next topic, or take the topic check from your roadmap to clear this one."
+                  : "Re-read the Learn tab for the ones you missed, ask the tutor about them, then try a new set of questions."}
               </p>
-              <Button size="sm" variant="outline" onClick={restartQuiz}>Try the quiz again</Button>
+              <div className="flex flex-wrap gap-2">
+                {onNextTopic && <Button size="sm" onClick={onNextTopic} data-testid="quiz-next-topic">Next topic: {ctx.sequence.next.name} <ChevronRight size={14} aria-hidden /></Button>}
+                <Button size="sm" variant="outline" onClick={restartQuiz} data-testid="quiz-again">
+                  {ctx.quiz.length > quizTotal ? "Try a new set of questions" : "Try the quiz again (new order)"}
+                </Button>
+              </div>
             </section>
           ) : quiz && (
             <section>
               <div className="mb-2 text-xs font-medium text-slate-500" data-testid="quiz-progress">Question {quizIndex + 1} of {quizTotal}</div>
               <QuestionText text={quiz.prompt} />
               <div className="mt-2 space-y-1.5" role="radiogroup" aria-label="Quiz options">
-                {quiz.options.map((o: string, i: number) => (
-                  <label key={i} className={cn("flex cursor-pointer items-start gap-2 rounded-md border px-3 py-2", quizChoice === i ? "border-brand-500 bg-brand-50" : "border-slate-200 hover:bg-slate-50")}>
-                    <input type="radio" className="mt-1 accent-brand-600" name="quiz" checked={quizChoice === i} onChange={() => setQuizChoice(i)} disabled={locked || !!quizResult} /> {o}
-                  </label>
-                ))}
+                {current!.order.map((orig, i) => {
+                  const o: string = quiz.options[orig];
+                  return (
+                    <label key={`${quiz.id}-${orig}`} className={cn("flex cursor-pointer items-start gap-2 rounded-md border px-3 py-2", quizChoice === i ? "border-brand-500 bg-brand-50" : "border-slate-200 hover:bg-slate-50")}>
+                      <input type="radio" className="mt-1 accent-brand-600" name="quiz" checked={quizChoice === i} onChange={() => setQuizChoice(i)} disabled={locked || !!quizResult} />
+                      {quiz.type === "output" || o.includes("\n")
+                        ? <pre className="whitespace-pre-wrap font-mono text-[13px] leading-snug">{o}</pre> : <span>{o}</span>}
+                    </label>
+                  );
+                })}
               </div>
               {quizResult
                 ? <Button size="sm" className="mt-3" onClick={nextQuestion} data-testid="quiz-next">{quizIndex + 1 < quizTotal ? "Next question" : "See your result"}</Button>
                 : <Button size="sm" className="mt-3" onClick={answer} loading={checking} disabled={quizChoice == null || locked}>Check</Button>}
               {quizResult && (
-                <div role="status" className={cn("mt-3 flex items-start gap-2 rounded-md px-3 py-2 text-xs", quizResult.correct ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-800")}>
+                <div role="status" className={cn("mt-3 flex items-start gap-2 whitespace-pre-line rounded-md px-3 py-2 text-xs", quizResult.correct ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-800")}>
                   {quizResult.correct ? <CircleCheck size={14} className="mt-0.5 shrink-0" /> : <CircleX size={14} className="mt-0.5 shrink-0" />}
                   <div><b>{quizResult.correct ? "Correct." : "Not quite."}</b> {quizResult.explanation}</div>
                 </div>

@@ -135,7 +135,7 @@ test("student: proctored assessment and viva can be ended early", async ({ page 
   // paste into the editor is blocked and recorded
   await page.locator(".monaco-editor").first().click();
   await page.keyboard.press("Control+V");
-  await expect(page.getByText("Pasting is disabled during the assessment")).toBeVisible();
+  await expect(page.getByText("Pasting is disabled during this test")).toBeVisible();
   await expect(shell).toContainText("1 integrity event recorded");
 
   await page.getByRole("button", { name: "Submit" }).first().click();
@@ -204,7 +204,11 @@ test("student: asking the chatbot in a topic check makes it practice, with an an
     await expect(page.getByText("What Python needs, by technology")).toBeVisible();
   }
   await page.getByTestId("take-check").first().click();
-  await expect(page.getByText(/only an attempt without it completes the topic/)).toBeVisible();
+  // the check is proctored, in three panels: chatbot, answer or editor, task
+  await expect(page.getByTestId("proctored")).toBeVisible();
+  await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
+  for (const name of ["Chatbot", "Task"]) await expect(page.getByRole("region", { name })).toBeVisible();
+  await expect(page.getByText(/this attempt will not complete the topic/)).toBeVisible();
   // the chatbot is there, but using it turns the attempt into practice
   await page.getByLabel("Ask the chatbot").fill("What does this question mean?");
   await page.getByTestId("check-help").click();
@@ -220,6 +224,7 @@ test("student: asking the chatbot in a topic check makes it practice, with an an
   await page.getByTestId("check-finish").click();
   await page.getByTestId("check-confirm-finish").click();
   await expect(page.getByTestId("check-score")).toBeVisible();
+  await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(false);
   await expect(page.getByTestId("check-analysis")).not.toBeEmpty();
   await expect(page.getByTestId("topic-summary")).toContainText(/Strong|Needs practice|Weak/);
   await expect(page.getByText("Practice attempt: the chatbot was used")).toBeVisible();
@@ -343,6 +348,12 @@ test("selecting your own name opens your profile", async ({ page }) => {
   await page.getByTestId("my-profile").first().click();
   await expect(page).toHaveURL(/\/profile$/);
   await expect(page.getByText("student@demo.talentpath.dev").first()).toBeVisible();
+  // Edit profile: change the department and see it on the profile
+  await page.getByTestId("edit-profile").click();
+  await page.getByLabel("Department").fill("ECE");
+  await page.getByTestId("save-profile").click();
+  await expect(page.getByText("Profile saved")).toBeVisible();
+  await expect(page.getByText("ECE")).toBeVisible();
 });
 
 test("in the people list, View profile and a click on the row both open the profile", async ({ page }) => {
@@ -357,4 +368,28 @@ test("in the people list, View profile and a click on the row both open the prof
   await page.goBack();
   await page.getByTestId("person-row").first().locator("td").nth(1).click();
   await expect(page).toHaveURL(/\/people\/\d+$/);
+});
+
+test("student: the quiz has a set of questions, offers a new set and moves on to the next topic", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByTestId("demo-student").click();
+  await expect(page.getByText("Welcome,")).toBeVisible();
+  await page.goto("/studio/python.lists");
+  await page.getByRole("tab", { name: "Quiz", exact: true }).click();
+  await expect(page.getByTestId("quiz-progress")).toHaveText("Question 1 of 5");
+  for (let n = 1; n <= 5; n++) {
+    await page.getByRole("radio").first().check();
+    await page.getByRole("button", { name: "Check", exact: true }).click();
+    await page.getByTestId("quiz-next").click();
+  }
+  await expect(page.getByTestId("quiz-done")).toBeVisible();
+  await page.getByTestId("quiz-again").click();
+  await expect(page.getByTestId("quiz-progress")).toHaveText("Question 1 of 5");
+  for (let n = 1; n <= 5; n++) {
+    await page.getByRole("radio").first().check();
+    await page.getByRole("button", { name: "Check", exact: true }).click();
+    await page.getByTestId("quiz-next").click();
+  }
+  await page.getByTestId("quiz-next-topic").click();
+  await expect(page).not.toHaveURL(/python\.lists$/);
 });

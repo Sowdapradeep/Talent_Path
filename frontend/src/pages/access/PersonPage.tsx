@@ -1,7 +1,12 @@
 // Profile of one person, opened from People (administrators), Mentors (managers) or My students (mentors).
+import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import { Pencil } from "lucide-react";
 import { PageHeader, pageBody } from "@/components/Layout";
-import { Badge, Card, CardBody, CardHeader, LoadState, Progress } from "@/components/ui/primitives";
+import { Button } from "@/components/ui/button";
+import { Badge, Card, CardBody, CardHeader, ErrorNote, Field, Input, LoadState, Progress, Select } from "@/components/ui/primitives";
+import { useToast } from "@/components/toast";
+import { api } from "@/lib/api";
 import { useApi, useAuth } from "@/lib/auth";
 
 const ABOUT_LABELS: Record<string, string> = {
@@ -28,6 +33,86 @@ function initials(name: string) {
   return name.split(/\s+/).filter((w) => /^\p{L}/u.test(w)).slice(0, 2).map((w) => w[0].toUpperCase()).join("") || "?";
 }
 
+const list = (v: unknown) => (Array.isArray(v) ? v.join(", ") : "");
+const split = (v: string) => v.split(",").map((x) => x.trim()).filter(Boolean);
+
+/** Your own details: what every role can change, plus the fields that belong to your role. */
+function EditProfile({ person, about, onSaved, onCancel }: { person: any; about: Record<string, any>; onSaved: () => void; onCancel: () => void }) {
+  const toast = useToast();
+  const { refresh } = useAuth();
+  const role: string = person.role;
+  const [f, setF] = useState({
+    name: person.name ?? "", department: about.department ?? "", year_of_study: about.year_of_study ? String(about.year_of_study) : "",
+    career_goal: about.career_goal ?? "", interests: list(about.interests), certifications: list(about.certifications),
+    current_location: about.current_location ?? "", permanent_location: about.permanent_location ?? "",
+    experience_years: about.experience_years != null ? String(about.experience_years) : "", skill_cluster: about.skill_cluster ?? "",
+    current_project: about.current_project ?? "",
+  });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [k]: e.target.value }));
+  const save = async () => {
+    setBusy(true); setError(null);
+    const body: Record<string, unknown> = {
+      name: f.name, career_goal: f.career_goal, interests: split(f.interests), certifications: split(f.certifications),
+      current_location: f.current_location, permanent_location: f.permanent_location,
+    };
+    if (role === "student" || role === "mentor") body.department = f.department;
+    if (role === "student" && f.year_of_study) body.year_of_study = Number(f.year_of_study);
+    if (role === "associate") {
+      if (f.experience_years !== "") body.experience_years = Number(f.experience_years);
+      body.skill_cluster = f.skill_cluster; body.current_project = f.current_project;
+    }
+    try {
+      await api("/api/me/profile", { method: "PUT", json: body });
+      await refresh(); // the name in the sidebar updates too
+      toast.success("Profile saved");
+      onSaved();
+    } catch (e) { setError(e); } finally { setBusy(false); }
+  };
+  return (
+    <Card>
+      <CardHeader title="Edit profile" subtitle="Your email, role and college are set by your administrator; ask them to change those." />
+      <CardBody>
+        <form className="grid gap-4 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); void save(); }} data-testid="edit-profile-form">
+          <Field label="Full name">{(id) => <Input id={id} required minLength={2} maxLength={200} value={f.name} onChange={set("name")} />}</Field>
+          {(role === "student" || role === "mentor") && (
+            <Field label="Department">{(id) => <Input id={id} maxLength={100} value={f.department} onChange={set("department")} placeholder="e.g. CSE" />}</Field>
+          )}
+          {role === "student" && (
+            <Field label="Year of study">{(id) => (
+              <Select id={id} value={f.year_of_study} onChange={set("year_of_study")}>
+                <option value="">—</option>{[1, 2, 3, 4, 5, 6].map((y) => <option key={y} value={y}>Year {y}</option>)}
+              </Select>
+            )}</Field>
+          )}
+          {role === "associate" && (
+            <>
+              <Field label="Experience (years)">{(id) => <Input id={id} type="number" min={0} max={60} step={0.5} value={f.experience_years} onChange={set("experience_years")} />}</Field>
+              <Field label="Skill cluster">{(id) => <Input id={id} maxLength={200} value={f.skill_cluster} onChange={set("skill_cluster")} placeholder="e.g. Java full stack" />}</Field>
+              <Field label="Current project">{(id) => <Input id={id} maxLength={200} value={f.current_project} onChange={set("current_project")} />}</Field>
+            </>
+          )}
+          <Field label="Current location">{(id) => <Input id={id} maxLength={200} value={f.current_location} onChange={set("current_location")} />}</Field>
+          <Field label="Permanent location">{(id) => <Input id={id} maxLength={200} value={f.permanent_location} onChange={set("permanent_location")} />}</Field>
+          <div className="sm:col-span-2">
+            <Field label="Career goal">{(id) => <Input id={id} maxLength={300} value={f.career_goal} onChange={set("career_goal")} placeholder="e.g. Become a backend developer" />}</Field>
+          </div>
+          <Field label="Interests" hint="Separate with commas">{(id) => <Input id={id} value={f.interests} onChange={set("interests")} placeholder="e.g. web apps, data" />}</Field>
+          <Field label="Certifications" hint="Separate with commas">{(id) => <Input id={id} value={f.certifications} onChange={set("certifications")} placeholder="e.g. AWS Cloud Practitioner" />}</Field>
+          <div className="sm:col-span-2 space-y-3">
+            <ErrorNote error={error} />
+            <div className="flex gap-2">
+              <Button loading={busy} data-testid="save-profile">Save changes</Button>
+              <Button type="button" variant="ghost" onClick={onCancel}>Cancel</Button>
+            </div>
+          </div>
+        </form>
+      </CardBody>
+    </Card>
+  );
+}
+
 export default function PersonPage() {
   const params = useParams();
   const { user } = useAuth();
@@ -35,12 +120,16 @@ export default function PersonPage() {
   const id = params.id ?? user?.id;
   const data = useApi<any>(`/api/people/${id}`, [id]);
   const p = data.data?.person;
+  const [editing, setEditing] = useState(false);
+  const mine = own || (p && user && p.id === user.id);
   return (
     <div>
-      <PageHeader title={p?.name ?? "Profile"} subtitle={p ? `${p.role_title}${p.college ? " · " + p.college : ""}` : undefined} back={own ? undefined : "/people/directory"} />
+      <PageHeader title={p?.name ?? "Profile"} subtitle={p ? `${p.role_title}${p.college ? " · " + p.college : ""}` : undefined} back={own ? undefined : "/people/directory"}
+        action={mine && p && !editing ? <Button variant="outline" onClick={() => setEditing(true)} data-testid="edit-profile"><Pencil size={14} aria-hidden /> Edit profile</Button> : undefined} />
       <div className={pageBody}>
         <LoadState state={data}>{(d) => {
           const L = d.learning;
+          if (editing) return <EditProfile person={d.person} about={d.about} onCancel={() => setEditing(false)} onSaved={() => { setEditing(false); data.reload(); }} />;
           return (
             <div className="grid gap-4 lg:grid-cols-3">
               <Card className="lg:col-span-1">

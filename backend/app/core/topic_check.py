@@ -260,7 +260,8 @@ def get(db: Session, user: User, sid: int) -> AssessmentSession:
 def to_dict(db: Session, s: AssessmentSession) -> dict:
     out = {"id": s.id, "status": s.status, "title": s.state["title"], "item_id": s.state["item_id"],
            "pass_mark": policy.CHECK_PASS_SCORE,
-           "expires_in_minutes": policy.CHECK_EXPIRY_MINUTES}
+           "expires_in_minutes": policy.CHECK_EXPIRY_MINUTES,
+           "integrity": assessment.integrity_summary(s)}
     if s.status == "open":
         out |= {"questions": [_public(db, q) for q in s.state["questions"]],
                 "answered": list(s.state["answers"].keys()), "doubts": help_review.doubts(s)}

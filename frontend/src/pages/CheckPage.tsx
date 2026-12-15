@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { CheckCircle2, CircleAlert, GraduationCap, HelpCircle, LifeBuoy, RotateCcw, Sparkles, ThumbsUp, Target } from "lucide-react";
+import Editor from "@monaco-editor/react";
 import { Markdown } from "@/features/studio/Markdown";
+import { Proctor, enterFullscreen, exitFullscreen } from "@/components/Proctor";
 import { QuestionText } from "@/components/QuestionText";
 import { PageHeader } from "@/components/Layout";
 import { Button } from "@/components/ui/button";
@@ -28,6 +30,7 @@ type Result = {
 type Check = {
   id: number; status: string; title: string; item_id: number; pass_mark: number;
   questions?: Question[]; answered?: string[]; doubts?: Doubt[]; result?: Result;
+  integrity?: { total: number; counts: Record<string, number>; left_assessment?: number; flagged?: boolean };
 };
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
@@ -100,119 +103,128 @@ function Taking({ check, onDone, onChange }: { check: Check; onDone: (c: Check) 
   });
 
   const finish = () => run("finish", async () => {
-    onDone(await api<Check>(`/api/checks/${check.id}/finish`, { method: "POST" }));
+    const out = await api<Check>(`/api/checks/${check.id}/finish`, { method: "POST" });
+    exitFullscreen();
+    onDone(out);
   });
 
+  const examples = q?.examples ?? [];
+
   return (
-    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
-      <div className="space-y-4">
-        <div className="space-y-1">
-          <div className="flex justify-between text-xs text-slate-500"><span>{answered.size} of {qs.length} answered</span><span>pass mark {pct(check.pass_mark)}</span></div>
-          <Progress value={answered.size / Math.max(1, qs.length)} label="Check progress" />
-        </div>
-        <ErrorNote error={error} />
-        {q && (
-          <Card>
-            <CardHeader title={`Question ${index + 1} of ${qs.length}`} subtitle={q.concept} action={
-              <div className="flex flex-wrap gap-1"><Badge tone="violet">{q.type}</Badge>{helped && <Badge tone="amber">chatbot used</Badge>}</div>
-            } />
-            <CardBody className="space-y-3">
-              {coding && q.title && <div className="font-medium">{q.title}</div>}
-              <QuestionText text={q.prompt} />
-              {coding && (
-                <div className="space-y-2">
-                  {(q.examples ?? []).map((ex, i) => (
-                    <div key={i} className="grid gap-2 text-xs sm:grid-cols-2">
-                      <div><div className="mb-1 text-slate-500">Input</div><pre className="overflow-x-auto rounded bg-slate-50 p-2 font-mono">{ex.input}</pre></div>
-                      <div><div className="mb-1 text-slate-500">Expected output</div><pre className="overflow-x-auto rounded bg-slate-50 p-2 font-mono">{ex.output}</pre></div>
-                    </div>
-                  ))}
-                  <Textarea aria-label="Your code" rows={10} spellCheck={false} className="font-mono text-[13px]" disabled={done}
-                    value={source} onChange={(e) => setCode(e.target.value)}
-                    onPaste={(e) => e.preventDefault()}
-                    onKeyDown={(e) => {
-                      if (e.key !== "Tab" || e.shiftKey) return;
-                      e.preventDefault();
-                      const t = e.currentTarget;
-                      const { selectionStart: a, selectionEnd: b } = t;
-                      setCode(source.slice(0, a) + "    " + source.slice(b));
-                      requestAnimationFrame(() => t.setSelectionRange(a + 4, a + 4));
-                    }} />
-                  <p className="text-xs text-slate-500">Runs against the examples and hidden tests ({q.language}). Pasting is off: write it yourself.</p>
-                </div>
-              )}
-              {!coding && (
-                <div className="space-y-2" role="radiogroup" aria-label="Answer options">
-                  {q.options.map((o, i) => (
-                    <button key={i} role="radio" aria-checked={choice === i} disabled={done} onClick={() => setChoice(i)}
-                      className={cn("block w-full rounded-md border px-3 py-2.5 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 disabled:opacity-60",
-                        choice === i ? "border-brand-500 bg-brand-50" : "border-slate-200 hover:bg-slate-50")}>
-                      <span className="mr-2 font-medium text-slate-400">{String.fromCharCode(65 + i)}.</span>{o}
-                    </button>
-                  ))}
-                </div>
-              )}
-              {done ? <p className="text-sm text-slate-500">Answered. You will see the result when you finish.</p>
-                : <Button data-testid="check-submit" disabled={!coding && choice == null} loading={busy === "answer"} onClick={submit}>Submit answer</Button>}
-            </CardBody>
-          </Card>
-        )}
-      </div>
-
-      <div className="space-y-4">
-        <Card>
-          <CardHeader title="Questions" subtitle={remaining ? `${remaining} left` : "All answered"} />
-          <CardBody className="space-y-4">
-            <div className="flex flex-wrap gap-2">
-              {qs.map((x, i) => (
-                <button key={x.id} onClick={() => go(i)} aria-label={`Question ${i + 1}`} aria-current={i === index}
-                  className={cn("grid size-9 place-items-center rounded-md border text-sm font-medium",
-                    i === index ? "border-brand-500 ring-2 ring-brand-200" : "border-slate-200",
-                    answered.has(x.id) ? "bg-slate-900 text-white" : "bg-white text-slate-700 hover:bg-slate-50")}>
-                  {i + 1}
-                </button>
-              ))}
+    <Proctor phase="checkpoint" reportUrl={`/api/checks/${check.id}/integrity`} integrity={check.integrity}>
+      <div className="flex min-h-[calc(100vh-2.25rem)] flex-col lg:h-[calc(100vh-2.25rem)]" data-testid="check-taking">
+        {/* top bar: title, progress, question numbers, finish */}
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-slate-200 bg-surface px-4 py-2.5">
+          <div className="min-w-0">
+            <div className="truncate font-heading text-base font-bold">{check.title}</div>
+            <div className="text-xs text-slate-500">{answered.size} of {qs.length} answered · pass mark {pct(check.pass_mark)}</div>
+          </div>
+          <div className="flex flex-1 flex-wrap justify-center gap-1.5" aria-label="Questions">
+            {qs.map((x, i) => (
+              <button key={x.id} onClick={() => go(i)} aria-label={`Question ${i + 1}`} aria-current={i === index}
+                className={cn("grid size-8 place-items-center rounded-md border text-sm font-medium",
+                  i === index ? "border-brand-500 ring-2 ring-brand-200" : "border-slate-200",
+                  answered.has(x.id) ? "bg-slate-900 text-white" : "bg-white text-slate-700 hover:bg-slate-50")}>
+                {i + 1}
+              </button>
+            ))}
+          </div>
+          {confirm ? (
+            <div className="flex flex-wrap items-center gap-2 rounded-md bg-amber-50 px-3 py-1.5 text-sm text-amber-900">
+              <span>{remaining > 0 ? `${remaining} unanswered (count as 0). ` : ""}Finish and see your result?</span>
+              <Button size="sm" data-testid="check-confirm-finish" loading={busy === "finish"} onClick={finish}>Finish</Button>
+              <Button size="sm" variant="ghost" onClick={() => setConfirm(false)}>Keep going</Button>
             </div>
-            {confirm ? (
-              <div className="space-y-2 rounded-md bg-amber-50 p-3 text-sm text-amber-900">
-                {remaining > 0 && <p>{remaining} question{remaining > 1 ? "s" : ""} unanswered: they count as 0.</p>}
-                <p>Finish and see your result?</p>
-                <div className="flex gap-2">
-                  <Button size="sm" data-testid="check-confirm-finish" loading={busy === "finish"} onClick={finish}>Finish</Button>
-                  <Button size="sm" variant="ghost" onClick={() => setConfirm(false)}>Keep going</Button>
-                </div>
-              </div>
-            ) : <Button className="w-full" variant={remaining ? "outline" : "default"} data-testid="check-finish" onClick={() => setConfirm(true)}>Finish check</Button>}
-          </CardBody>
-        </Card>
+          ) : <Button size="sm" variant={remaining ? "outline" : "default"} data-testid="check-finish" onClick={() => setConfirm(true)}>Finish check</Button>}
+        </div>
+        <div className="px-4 pt-2"><Progress value={answered.size / Math.max(1, qs.length)} label="Check progress" /></div>
+        {error ? <div className="px-4 pt-2"><ErrorNote error={error} /></div> : null}
 
-        <Card>
-          <CardHeader title={<span className="flex items-center gap-2"><LifeBuoy size={16} /> Chatbot</span>}
-            subtitle={used ? "Used: this attempt is now practice. You will get a re-teach of what you asked, then retake it on your own."
-              : "Ask if you are stuck. It explains without giving the answer, but then this attempt will not complete the topic."} />
-          <CardBody className="space-y-3">
-            {doubts.length > 0 && (
-              <ol className="max-h-80 space-y-3 overflow-y-auto" aria-label="Your questions">
-                {doubts.map((d, i) => (
-                  <li key={i} className="space-y-1 text-sm">
-                    <div className="ml-6 rounded-md bg-brand-50 px-3 py-2 text-slate-800">{d.message}</div>
-                    <div className="mr-6 whitespace-pre-wrap rounded-md bg-slate-50 px-3 py-2 text-slate-700" role="status">{d.reply}</div>
-                  </li>
-                ))}
-              </ol>
-            )}
+        {/* three panels: chatbot (left), answer or code editor (centre), task (right) */}
+        <div className="grid min-h-0 flex-1 gap-3 p-3 lg:grid-cols-[20rem_minmax(0,1fr)_minmax(0,26rem)]">
+          <section className="order-3 flex min-h-0 flex-col rounded-xl border border-slate-200 bg-surface lg:order-1" aria-label="Chatbot">
+            <div className="border-b border-slate-100 px-4 py-3">
+              <div className="flex items-center gap-2 font-semibold"><LifeBuoy size={16} /> Chatbot</div>
+              <p className="mt-1 text-xs text-slate-500">{used ? "Used: this attempt is now practice. You will get a re-teach of what you asked, then retake it on your own."
+                : "Ask if you are stuck. It explains without giving the answer, but then this attempt will not complete the topic."}</p>
+            </div>
+            <ol className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3" aria-label="Your questions">
+              {doubts.length === 0 && <li className="text-xs text-slate-400">No questions asked yet.</li>}
+              {doubts.map((d, i) => (
+                <li key={i} className="space-y-1 text-sm">
+                  <div className="ml-6 rounded-md bg-brand-50 px-3 py-2 text-slate-800">{d.message}</div>
+                  <div className="mr-6 whitespace-pre-wrap rounded-md bg-slate-50 px-3 py-2 text-slate-700" role="status">{d.reply}</div>
+                </li>
+              ))}
+            </ol>
             {q && (
-              <>
+              <div className="space-y-2 border-t border-slate-100 p-3">
                 <Textarea rows={2} placeholder={`Ask about question ${index + 1}…`} aria-label="Ask the chatbot" value={ask} onChange={(e) => setAsk(e.target.value)} />
-                <Button size="sm" variant="outline" data-testid="check-help" loading={busy === "help"} onClick={askHelp}>
+                <Button size="sm" variant="outline" className="w-full" data-testid="check-help" loading={busy === "help"} onClick={askHelp}>
                   <HelpCircle size={14} /> Ask the chatbot
                 </Button>
-              </>
+              </div>
             )}
-          </CardBody>
-        </Card>
+          </section>
+
+          <section className="order-2 flex min-h-[24rem] flex-col rounded-xl border border-slate-200 bg-surface lg:order-2 lg:min-h-0" aria-label={coding ? "Code editor" : "Your answer"}>
+            <div className="flex items-center justify-between border-b border-slate-100 px-4 py-2.5">
+              <div className="text-sm font-semibold">{coding ? `Your code · ${q?.language ?? ""}` : "Your answer"}</div>
+              {helped && <Badge tone="amber">chatbot used</Badge>}
+            </div>
+            {q && coding && (
+              <div className="min-h-[20rem] flex-1" data-testid="check-editor">
+                <Editor height="100%" language={q.language === "javascript" ? "javascript" : q.language ?? "python"} value={source}
+                  onChange={(v) => setCode(v ?? "")} theme="vs-dark"
+                  options={{ readOnly: done, minimap: { enabled: false }, fontSize: 14, scrollBeyondLastLine: false, automaticLayout: true, tabSize: 4, ariaLabel: "Your code" }} />
+              </div>
+            )}
+            {q && !coding && (
+              <div className="flex-1 space-y-2 overflow-y-auto p-4" role="radiogroup" aria-label="Answer options">
+                {q.options.map((o, i) => (
+                  <button key={i} role="radio" aria-checked={choice === i} disabled={done} onClick={() => setChoice(i)}
+                    className={cn("block w-full rounded-md border px-3 py-2.5 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 disabled:opacity-60",
+                      choice === i ? "border-brand-500 bg-brand-50" : "border-slate-200 hover:bg-slate-50")}>
+                    <span className="mr-2 font-medium text-slate-400">{String.fromCharCode(65 + i)}.</span>
+                    {o.includes("\n") ? <pre className="inline-block whitespace-pre-wrap align-top font-mono text-[13px]">{o}</pre> : o}
+                  </button>
+                ))}
+              </div>
+            )}
+            <div className="flex flex-wrap items-center gap-3 border-t border-slate-100 px-4 py-3">
+              {done ? <p className="text-sm text-slate-500">Answered. You will see the result when you finish.</p>
+                : <Button data-testid="check-submit" disabled={!q || (!coding && choice == null)} loading={busy === "answer"} onClick={submit}>{coding ? "Run and submit" : "Submit answer"}</Button>}
+              {coding && !done && <span className="text-xs text-slate-500">Runs against the examples and hidden tests. Copy and paste are off: write it yourself.</span>}
+            </div>
+          </section>
+
+          <section className="order-1 flex min-h-0 flex-col rounded-xl border border-slate-200 bg-surface lg:order-3" aria-label="Task">
+            <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-2.5">
+              <div className="text-sm font-semibold">{q ? `Question ${index + 1} of ${qs.length}` : "Task"}</div>
+              {q && <Badge tone="violet">{coding ? "Coding task" : "Multiple choice"}</Badge>}
+            </div>
+            {q && (
+              <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+                <div className="text-xs text-slate-500">{q.concept}</div>
+                {coding && q.title && <div className="font-semibold">{q.title}</div>}
+                <QuestionText text={q.prompt} />
+                {coding && examples.length > 0 && (
+                  <div className="space-y-2">
+                    <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">Examples</div>
+                    {examples.map((ex, i) => (
+                      <div key={i} className="grid gap-2 text-xs sm:grid-cols-2">
+                        <div><div className="mb-1 text-slate-500">Input</div><pre className="overflow-x-auto rounded bg-slate-900 p-2 font-mono text-slate-100">{ex.input}</pre></div>
+                        <div><div className="mb-1 text-slate-500">Expected output</div><pre className="overflow-x-auto rounded bg-slate-900 p-2 font-mono text-slate-100">{ex.output}</pre></div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
+        </div>
       </div>
-    </div>
+    </Proctor>
   );
 }
 
@@ -222,6 +234,7 @@ function Results({ check }: { check: Check }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const retake = async () => {
+    void enterFullscreen(); // the retake is proctored too
     setBusy(true); setError(null);
     try {
       const c = await api<Check>("/api/checks", { method: "POST", json: { item_id: check.item_id } });
@@ -242,6 +255,11 @@ function Results({ check }: { check: Check }) {
             <div data-testid="check-score" className="text-4xl font-semibold tabular-nums">{pct(r.score)}</div>
             <Progress value={r.score} label="Check score" />
             <div className="text-xs text-slate-500">Pass mark {pct(r.pass_mark)} · {r.unaided_correct} correct on your own · {r.help_used} question{r.help_used === 1 ? "" : "s"} to the chatbot</div>
+            {check.integrity && check.integrity.total > 0 && (
+              <div className="text-xs text-amber-700" data-testid="check-integrity">
+                {check.integrity.total} proctoring event{check.integrity.total === 1 ? "" : "s"} recorded (leaving the tab or full screen, blocked copy or paste). They are kept with the result for your mentor.
+              </div>
+            )}
             {!r.counted && <p className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900">Only an attempt without the chatbot completes the topic. Study the re-teach below, then retake it on your own.</p>}
             <div className="flex flex-wrap gap-2 pt-1">
               {r.passed ? <Link to="/roadmap"><Button size="sm">Back to my roadmap</Button></Link>

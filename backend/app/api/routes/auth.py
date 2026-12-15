@@ -37,21 +37,21 @@ class LoginIn(BaseModel):
 
 
 class ProfileIn(BaseModel):
-    name: str | None = None
-    department: str | None = None
-    year_of_study: int | None = None
-    interests: list[str] | None = None
-    career_goal: str | None = None
+    name: str | None = Field(default=None, min_length=2, max_length=200)
+    department: str | None = Field(default=None, max_length=100)
+    year_of_study: int | None = Field(default=None, ge=1, le=6)
+    interests: list[str] | None = Field(default=None, max_length=20)
+    career_goal: str | None = Field(default=None, max_length=300)
     daily_learning_hours: float | None = Field(default=None, ge=0.5, le=12)
-    experience_years: float | None = None
-    skill_cluster: str | None = None
+    experience_years: float | None = Field(default=None, ge=0, le=60)
+    skill_cluster: str | None = Field(default=None, max_length=200)
     bench_days: int | None = Field(default=None, ge=0, le=365)
-    current_project: str | None = None
+    current_project: str | None = Field(default=None, max_length=200)
     project_start_date: date | None = None
     project_end_date: date | None = None
-    permanent_location: str | None = None
-    current_location: str | None = None
-    certifications: list[str] | None = None
+    permanent_location: str | None = Field(default=None, max_length=200)
+    current_location: str | None = Field(default=None, max_length=200)
+    certifications: list[str] | None = Field(default=None, max_length=30)
 
 
 class ClaimIn(BaseModel):
@@ -168,6 +168,13 @@ def update_profile(body: ProfileIn, user: User = Depends(current_user), db: Sess
                       "project_end_date"}
     if user.role != "associate" and associate_only & set(data):
         raise Invalid("Employee fields are only for associates")
+    if "name" in data:
+        data["name"] = " ".join(data["name"].split())
+        if len(data["name"]) < 2:
+            raise Invalid("Enter your name")
+    for key in ("interests", "certifications"):
+        if key in data:  # trimmed, no empty or repeated entries
+            data[key] = list(dict.fromkeys(x.strip()[:80] for x in data[key] if x.strip()))
     for k, v in data.items():
         setattr(user, k, v)
     db.commit()

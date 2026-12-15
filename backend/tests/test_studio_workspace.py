@@ -129,7 +129,10 @@ def test_a_beginner_gets_a_step_by_step_java_lesson_and_a_full_quiz(client, as_u
     assert intro["content"].startswith("Hi Ravi! Let's start **Java**: Java syntax and types.")
     assert "```java" in intro["content"] and "System.out.println" in intro["content"]
     # several authored questions, not one generated restatement of the notes
-    assert len(ctx["quiz"]) >= 5 and all(q["id"].startswith("q.java.basics") for q in ctx["quiz"])
+    # every authored question is in the pool, with "why" and "what does this code print" from the lesson
+    ids = [q["id"] for q in ctx["quiz"]]
+    assert sum(i.startswith("q.java.basics") for i in ids) >= 5 and "why.java.basics" in ids
+    assert any(i.startswith("out.java.basics.") for i in ids) and len(set(ids)) == len(ids)
 
 
 def test_offline_tutor_explains_beginner_words_and_never_repeats_itself(client, as_user):

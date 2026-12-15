@@ -323,3 +323,18 @@ def test_admin_profile_shows_the_administration_summary(client, db):
     a = d["admin"]
     assert a["colleges"] >= 1 and a["open_invites"] >= 1 and a["invites_sent"] == 1 and a["people"]["admin"] >= 1
     assert d["account"]["last_active"] is not None  # sending an invite counts as activity
+
+
+def test_users_edit_their_own_profile_within_their_role(client, as_user):
+    h = as_user("student@demo.talentpath.dev")
+    r = client.put("/api/me/profile", headers=h, json={"name": "  Asha   Kumar ", "department": "CSE", "year_of_study": 3,
+                                                        "interests": ["web", " web ", "", "data"]})
+    assert r.status_code == 200 and r.json()["name"] == "Asha Kumar"
+    me = client.get("/api/me", headers=h).json()
+    prof = client.get(f"/api/people/{me['id']}", headers=h).json()
+    assert prof["about"]["department"] == "CSE" and prof["about"]["year_of_study"] == 3
+    assert prof["about"]["interests"] == ["web", "data"]
+    # an empty name, a silly year and another role's fields are refused
+    assert client.put("/api/me/profile", headers=h, json={"name": " "}).status_code == 422
+    assert client.put("/api/me/profile", headers=h, json={"year_of_study": 9}).status_code == 422
+    assert client.put("/api/me/profile", headers=h, json={"current_project": "X"}).status_code == 422

@@ -70,3 +70,21 @@ def test_tutor_uses_shared_context(client, as_user):
                         headers=h).json()
     assert (hint1["level"], hint2["level"]) == (1, 2)
     assert FIXED not in hint2["hint"]
+
+
+def test_weakness_adds_one_practice_step_and_needs_no_roadmap(client, as_user):
+    # repeated weaknesses on the same topic add one open practice step, not one each time
+    h = as_user("student@demo.talentpath.dev")
+    _setup(client, h)
+    _fail(client, h, policy.FAILED_RUNS_THRESHOLD)
+    _fail(client, h, policy.FAILED_RUNS_THRESHOLD)
+    rm = client.get("/api/roadmap", headers=h).json()
+    assert sum(1 for i in rm["items"] if i["kind"] == "remediation" and i["concept_id"] == "python.dicts"
+               and i["status"] != "done") == 1
+    # a learner with no roadmap still gets the tutor's intervention, and nothing fails in the background
+    h2 = as_user("student2@demo.talentpath.dev")
+    _fail(client, h2, policy.FAILED_RUNS_THRESHOLD)
+    ctx = client.get("/api/studio/context", params={"concept_id": "python.dicts"}, headers=h2).json()
+    assert len(ctx["interventions"]) == 1
+    rt = client.app.state.runtime
+    assert not [d for d in getattr(rt.bus, "dead_letters", []) if d[1] == "learning-path"]
