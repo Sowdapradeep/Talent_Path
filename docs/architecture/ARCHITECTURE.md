@@ -2,8 +2,8 @@
 title: Architecture Document for TalentPath
 project: TalentPath
 component: Platform
-document_id: TalentPath-Platform-AD-1.37
-version: "1.37"
+document_id: TalentPath-Platform-AD-1.38
+version: "1.38"
 date: 2026-12-08
 company: Virtusa Corporation
 client: Virtusa Jatayu Season 6
@@ -60,6 +60,7 @@ authors:
 | 2026-12-15 | 1.35 | Chosen hosted deployment: the frontend on Vercel (`frontend/vercel.json`: Vite build, rewrites that forward `/api`, `/a2a`, `/mcp` and `/health` to the backend, single-page fallback; `VITE_WS_URL` for the WebSocket), the backend and Judge0 together on one AWS EC2 t3.small in eu-west-1 next to the Supabase database (`deploy/aws/`: Docker Compose with Caddy HTTPS, Judge0 with one worker and memory limits, 4 GB swap, cgroup v1; Judge0 has no public port and requires a token). | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
 | 2026-12-15 | 1.36 | Deployment live: frontend at https://talentpath-rose.vercel.app, backend and Judge0 at https://52-50-216-240.sslip.io on the AWS t3.small; server disk raised to 40 GB gp3 because the Judge0 image does not fit in 20 GB. Checked through the live site: sign-in, Python code run on Judge0, agent activity, WebSocket upgrade. | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
 | 2026-12-15 | 1.37 | Real use instead of demo: invite-only access (administrator role invites managers, mentors and associates and adds colleges; mentors invite their students), privacy notice with recorded consent, forgot-password and hand-over reset links, removing and giving back access, limits on failed sign-ins, Groq as the first AI model backend (Grok and Gemini remain backups), optional email through Resend, demo accounts and open sign-up switched off on the deployment (Section 5.3). | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
+| 2026-12-15 | 1.38 | Stage 2 (POC, being built now) described side by side with Stage 3 (full product): new Section 1.5 Delivery Stages with a comparison table and Figure 8 (Stage 2 deployment); Stage 2 notes in 1.2, the constraints, 2.2, 2.7, 2.8, 2.9, 3.3, 4.1, 4.6, 5.1, 5.2, 5.5 and 5.7; risks R10–R12; Appendix 4 points to the live POC. | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
 
 **Note:** These documents are strictly for specific Virtusa/client use only. They shall not be shared with an external party other than the client concerned. These documents should always be kept securely and employees shall use reasonable care protecting these documents from unauthorized use or disclosure to a third party. This category also covers client intellectual property where Virtusa has a non-disclosure agreement with the client.
 
@@ -110,6 +111,8 @@ TalentPath is one learning engine shared by four user roles: **Student**, **Ment
 
 All workforce, college and student records in the delivered system are **clearly labelled synthetic data**.
 
+> **Stage 2 POC:** everything in scope above is built and runs in the POC. Coding tasks, the diagnostic's coding items and the viva's trace questions run for **Python and JavaScript**; Java has lessons, quizzes and checks, but Java code does not run yet. The live POC is a **pilot with real, invited users**, so it holds no synthetic records; synthetic demo data is used only in development and automated tests. See Section 1.5.
+
 ## 1.3 Definitions, Acronyms and Abbreviations
 
 | Term | Definition |
@@ -152,6 +155,41 @@ All workforce, college and student records in the delivered system are **clearly
 | R9 | FastAPI Documentation | 0.11x | fastapi.tiangolo.com |
 | R10 | Implementation traceability matrix | living | `docs/architecture/traceability.yaml` |
 
+## 1.5 Delivery Stages
+
+This document describes two stages side by side:
+
+- **Stage 3 – Full product** is the target architecture. It is the main text of every section.
+- **Stage 2 – Proof of concept (POC)** is what Team Inspira is building and running now. Where Stage 2 differs from Stage 3, the section has a **Stage 2 POC** note or a side-by-side table. Where a section has no such note, Stage 2 already works as described.
+
+Both stages run the **same code**: the same learning loop, the same seven agents, the same access rules and the same tests. They differ in hosting, scale and which external services are switched on. Every Stage 3 service already sits behind an interface with a working Stage 2 implementation (Section 2.4), so moving from Stage 2 to Stage 3 changes configuration and hosting, not the learning logic.
+
+| Area | Stage 2 – POC (now) | Stage 3 – Full product |
+|---|---|---|
+| Purpose | Prove the full learning and verification loop with a pilot group of real users | Run TalentPath for Virtusa associates and partner colleges at scale |
+| Users and access | Invite-only: a Virtusa administrator invites managers, mentors and associates; mentors invite their students (Section 5.3) | Same access model, for all users |
+| Learning features | The whole loop is built: entry options, diagnostic, roadmap, Learning Studio, checkpoints, weakness detection, assessment, viva, verification, analytics | Same |
+| Languages that run code | Python and JavaScript | More languages through Judge0 (Java first) |
+| Web client hosting | Vercel (static build; forwards `/api` to the backend) | Amazon CloudFront + S3 |
+| Backend | One AWS EC2 t3.small (eu-west-1) running Docker Compose: one API instance with the seven agents in the same process | Amazon ECS on Fargate: 2+ API tasks and separate agent workers |
+| Event bus | In-memory bus inside the API process | Redis Streams with consumer groups (Amazon ElastiCache) |
+| Database | Supabase PostgreSQL (eu-west-1, session pooler); tables are created at start-up | Amazon RDS for PostgreSQL, Multi-AZ, pgvector, Alembic migrations, point-in-time recovery |
+| Code execution | Judge0 1.13.1 on the same EC2 instance, one worker, token-protected, no public port | Judge0 on an ECS EC2 Auto Scaling group |
+| AI model | Built-in curated tutor; Groq when its key is set (Grok and Gemini as backups) | Grok (main) and Gemini (backup) |
+| Speech | Browser speech synthesis and speech recognition | Whisper speech-to-text service; browser speech synthesis |
+| Content retrieval (RAG) | Keyword ranking plus a built-in hashing embedder | BGE-M3 embedding service and pgvector |
+| Activity records (xAPI) | Kept in the `Evidence` table | Also forwarded to a SQL LRS |
+| Email | Optional (Resend); without it, administrators and mentors hand over invite and reset links | Email for invites and password resets |
+| HTTPS and addresses | Caddy with Let's Encrypt certificates on `*.sslip.io`; `talentpath-rose.vercel.app` | AWS Certificate Manager; an organisation domain |
+| Secrets | `.env` file on the server, never in Git | AWS Secrets Manager |
+| Logs and monitoring | Container logs on the server | Amazon CloudWatch logs and metrics |
+| Backups | None scheduled yet | Automated RDS backups and point-in-time recovery |
+| Capacity | A pilot group; one code run at a time; not load-tested | About 5,000 active learners (Section 2.2) |
+| Availability | One server, no redundancy; containers restart automatically | 99.5% target (Section 2.8) |
+| Cost | AWS free plan credits and free tiers of Vercel, Supabase and Groq | Pay-as-you-go AWS services |
+
+The Stage 2 deployment is drawn in Figure 8 (Section 4.6), next to the Stage 3 deployment in Figure 7.
+
 # 2 Architectural Goals and Constraints
 
 The following requirements and objectives significantly shape the architecture. Each goal lists the assumptions it relies on.
@@ -162,6 +200,7 @@ The following requirements and objectives significantly shape the architecture. 
 - The project scope (Section 22 of R1) forbids Bayesian fusion, Monte Carlo forecasting, CP-SAT optimization and automated reskill-versus-hire decisions.
 - Learner code must never run inside the main backend process in production.
 - All demonstration data is synthetic.
+- **Stage 2 POC:** hosting uses free tiers and the AWS free plan credits to keep the cost near zero: Vercel, one AWS EC2 instance, Supabase PostgreSQL, and Groq for the LLM. The pilot has real, invited users instead of synthetic data, so a privacy notice and recorded consent are required (Section 5.3).
 
 ## 2.1 Reusability
 
@@ -174,6 +213,8 @@ Business rules live in `backend/app/core/` as plain functions that take a databa
 The API is stateless (JWT), so it scales horizontally behind a load balancer. Agents are separate consumers of the event stream, so each agent can be scaled out independently through Redis Streams consumer groups. Code execution is moved to a Judge0 worker pool, which scales separately from the API. PostgreSQL is the single system of record. Analytics read from aggregate queries, which can move to a read replica later.
 
 *Assumption:* a cohort of up to about 5,000 active learners in the demonstration phase.
+
+> **Stage 2 POC:** one EC2 t3.small (2 vCPU, 2 GB memory plus 4 GB swap) runs one API instance with the agents in process and one Judge0 worker, so learners' code runs one submission at a time. This suits a pilot group and has not been load-tested. Only one API instance can run, because the in-memory event bus lives inside that process. To grow, first move to a larger instance, then to the Stage 3 layout.
 
 ## 2.3 Customizability
 
@@ -201,6 +242,8 @@ Agents use deterministic, rule-based decisions for anything that affects records
 
 Everything runs in Docker containers: on Docker Compose locally, and on AWS in production (Section 4.6), so the platform runs on any OS with Docker. SQLAlchemy keeps the data layer database-neutral: development and tests run on SQLite, and production runs on PostgreSQL with pgvector. The frontend is a static Vite build served from any static host or CDN.
 
+> **Stage 2 POC:** production runs on Supabase PostgreSQL. The continuous integration build runs the backend tests on PostgreSQL 16 as well as SQLite, so the PostgreSQL path is tested on every change.
+
 ## 2.8 Availability
 
 *Target:* 99.5% availability during evaluation windows.
@@ -209,6 +252,8 @@ Everything runs in Docker containers: on Docker Compose locally, and on AWS in p
 - Events are persisted in Redis Streams with consumer groups. An event that a crashed or failing agent did not acknowledge is reclaimed after an idle time and delivered again, by the same worker or another replica.
 - The LLM has two providers. If Grok (main) fails or returns nothing, the same request goes to Gemini (backup). If both are unavailable, the tutor degrades to curated content and fixed hint ladders. Learning Mode keeps working.
 - If Judge0 is unavailable or reports an internal error, the submission is retried once, then the user sees a clear "execution service busy" message and can submit again. Nothing is silently graded.
+
+> **Stage 2 POC:** there is no availability target. Everything runs on one server; its containers restart automatically after a crash or a reboot, but while the server is down the app is down. The in-memory event bus does not redeliver: an event that an agent is handling when the API restarts is not handled again. The model chain is Groq, then Grok, then Gemini (each used only when its key is set), then the curated tutor, so learning never waits for a model.
 
 ## 2.9 Performance
 
@@ -222,6 +267,8 @@ These are targets, and they are verified in Appendix 2.
 | Roadmap generation after diagnostic | < 2 s |
 | Viva turn (STT + question generation) | p95 < 5 s |
 | Manager candidate ranking (1,000 associates) | < 1 s |
+
+> **Stage 2 POC:** these targets are for Stage 3 and have not been measured on the POC. With one Judge0 worker, code runs queue when several learners run code at the same moment.
 
 ## 2.10 Any Other Critical Goals Applicable
 
@@ -286,7 +333,12 @@ Licences must be confirmed by the legal reviewer before production use. Judge0 i
 | O*NET | Public dataset | CC BY 4.0 | Occupation taxonomy |
 | xAI Grok API | Commercial service | xAI API terms | LLM (main) |
 | Gemini API | Commercial service | Google API terms | LLM (backup) |
-| Amazon Web Services | Commercial cloud | AWS Customer Agreement | Production hosting (Section 4.6) |
+| Amazon Web Services | Commercial cloud | AWS Customer Agreement | Production hosting (Section 4.6); in Stage 2, one EC2 instance |
+| Vercel | Commercial service | Vercel terms (Hobby plan: personal, non-commercial use) | Stage 2: web client hosting |
+| Supabase | Managed PostgreSQL | Supabase terms | Stage 2: database |
+| Groq API | Commercial service | Groq API terms | Stage 2: LLM |
+| Caddy | Open source | Apache-2.0 | Stage 2: HTTPS reverse proxy with automatic certificates |
+| Resend | Commercial service | Resend terms | Stage 2: optional email (invites, password reset) |
 
 # 4 System Architecture
 
@@ -305,6 +357,8 @@ The application is divided into three tiers:
 1. **User Interface Services:** the React single-page app with role-aware dashboards and the Learning Studio.
 2. **Business Services:** the FastAPI application layer, the core domain modules and the seven agents, which communicate through the event bus and A2A.
 3. **Data Services:** PostgreSQL with pgvector, Redis, the xAPI Learning Record Store, and external AI and execution services (Grok, Gemini, Judge0, Whisper).
+
+> **Stage 2 POC:** the data services are Supabase PostgreSQL and Judge0, with Groq as the optional AI service. Redis, the Learning Record Store, Whisper and the embedding service are not used; each has a working built-in alternative (Section 1.5).
 
 Each layer handles one well-defined area of the application.
 
@@ -466,9 +520,35 @@ Proctoring events are posted to `POST /api/assessments/{id}/integrity` while the
 
 The infrastructure-as-code for AWS is not written yet (see C27 in Section 6). Compose is the tested reference for the AWS layout.
 
+**Stage 2 POC deployment (live now):** the web client is at `https://talentpath-rose.vercel.app` and the backend at `https://52-50-216-240.sslip.io`. Setup scripts are in `deploy/aws/` and the steps are in `docs/deploy.md`.
+
+| Node / container | Software | Talks to |
+|---|---|---|
+| Browser | React SPA, Monaco, browser speech synthesis and speech recognition | Vercel over HTTPS; the backend directly over WSS for `/ws` (Vercel does not forward WebSockets) |
+| Vercel | Static Vite build; rewrites `/api`, `/a2a`, `/mcp` and `/health` to the backend | `caddy` |
+| `caddy` (EC2) | Caddy reverse proxy, automatic Let's Encrypt certificate for `52-50-216-240.sslip.io` | `api` |
+| `api` (EC2) | FastAPI + Uvicorn, one instance, the seven agents on the in-memory bus | Supabase, `judge0`, Groq API |
+| `judge0`, `judge0-workers` (EC2) | Judge0 CE 1.13.1, one worker, token required, no public port, no network for user code | its own `judge0-db` (PostgreSQL) and `judge0-redis` |
+| Supabase | PostgreSQL, eu-west-1, session pooler on port 5432, TLS | — |
+| External | Groq API (when `GROQ_API_KEY` is set and `TALENTPATH_LLM=live`) | HTTPS |
+
+The EC2 instance is a t3.small with a 40 GB disk (the Judge0 image does not fit in 20 GB), 4 GB swap and cgroup v1 (Judge0 1.13 needs it). Its security group opens ports 80 and 443 to everyone and SSH only to the team's address. Each container has a memory limit so that the backend and Judge0 fit in 2 GB.
+
+| Stage 2 POC | Becomes in Stage 3 |
+|---|---|
+| Vercel | CloudFront + S3 |
+| `caddy` on EC2 with an `sslip.io` address | Application Load Balancer with an ACM certificate and an organisation domain |
+| One `api` container with in-process agents | ECS Fargate `api` tasks (2+) and a separate `agents` service on Redis Streams |
+| Supabase PostgreSQL | Amazon RDS for PostgreSQL, Multi-AZ, pgvector |
+| `judge0` on the same EC2 instance | Judge0 on an ECS EC2 Auto Scaling group in a subnet with no internet route |
+| `.env` file on the server | AWS Secrets Manager |
+| Groq API | Grok API (main) and Gemini API (backup) |
+
 **Development deployment:** one process (`uvicorn`) running the API and the in-process agents, SQLite, the fake LLM, and a local code runner limited to Python with a timeout. The local runner is **only for development and is refused when `TALENTPATH_ENV=production`**. The frontend runs on the Vite dev server.
 
-![Figure 7: Deployment view](diagrams/deployment.png)
+![Figure 7: Deployment view (Stage 3 full product)](diagrams/deployment.png)
+
+![Figure 8: Stage 2 POC deployment (live)](diagrams/deployment_poc.png)
 
 # 5 General Architecture for Core Technical Services
 
@@ -478,7 +558,7 @@ The infrastructure-as-code for AWS is not written yet (see C27 in Section 6). Co
 
 **Main entities:**
 
-- Identity and organisation: `User` (role, college, employee fields), `College`, `ManagerCollegeGrant`.
+- Identity and organisation: `User` (role, college, employee fields), `College`, `ManagerCollegeGrant`, and for access management `Invite`, `PasswordReset`, `AccountStatus` and `ConsentRecord`.
 - Catalog: `Role`, `Technology`, `Concept`, and the edge tables in the catalog graph.
 - Learning: `LearningGoal`, `SkillClaim`, `ConceptMastery`, `Evidence`, `Roadmap`/`RoadmapItem`.
 - Assessment: `AssessmentSession`, `Submission`, `VivaSession`/`VivaTurn`.
@@ -492,6 +572,8 @@ The infrastructure-as-code for AWS is not written yet (see C27 in Section 6). Co
 
 **Decision:** *Reuse* (PostgreSQL / SQLAlchemy).
 
+> **Stage 2 POC:** the database is Supabase PostgreSQL, reached through its session pooler (port 5432) with TLS; the transaction pooler is not used. Tables are created at start-up (`create_all`), and new tables are added the same way; the Alembic migrations are not kept up to date yet, so Stage 3 must bring them in line before RDS. pgvector is not used: retrieval similarity is computed in the application. `python -m app.admin_cli wipe --yes` empties the database (used once, to remove the demo data before the pilot).
+
 ## 5.2 Inter-process Communication
 
 **Strategy:**
@@ -501,6 +583,8 @@ The infrastructure-as-code for AWS is not written yet (see C27 in Section 6). Co
 - **Agent ↔ agent:** platform events on an **event bus** with one interface, `publish(topic, payload)` and `subscribe(topic, handler)`. There are two implementations: `InMemoryBus` (development and tests; delivery order is fixed) and `RedisStreamsBus` (production; consumer groups, at-least-once delivery, idempotent handlers keyed by event ID).
 - **A2A:** each agent publishes an **Agent Card** (name, description, skills, events handled) at `/a2a/agents`. It accepts JSON-RPC `message/send` requests at `/a2a/{agent}`, so agents or external A2A clients can address an agent directly.
 - **MCP:** agents reach data and side effects only through registered **MCP tools**, such as `get_concept_mastery`, `run_code`, `insert_roadmap_step`, `create_escalation` and `search_content`. Each tool has a JSON input schema, and each agent has an explicit grant list. The registry checks every call. The same registry is served over the MCP wire protocol (JSON-RPC 2.0, protocol version 2025-06-18) at `POST /mcp?agent=<name>`. The endpoint supports `initialize`, `ping`, `tools/list` and `tools/call`. A caller authenticates with a service token (`TALENTPATH_MCP_TOKEN`), and acts as one named agent, so it sees and can call only the tools granted to that agent. A tool that is refused or given invalid input returns an MCP error result and changes nothing in the database.
+
+> **Stage 2 POC:** the agents run on `InMemoryBus` inside the single API process, and the WebSocket connects straight to the backend address (`VITE_WS_URL`) because Vercel does not forward WebSockets. REST calls go through Vercel's rewrites, so the browser sees one address for the app and the API.
 
 **Alternatives:** Kafka, rejected as too much to operate at this scale; direct function calls between agents, rejected because they couple the agents and give up autonomy.
 
@@ -539,6 +623,8 @@ The infrastructure-as-code for AWS is not written yet (see C27 in Section 6). Co
 - **Learning activity:** every learning interaction is logged as an **xAPI statement** (actor, verb, object, result, context). Examples: *answered* a quiz, *executed* code, *requested* a hint, *passed* an assessment. These statements are stored in the `Evidence` table. The agent worker forwards them in batches to SQL LRS. A cursor records the last forwarded statement, so a failed batch is retried, and no statement is sent twice. Each statement has a stable ID, and its actor is a pseudonymous account (`user-<id>`), so no name or email address leaves the platform. A learner can read their own statements at `GET /api/me/statements`. Evidence is the basis for mastery, weakness detection and analytics.
 - **Agent decisions:** every event published by an agent is stored in `EventLog`, with the IDs of the evidence it relied on. This gives an audit trail that explains every decision.
 
+> **Stage 2 POC:** application logs are the container logs on the server (`docker compose logs`). xAPI statements stay in the `Evidence` table; no Learning Record Store is connected. The agent audit trail (`EventLog`) works as described and is shown on the Agent activity screen.
+
 ## 5.6 Transaction Management
 
 - One SQLAlchemy session (unit of work) per HTTP request or per agent event, committed at the end. A domain operation that writes several rows (for example, roadmap regeneration) runs in a single transaction.
@@ -565,6 +651,8 @@ The infrastructure-as-code for AWS is not written yet (see C27 in Section 6). Co
   - STT uses a Whisper service in production, or the browser Web Speech API in development.
   - A text-based alternative is always available.
 - **Caching:** Redis caches catalog and knowledge-graph lookups and analytics aggregates (60 s TTL).
+
+> **Stage 2 POC:** speech-to-text uses the browser only (in Chrome the audio is processed by Google, which the privacy notice states); retrieval uses the built-in hashing embedder; there is no Redis cache, and the catalog and knowledge graph are held in process memory.
 - **Validation framework:** Pydantic models on every API boundary and on every MCP tool input.
 - **Internationalization:** UI text is kept in one module, ready for translation. The content language is English for this version.
 - **Initialization:** at startup the app runs migrations, or `create_all` in development, loads the catalog into the knowledge graph, registers the agents on the bus and publishes their Agent Cards.
@@ -582,6 +670,9 @@ The infrastructure-as-code for AWS is not written yet (see C27 in Section 6). Co
 | R7 | Synthetic data | Analytics and talent matching not validated on real data | Data clearly labelled; real-world validation is listed as future work |
 | R8 | Event redelivery | Duplicate interventions | Handlers are idempotent, keyed by event ID |
 | R9 | Mistakes in college scoping | Privacy breach between colleges | One access-policy module with dedicated tests for every scope rule |
+| R10 | Stage 2 POC runs on one server | The app is down while that server is down; no scheduled backups | Containers restart automatically; the pilot is small; Stage 3 moves to Multi-AZ RDS with backups and several API tasks |
+| R11 | Stage 2 free tiers end or limit use | The AWS free plan credits last up to 6 months; Vercel's Hobby plan is for non-commercial use | Track the AWS credit balance; move the web client to Vercel Pro or CloudFront before wider company use |
+| R12 | Real personal data in the Stage 2 pilot | Privacy breach | Invite-only access, privacy notice with recorded consent, college scoping, removing access, limited sign-in attempts, hashed passwords and link tokens |
 
 **Current implementation limitations** (kept in step with the code by `scripts/check_sync.py`):
 
@@ -598,7 +689,7 @@ The infrastructure-as-code for AWS is not written yet (see C27 in Section 6). Co
 | C08 | Gap analysis | implemented | — |
 | C09 | Roadmap scheduler | implemented | — |
 | C10 | Learning Studio shared context | implemented | — |
-| C11 | Code runner | partial | The local development runner is tested; the Judge0 adapter (request, decoding, retry, service-fault handling) is tested against a stand-in Judge0, not yet a real Judge0 server. |
+| C11 | Code runner | partial | The Judge0 adapter is tested against a stand-in Judge0 and runs against a real Judge0 1.13.1 in the Stage 2 deployment (checked by hand, not by an automated test); one Judge0 worker. |
 | C12 | Weakness detection | implemented | — |
 | C13 | Viva engine | implemented | — |
 | C14 | Verification | implemented | — |
@@ -609,12 +700,12 @@ The infrastructure-as-code for AWS is not written yet (see C27 in Section 6). Co
 | C19 | A2A layer (Agent Cards, JSON-RPC message/send) | implemented | — |
 | C20 | MCP tool registry | implemented | — |
 | C21 | Seven agents and runtime | implemented | — |
-| C22 | Persistence | partial | Tests and development use SQLite; PostgreSQL + pgvector run in the Docker Compose deployment. |
+| C22 | Persistence | partial | Development uses SQLite; CI runs the backend tests on PostgreSQL 16 too; Stage 2 runs on Supabase PostgreSQL with tables created at start-up (Alembic migrations not up to date); pgvector is not used yet. |
 | C23 | Activity log (xAPI) | partial | Forwarding to SQL LRS is built and tested against a stand-in LRS; it has not yet run against a real SQL LRS container. |
 | C24 | Real-time channel (WebSocket) | implemented | — |
 | C25 | Content retrieval (RAG) | partial | Hybrid retrieval is tested with the hashing embedder and a stand-in embedding service; it has not yet run against the BGE-M3 service. Similarity is computed in the application over the curated corpus; a pgvector index is planned for when content grows beyond it. |
 | C26 | Speech services | partial | Browser TTS and browser speech recognition work; the Whisper adapter (retry, limits, errors) is tested against a stand-in service, not yet a real Whisper server. |
-| C27 | Cloud deployment (AWS) | planned | The AWS layout (ECS, RDS, ElastiCache, CloudFront, Secrets Manager) is designed; infrastructure-as-code is not written. The container images and Compose stack it builds on exist. |
+| C27 | Cloud deployment (AWS) | planned | Stage 2 runs on one AWS EC2 instance with Docker Compose (deploy/aws) and the web client on Vercel. The Stage 3 AWS layout (ECS, RDS, ElastiCache, CloudFront, Secrets Manager) is designed; its infrastructure-as-code is not written. |
 | A1 | Skill Profiling Agent | implemented | — |
 | A2 | Role and Gap Analysis Agent | implemented | — |
 | A3 | Learning Path Agent | implemented | — |
@@ -672,7 +763,7 @@ These components need particular attention during testing:
 
 ## 4. Review Comments on Architectural POC
 
-The proof of concept is the repository at version 1.0. It runs the full loop with the fake LLM and the local runner, and the critical components are covered by automated tests. Review comments will be recorded here after the Jatayu review.
+The Stage 2 proof of concept is live at `https://talentpath-rose.vercel.app` as an invite-only pilot (Section 1.5 and the Stage 2 part of Section 4.6). It runs the full loop with real Judge0 code execution on PostgreSQL, the curated tutor (Groq when its key is set), and the critical components are covered by automated tests that run on every change. Review comments will be recorded here after the Jatayu review.
 
 ## 5. Justification of Changes to Existing Architecture (Optional)
 

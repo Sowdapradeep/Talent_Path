@@ -72,7 +72,7 @@ components:
     name: Code runner
     section: "5.7"
     status: partial
-    limitation: The local development runner is tested; the Judge0 adapter (request, decoding, retry, service-fault handling) is tested against a stand-in Judge0, not yet a real Judge0 server.
+    limitation: The Judge0 adapter is tested against a stand-in Judge0 and runs against a real Judge0 1.13.1 in the Stage 2 deployment (checked by hand, not by an automated test); one Judge0 worker.
     code: [backend/app/core/code_runner.py]
     tests: [backend/tests/test_code_runner.py, backend/tests/test_service_adapters.py]
   - id: C12
@@ -141,7 +141,7 @@ components:
     name: Persistence
     section: "5.1"
     status: partial
-    limitation: Tests and development use SQLite; PostgreSQL + pgvector run in the Docker Compose deployment.
+    limitation: Development uses SQLite; CI runs the backend tests on PostgreSQL 16 too; Stage 2 runs on Supabase PostgreSQL with tables created at start-up (Alembic migrations not up to date); pgvector is not used yet.
     code: [backend/app/db/models.py, backend/app/db/session.py, backend/alembic/env.py, backend/app/seed.py]
     tests: [backend/tests/test_learning_journey.py]
   - id: C23
@@ -175,8 +175,8 @@ components:
     name: Cloud deployment (AWS)
     section: "4.6"
     status: planned
-    limitation: The AWS layout (ECS, RDS, ElastiCache, CloudFront, Secrets Manager) is designed; infrastructure-as-code is not written. The container images and Compose stack it builds on exist.
-    code: [docker-compose.yml, backend/Dockerfile, frontend/Dockerfile]
+    limitation: Stage 2 runs on one AWS EC2 instance with Docker Compose (deploy/aws) and the web client on Vercel. The Stage 3 AWS layout (ECS, RDS, ElastiCache, CloudFront, Secrets Manager) is designed; its infrastructure-as-code is not written.
+    code: [docker-compose.yml, backend/Dockerfile, frontend/Dockerfile, deploy/aws/docker-compose.yml, deploy/aws/server-setup.sh, frontend/vercel.json]
 
 agents:
   - id: A1

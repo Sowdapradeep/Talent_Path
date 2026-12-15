@@ -345,6 +345,28 @@ def deployment():
     save(fig, "deployment")
 
 
+def deployment_poc():
+    fig, ax = canvas(16, 9)
+    title(ax, "", "Stage 2 POC (live): Vercel + one AWS EC2 t3.small (eu-west-1) + Supabase PostgreSQL. One API instance runs the 7 agents in process.")
+    br = node(ax, 2, 50, 20, 16, "Browser", "React SPA · Monaco\nspeech synthesis\nspeech recognition", VIOLET, VIOLET_BG)
+    vc = node(ax, 32, 62, 26, 15, "Vercel", "static Vite build\nforwards /api /a2a\n/mcp /health", BLUE, BLUE_BG)
+    ax.add_patch(Rectangle((66, 6), 70, 66, fill=False, lw=1.2, linestyle="--", color=GREY))
+    ax.text(68, 70.5, "AWS EC2 t3.small · Docker Compose (deploy/aws)", fontsize=9, va="top", color=GREY)
+    cd = node(ax, 70, 46, 18, 15, "caddy", "HTTPS (Let's\nEncrypt) · sslip.io", BLUE, BLUE_BG)
+    api = node(ax, 96, 46, 34, 15, "api (1 instance)", "FastAPI · JWT · RBAC\n7 agents · in-memory bus", BLUE, BLUE_BG)
+    j0 = node(ax, 96, 12, 34, 20, "judge0 (1 worker)", "server + worker · token\nno network for user code\n+ its own postgres, redis", RED, RED_BG)
+    sb = node(ax, 140, 46, 18, 15, "Supabase", "PostgreSQL\n(session pooler)", GREY, GREY_BG)
+    gq = node(ax, 140, 70, 18, 12, "Groq API", "LLM (optional)", TEAL, TEAL_BG)
+    arrow(ax, mid(br, "r"), mid(vc, "l"), "HTTPS")
+    arrow(ax, mid(vc, "b"), mid(cd, "t"), "HTTPS /api", size=7.5)
+    arrow(ax, (22, 54), (70, 50), "WSS /ws (direct)", size=7.5)
+    arrow(ax, mid(cd, "r"), mid(api, "l"), "HTTP")
+    arrow(ax, mid(api, "b"), mid(j0, "t"), "submissions")
+    arrow(ax, mid(api, "r"), mid(sb, "l"), "SQL · TLS")
+    arrow(ax, (126, 61), mid(gq, "l"), "HTTPS", size=7.5)
+    save(fig, "deployment_poc")
+
+
 if __name__ == "__main__":
     learning_loop()
     logical_layers()
@@ -353,3 +375,4 @@ if __name__ == "__main__":
     agent_flow()
     viva_sequence()
     deployment()
+    deployment_poc()
