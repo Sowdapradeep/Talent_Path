@@ -3,11 +3,11 @@
 | Part | Host | What runs there |
 |---|---|---|
 | Frontend | Netlify | The React app (`frontend/`), built by Vite |
-| Backend | Render | FastAPI and the seven agents, one Docker instance (`backend/`) |
+| Backend | Oracle Cloud Always Free VM (or Render) | FastAPI and the seven agents, one Docker instance (`backend/`, `deploy/oracle/`) |
 | Database | Supabase | PostgreSQL |
 | Code runner | Your own small VM | Judge0 CE (sandboxed code execution) |
 
-Deploy in this order: Supabase → Judge0 → Render → Netlify, because each step needs a URL from the one before.
+Deploy in this order: Supabase → Judge0 → backend (Oracle VM, or Render) → Netlify, because each step needs a URL from the one before.
 
 ## 1. Supabase (database)
 
@@ -35,7 +35,25 @@ Render cannot run Judge0 (it needs privileged containers), so it runs on a small
 
 The token keeps strangers from running code on your server: TalentPath sends it as `X-Auth-Token` (`JUDGE0_AUTH_TOKEN`).
 
-## 3. Render (backend)
+## 3. Backend on an Oracle Cloud Always Free VM (chosen option, $0, never sleeps)
+
+1. Sign up at cloud.oracle.com/free (a card is needed for identity checks; Always Free resources are not charged). Pick a home region near your users: it cannot be changed later.
+2. **Compute → Instances → Create instance**: image **Canonical Ubuntu 22.04**, shape **Ampere VM.Standard.A1.Flex** with 2 OCPU and 12 GB (within the free limit), "Assign a public IPv4 address" on, and download the SSH private key. If you see "Out of capacity", try another availability domain or later.
+3. Instance → its subnet → **Security List → Add ingress rules**: source `0.0.0.0/0`, TCP, destination ports `80` and `443`.
+4. Connect and run the setup script:
+   ```bash
+   ssh -i <private-key> ubuntu@<public-ip>
+   git clone https://github.com/Sowdapradeep/Telent_Path.git
+   cd Telent_Path/deploy/oracle && ./setup.sh      # first run creates .env and stops
+   nano .env                                       # put your Supabase password in TALENTPATH_DATABASE_URL
+   ./setup.sh                                      # builds and starts the API behind HTTPS
+   ```
+   The script opens the VM firewall, installs Docker, generates the JWT secret, and serves the API at `https://<ip-with-dashes>.sslip.io` (a free name that points to your IP; Caddy gets the HTTPS certificate). It prints the two Netlify values at the end.
+5. Later updates: `cd Telent_Path/deploy/oracle && ./update.sh`. Logs: `docker compose logs --tail 50 api`.
+
+Judge0's images are built for x86 only, so Judge0 does not run on this ARM VM: point `JUDGE0_URL` in `.env` at a separate Judge0 (section 2) and run `./update.sh`.
+
+## 3b. Render (backend), the alternative to Oracle
 
 **New → Blueprint** and choose this repository: `render.yaml` sets up the service. Fill in:
 
