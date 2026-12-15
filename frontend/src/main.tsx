@@ -6,7 +6,8 @@ import { AuthProvider, useAuth } from "@/lib/auth";
 import { Layout } from "@/components/Layout";
 import { ToastProvider } from "@/components/toast";
 import { Button } from "@/components/ui/button";
-import { PageSkeleton, Spinner } from "@/components/ui/primitives";
+import { PageSkeleton } from "@/components/ui/primitives";
+import { BrandLoader } from "@/components/BrandLoader";
 import LoginPage from "@/pages/LoginPage";
 import DashboardPage from "@/pages/DashboardPage";
 const InvitePage = lazy(() => import("@/pages/access/InvitePage"));
@@ -81,7 +82,7 @@ function NotFound() {
 function Protected() {
   const { user, loading } = useAuth();
   const location = useLocation();
-  if (loading) return <div className="flex h-full items-center justify-center text-slate-500"><Spinner className="mr-2" /> Loading…</div>;
+  if (loading) return <BrandLoader />;
   if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   return <Layout />;
 }

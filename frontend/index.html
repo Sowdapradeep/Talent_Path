@@ -6,6 +6,8 @@
     <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>TalentPath</title>
+    <link rel="stylesheet" href="/loader.css" />
+    <link rel="preload" as="image" href="/logo-mark.png" />
     <script>
       // Apply the saved theme before first paint (no light flash in dark mode).
       (function () {
@@ -16,7 +18,17 @@
     </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- shown until the app starts; React replaces it -->
+      <div class="tp-loader" role="status" aria-live="polite">
+        <div class="tp-loader-stage" aria-hidden="true">
+          <svg class="tp-loader-track" viewBox="0 0 460 220"><path d="M 15 110 A 215 58 0 1 0 445 110 A 215 58 0 1 0 15 110" /></svg>
+          <p class="tp-loader-word">TalentPath</p>
+          <div class="tp-loader-bird"><img src="/logo-mark.png" alt="" /></div>
+        </div>
+        <p class="tp-loader-text">Preparing your learning path</p>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

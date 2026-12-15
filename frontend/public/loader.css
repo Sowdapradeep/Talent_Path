@@ -1,0 +1,139 @@
+/* TalentPath loading screen: the hummingbird flies an oval path around the wordmark.
+   Loaded from index.html, so it shows before the app's JavaScript arrives, and reused by <BrandLoader />.
+   Front half of the oval: the bird flies left to right in front of the word. Back half: it turns,
+   flies back smaller and behind the word, which gives the flight depth. */
+
+.tp-loader {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: #f7f6f8;
+  font-family: Georgia, "Times New Roman", "Noto Serif", serif;
+}
+.dark .tp-loader { background: #0f0b14; }
+
+.tp-loader-stage {
+  position: relative;
+  width: 460px;
+  height: 220px;
+  flex: none;
+}
+
+/* the oval the bird follows, drawn faintly: "the path" */
+.tp-loader-track {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+}
+.tp-loader-track path {
+  fill: none;
+  stroke: #6e1f6f;
+  stroke-opacity: 0.14;
+  stroke-width: 1.5;
+  stroke-dasharray: 2 9;
+  stroke-linecap: round;
+  animation: tp-dash 3.2s linear infinite;
+}
+.dark .tp-loader-track path { stroke: #e7b6e8; stroke-opacity: 0.22; }
+
+.tp-loader-word {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  font-size: 60px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: #6e1f6f;
+  background: linear-gradient(100deg, #6e1f6f 0%, #6e1f6f 42%, #c2418f 50%, #6e1f6f 58%, #6e1f6f 100%);
+  background-size: 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: tp-shimmer 3.2s ease-in-out infinite;
+  user-select: none;
+}
+.dark .tp-loader-word {
+  color: #e7b6e8;
+  background-image: linear-gradient(100deg, #e7b6e8 0%, #e7b6e8 42%, #ffffff 50%, #e7b6e8 58%, #e7b6e8 100%);
+}
+
+/* the bird rides the oval (offset-path); its own image flaps and bobs */
+.tp-loader-bird {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 64px;
+  height: 64px;
+  offset-path: path("M 15 110 A 215 58 0 1 0 445 110 A 215 58 0 1 0 15 110");
+  offset-rotate: 0deg;
+  offset-anchor: center;
+  animation: tp-fly 3.2s linear infinite;
+  will-change: offset-distance, transform;
+}
+.tp-loader-bird img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform-origin: 55% 60%;
+  animation: tp-flap 0.28s ease-in-out infinite alternate;
+}
+
+.tp-loader-text {
+  margin: 0;
+  font-family: "Synthese", "Inter", "Segoe UI", system-ui, sans-serif;
+  font-size: 14px;
+  color: #64748b;
+  letter-spacing: 0.01em;
+}
+.tp-loader-text::after {
+  content: "";
+  display: inline-block;
+  width: 1.2em;
+  text-align: left;
+  animation: tp-dots 1.2s steps(4, end) infinite;
+}
+
+@keyframes tp-fly {
+  /* front: left to right, facing right, full size, in front of the word */
+  0%     { offset-distance: 0%;   transform: scale(1);          z-index: 3; opacity: 1; }
+  49.9%  { offset-distance: 50%;  transform: scale(1);          z-index: 3; opacity: 1; }
+  /* back: turned around, smaller and behind the word */
+  50%    { offset-distance: 50%;  transform: scale(-0.72, 0.72); z-index: 1; opacity: 0.8; }
+  99.9%  { offset-distance: 100%; transform: scale(-0.72, 0.72); z-index: 1; opacity: 0.8; }
+  100%   { offset-distance: 100%; transform: scale(1);          z-index: 3; opacity: 1; }
+}
+@keyframes tp-flap {
+  from { transform: rotate(-7deg) translateY(-2px) scaleY(1); }
+  to   { transform: rotate(5deg) translateY(2px) scaleY(0.9); }
+}
+@keyframes tp-shimmer {
+  from { background-position: 100% 0; }
+  to   { background-position: 0% 0; }
+}
+@keyframes tp-dash { to { stroke-dashoffset: -44; } }
+@keyframes tp-dots {
+  0%   { content: ""; }
+  25%  { content: "."; }
+  50%  { content: ".."; }
+  75%  { content: "..."; }
+}
+
+/* smaller screens: shrink the whole stage */
+@media (max-width: 520px) { .tp-loader-stage { transform: scale(0.72); margin: -30px 0; } }
+@media (max-width: 360px) { .tp-loader-stage { transform: scale(0.6); margin: -44px 0; } }
+
+/* reduced motion: the bird rests beside the word, nothing flies */
+@media (prefers-reduced-motion: reduce) {
+  .tp-loader-bird { offset-path: none; animation: none; left: 6px; top: 70px; }
+  .tp-loader-bird img, .tp-loader-word, .tp-loader-track path, .tp-loader-text::after { animation: none; }
+  .tp-loader-text::after { content: "..."; }
+}
