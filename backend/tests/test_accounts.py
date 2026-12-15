@@ -313,3 +313,13 @@ def test_everyone_can_open_their_own_profile_only(client, as_user):
     student = as_user("student@demo.talentpath.dev")
     other = client.get("/api/me", headers=as_user("associate@demo.talentpath.dev")).json()["id"]
     assert client.get(f"/api/people/{other}", headers=student).status_code == 403
+
+
+def test_admin_profile_shows_the_administration_summary(client, db):
+    h, admin = _admin(client, db)
+    college = client.post("/api/admin/colleges", json={"name": "KIT", "city": "Coimbatore"}, headers=h).json()
+    client.post("/api/invites", json={"email": "m@kit.example", "role": "mentor", "college_id": college["id"]}, headers=h)
+    d = client.get(f"/api/people/{admin['id']}", headers=h).json()
+    a = d["admin"]
+    assert a["colleges"] >= 1 and a["open_invites"] >= 1 and a["invites_sent"] == 1 and a["people"]["admin"] >= 1
+    assert d["account"]["last_active"] is not None  # sending an invite counts as activity

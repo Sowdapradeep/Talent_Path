@@ -92,6 +92,41 @@ function BulkResultBox({ result, onClose }: { result: BulkResult; onClose: () =>
   );
 }
 
+/** A manager's colleges as chips; Edit opens a checklist with Save and Cancel. */
+function ManagerColleges({ ids, colleges, onSave }: { ids: number[]; colleges: College[]; onSave: (ids: number[]) => Promise<void> }) {
+  const [editing, setEditing] = useState(false);
+  const [picked, setPicked] = useState<number[]>(ids);
+  const [busy, setBusy] = useState(false);
+  const names = colleges.filter((c) => ids.includes(c.id));
+  if (!editing) {
+    return (
+      <div className="flex flex-wrap items-center gap-1" data-no-row>
+        {names.length ? names.map((c) => <Badge key={c.id} tone="blue">{c.name}</Badge>) : <span className="text-xs text-slate-500">No college yet</span>}
+        <button type="button" className="ml-1 text-xs font-medium text-brand-700 hover:underline" data-testid="edit-manager-colleges"
+          onClick={() => { setPicked(ids); setEditing(true); }}>Edit</button>
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-2 rounded-md border border-brand-200 bg-white p-2 dark:bg-slate-900" data-no-row>
+      <div className="text-xs font-medium text-slate-600">Colleges this manager is responsible for</div>
+      <div className="max-h-40 space-y-1 overflow-auto">
+        {colleges.map((c) => (
+          <label key={c.id} className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={picked.includes(c.id)}
+              onChange={(e) => setPicked((x) => e.target.checked ? [...x, c.id] : x.filter((y) => y !== c.id))} />
+            {c.name}{c.city ? <span className="text-xs text-slate-500">, {c.city}</span> : null}
+          </label>
+        ))}
+      </div>
+      <div className="flex gap-2">
+        <Button size="sm" loading={busy} onClick={async () => { setBusy(true); try { await onSave(picked); setEditing(false); } finally { setBusy(false); } }}>Save</Button>
+        <Button size="sm" variant="ghost" onClick={() => setEditing(false)}>Cancel</Button>
+      </div>
+    </div>
+  );
+}
+
 export type PeopleView = "invite" | "invites" | "people";
 
 type Who = "admin" | "manager" | "mentor";
@@ -369,7 +404,7 @@ export default function PeoplePage({ view = "invite" }: { view?: PeopleView }) {
                       className={`cursor-pointer hover:bg-brand-50/60 ${p.disabled ? "text-slate-400" : ""}`}
                       onClick={(e) => {
                         // a click anywhere on the row opens the profile, except on its buttons, links and pickers
-                        if ((e.target as HTMLElement).closest("button, a, input, label, details, summary")) return;
+                        if ((e.target as HTMLElement).closest("button, a, input, label, [data-no-row]")) return;
                         navigate(p.id === user.id ? "/profile" : `/people/${p.id}`);
                       }}>
                       <td className="py-2 pr-3">
@@ -381,18 +416,8 @@ export default function PeoplePage({ view = "invite" }: { view?: PeopleView }) {
                       <td className="pr-3 capitalize">{p.role}</td>
                       <td className="pr-3">
                         {p.role === "manager" && isAdmin ? (
-                          <details>
-                            <summary className="cursor-pointer text-xs text-brand-700">{p.manager_college_ids.length} college(s)</summary>
-                            <div className="mt-1 space-y-1">
-                              {colleges.map((c) => (
-                                <label key={c.id} className="flex items-center gap-2 text-xs">
-                                  <input type="checkbox" checked={p.manager_college_ids.includes(c.id)}
-                                    onChange={(e) => void setManagerColleges(p, e.target.checked ? [...p.manager_college_ids, c.id] : p.manager_college_ids.filter((x) => x !== c.id))} />
-                                  {c.name}
-                                </label>
-                              ))}
-                            </div>
-                          </details>
+                          <ManagerColleges ids={p.manager_college_ids} colleges={colleges}
+                            onSave={(ids) => setManagerColleges(p, ids)} />
                         ) : p.college_id ? collegeName.get(p.college_id) : "—"}
                       </td>
                       <td className="pr-3">{p.disabled ? <Badge tone="red">removed</Badge> : <Badge tone="green">active</Badge>}</td>

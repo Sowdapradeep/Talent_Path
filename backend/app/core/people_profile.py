@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from app.core import accounts, analytics, profiling
 from app.core.errors import Forbidden
 from app.db.models import (College, ConsentRecord, Escalation, Evidence, Invite, LearningGoal, ManagerCollegeGrant,
-                           SupportQuery, User)
+                           SupportMessage, SupportQuery, User, utcnow)
 
 LEARNING_ROLES = {"student", "associate", "mentor", "manager"}
 ROLE_TITLES = {"admin": "Administrator", "manager": "Manager", "mentor": "Mentor", "associate": "Associate",
@@ -31,7 +31,12 @@ def profile(db: Session, viewer: User, target: User) -> dict:
     inviter = db.get(User, invite.invited_by) if invite and invite.invited_by else None
     consent = db.scalar(select(ConsentRecord).where(ConsentRecord.user_id == target.id)
                         .order_by(ConsentRecord.accepted_at.desc()))
-    last_active = db.scalar(select(func.max(Evidence.created_at)).where(Evidence.user_id == target.id))
+    # last activity: learning evidence, queries and replies, and invites sent (admins and managers do not learn)
+    times = [db.scalar(select(func.max(Evidence.created_at)).where(Evidence.user_id == target.id)),
+             db.scalar(select(func.max(SupportMessage.created_at)).where(SupportMessage.author_id == target.id)),
+             db.scalar(select(func.max(Invite.created_at)).where(Invite.invited_by == target.id)),
+             consent.accepted_at if consent else None]
+    last_active = max((t for t in times if t), default=None)
     about = {k: v for k, v in {
         "department": target.department, "year_of_study": target.year_of_study, "employee_id": target.employee_id,
         "experience_years": target.experience_years, "skill_cluster": target.skill_cluster,
@@ -82,4 +87,14 @@ def profile(db: Session, viewer: User, target: User) -> dict:
         out["manager"] = {"colleges": [c.name for c in db.scalars(select(College).where(College.id.in_(ids or [-1])))],
                           "mentors": db.scalar(select(func.count(User.id)).where(
                               User.role == "mentor", User.college_id.in_(ids or [-1]))) or 0}
+    if target.role == "admin":
+        by_role = dict(db.execute(select(User.role, func.count(User.id)).group_by(User.role)).all())
+        out["admin"] = {
+            "people": {r: by_role.get(r, 0) for r in ("manager", "associate", "mentor", "student", "admin")},
+            "colleges": db.scalar(select(func.count(College.id))) or 0,
+            "open_invites": db.scalar(select(func.count(Invite.id)).where(
+                Invite.accepted_at.is_(None), Invite.revoked_at.is_(None), Invite.expires_at > utcnow())) or 0,
+            "invites_sent": db.scalar(select(func.count(Invite.id)).where(Invite.invited_by == target.id)) or 0,
+            "open_queries": db.scalar(select(func.count(SupportQuery.id)).where(SupportQuery.status != "resolved")) or 0,
+        }
     return out

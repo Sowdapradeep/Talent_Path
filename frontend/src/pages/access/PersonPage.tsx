@@ -83,6 +83,27 @@ export default function PersonPage() {
                   </Card>
                 )}
 
+                {d.admin && (
+                  <Card>
+                    <CardHeader title="Administration" subtitle="Everyone on TalentPath, and what is waiting for an administrator" />
+                    <CardBody className="space-y-4 text-sm">
+                      <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+                        {([["manager", "managers"], ["associate", "associates"], ["mentor", "mentors"], ["student", "students"], ["admin", "administrators"]] as const).map(([k, label]) => (
+                          <Link key={k} to="/people/directory" className="rounded-lg border border-slate-100 p-3 hover:border-brand-300 dark:border-slate-800">
+                            <div className="text-2xl font-semibold">{d.admin.people[k]}</div><div className="text-slate-500">{label}</div>
+                          </Link>
+                        ))}
+                      </div>
+                      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                        <Link to="/people" className="rounded-lg border border-slate-100 p-3 hover:border-brand-300 dark:border-slate-800"><div className="text-2xl font-semibold">{d.admin.colleges}</div><div className="text-slate-500">colleges</div></Link>
+                        <Link to="/people/invites" className="rounded-lg border border-slate-100 p-3 hover:border-brand-300 dark:border-slate-800"><div className="text-2xl font-semibold">{d.admin.open_invites}</div><div className="text-slate-500">invites not yet accepted</div></Link>
+                        <div className="rounded-lg border border-slate-100 p-3 dark:border-slate-800"><div className="text-2xl font-semibold">{d.admin.invites_sent}</div><div className="text-slate-500">invites you sent</div></div>
+                        <Link to="/queries" className="rounded-lg border border-slate-100 p-3 hover:border-brand-300 dark:border-slate-800"><div className="text-2xl font-semibold">{d.admin.open_queries}</div><div className="text-slate-500">open queries</div></Link>
+                      </div>
+                    </CardBody>
+                  </Card>
+                )}
+
                 {d.manager && (
                   <Card>
                     <CardHeader title="Manager responsibilities" />
