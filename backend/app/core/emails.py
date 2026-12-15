@@ -32,7 +32,7 @@ ROLE_INTRO = {
                "Answer queries from TalentPath users in the Help desk."]),
 }
 
-ABOUT = ("TalentPath is Virtusa's learning and skill-verification platform. It finds what you already know, "
+ABOUT = ("TalentPath is Virtusa's learning platform. It finds what you already know, "
          "builds a learning path for your goal, teaches each topic with an AI tutor, and verifies skills through "
          "hands-on coding, assessments and a viva, so that every skill on a profile is backed by evidence.")
 

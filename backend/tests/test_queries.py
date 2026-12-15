@@ -102,3 +102,31 @@ def test_invite_email_does_not_contain_the_inviters_name(client, db, monkeypatch
     (to, subject, text), = sent
     assert to == "assoc@virtusa.example" and "as an Associate" in subject
     assert admin["name"] not in text and admin["email"] not in text and r.json()["link"] in text
+
+
+def test_student_invite_email_reads_exactly_as_agreed(monkeypatch):
+    """The agreed wording of the invite email (checked against the text approved by the team)."""
+    from app.config import settings
+    from app.core import emails
+    monkeypatch.setattr(settings, "public_url", "https://talentpath-rose.vercel.app")
+    monkeypatch.setattr(settings, "invite_days", 7)
+    subject, text = emails.invite("student", "KIT", "https://talentpath-rose.vercel.app/invite/TOKEN")
+    assert subject == "Your invitation to join TalentPath as a Student"
+    assert text == (
+        "Hello,\n\nYou have been invited to join TalentPath as a Student for KIT.\n\n"
+        "TalentPath is Virtusa's learning platform. It finds what you already know, builds a learning path for your "
+        "goal, teaches each topic with an AI tutor, and verifies skills through hands-on coding, assessments and a viva, "
+        "so that every skill on a profile is backed by evidence.\n\n"
+        "As a Student you will be able to:\n"
+        "  - Follow a personalised roadmap built from a short diagnostic of what you already know.\n"
+        "  - Learn each topic step by step in the Studio with an AI tutor that explains why and how.\n"
+        "  - Write and run code in the browser, take topic checks and checkpoints, and see your strong and weak areas.\n"
+        "  - Prove your skill with an independent assessment and a viva on your own code.\n\n"
+        "HOW TO JOIN\n  1. Open the link below.\n  2. Enter your name and choose a password (at least 8 characters).\n"
+        "  3. Read and accept the privacy notice.\n  4. You are signed in and can start straight away.\n\n"
+        "Your personal invite link (valid for 7 days, usable once):\nhttps://talentpath-rose.vercel.app/invite/TOKEN\n\n"
+        "Keep this link private: anyone who opens it first can create the account. If the link has expired, ask for a "
+        "new invite. If you were not expecting this invitation, you can ignore this email; no account is created unless "
+        "the link is used.\n\n--\nTalentPath\nAI-powered learning, practice and skill verification for Virtusa\n"
+        "https://talentpath-rose.vercel.app\n\nThis is an automated message from TalentPath. Please do not reply to this "
+        "email; use Help & queries inside TalentPath instead.")
