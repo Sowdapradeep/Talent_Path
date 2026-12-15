@@ -22,8 +22,8 @@ components:
     name: Authentication & RBAC (college scope, Assessment Mode lock)
     section: "5.3"
     status: implemented
-    code: [backend/app/core/access.py, backend/app/api/security.py]
-    tests: [backend/tests/test_access_policy.py, backend/tests/test_topic_checks.py]
+    code: [backend/app/core/access.py, backend/app/api/security.py, backend/app/core/accounts.py, backend/app/api/routes/admin.py, backend/app/api/ratelimit.py, backend/app/core/mailer.py, backend/app/admin_cli.py, frontend/src/pages/access/]
+    tests: [backend/tests/test_access_policy.py, backend/tests/test_topic_checks.py, backend/tests/test_accounts.py, frontend/e2e/journeys.spec.ts]
   - id: C04
     name: Catalog & knowledge graph
     section: "4.2"
@@ -109,9 +109,9 @@ components:
     name: LLM provider
     section: "4.2"
     status: partial
-    limitation: Grok (main) then Gemini (backup) then curated content is tested with stand-in HTTP responses; it has not yet run against the live xAI and Gemini APIs (needs XAI_API_KEY and GEMINI_API_KEY).
+    limitation: Groq, then Grok, then Gemini, then curated content is tested with stand-in HTTP responses; it has not yet run against the live model APIs (the deployment needs GROQ_API_KEY and TALENTPATH_LLM=live).
     code: [backend/app/ai/llm.py, backend/app/ai/teaching.py, backend/app/ai/reply_format.py]
-    tests: [backend/tests/test_adaptive_loop.py, backend/tests/test_llm_chain.py, backend/tests/test_topic_checks.py]
+    tests: [backend/tests/test_adaptive_loop.py, backend/tests/test_llm_chain.py, backend/tests/test_topic_checks.py, backend/tests/test_accounts.py]
   - id: C18
     name: Event bus
     section: "5.2"

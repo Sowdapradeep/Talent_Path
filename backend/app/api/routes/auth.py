@@ -3,16 +3,18 @@ from __future__ import annotations
 
 from datetime import date
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.agents.runtime import AgentRuntime
 from app.api.deps import current_user, get_db, get_runtime
+from app.api.ratelimit import RateLimiter, client_ip, get_limiter
 from app.api.security import Unauthorized, create_token, hash_password, verify_password
-from app.core import profiling
-from app.core.errors import Conflict, Invalid
+from app.config import settings
+from app.core import accounts, mailer, profiling
+from app.core.errors import Conflict, Forbidden, Invalid
 from app.db.models import College, SkillClaim, User
 
 router = APIRouter(prefix="/api", tags=["auth & profile"])
@@ -75,8 +77,18 @@ def colleges(db: Session = Depends(get_db)):
             for c in db.scalars(select(College).order_by(College.name))]
 
 
+@router.get("/public-config")
+def public_config():
+    """What the sign-in screen may offer: demo accounts, open sign-up, email password reset."""
+    return {"demo_accounts": settings.seed_demo, "open_signup": settings.open_signup,
+            "email_enabled": settings.email_enabled, "privacy_version": accounts.PRIVACY_VERSION}
+
+
 @router.post("/auth/register", status_code=201)
 def register(body: RegisterIn, db: Session = Depends(get_db)):
+    if not settings.open_signup:
+        raise Forbidden("TalentPath is invite-only. Ask your mentor or administrator for an invite.",
+                        code="invite_only")
     if db.scalar(select(User).where(User.email == body.email)):
         raise Conflict("Email already registered")
     if body.role == "student":
@@ -91,10 +103,58 @@ def register(body: RegisterIn, db: Session = Depends(get_db)):
 
 
 @router.post("/auth/login")
-def login(body: LoginIn, db: Session = Depends(get_db)):
-    u = db.scalar(select(User).where(User.email == body.email))
+def login(body: LoginIn, request: Request, db: Session = Depends(get_db), limiter: RateLimiter = Depends(get_limiter)):
+    email = body.email.strip().lower()
+    keys = (f"login:ip:{client_ip(request)}", f"login:email:{email}")
+    limiter.check(keys[0], 20)
+    limiter.check(keys[1], 5)
+    u = db.scalar(select(User).where(User.email == body.email)) or db.scalar(select(User).where(User.email == email))
     if u is None or not verify_password(body.password, u.password_hash):
+        for k in keys:
+            limiter.hit(k)
         raise Unauthorized("Wrong email or password")
+    if accounts.is_disabled(db, u.id):
+        raise Unauthorized("This account's access has been removed. Contact your mentor or administrator.")
+    return {"token": create_token(u.id, u.role, u.college_id), "user": user_out(u)}
+
+
+class ForgotIn(BaseModel):
+    email: EmailStr
+
+
+@router.post("/auth/forgot", status_code=202)
+def forgot(body: ForgotIn, request: Request, db: Session = Depends(get_db),
+           limiter: RateLimiter = Depends(get_limiter)):
+    """Emails a reset link when the address has an account. The answer is the same either way."""
+    key = f"forgot:ip:{client_ip(request)}"
+    limiter.check(key, 5)
+    limiter.hit(key)
+    email = body.email.strip().lower()
+    u = db.scalar(select(User).where(User.email == email))
+    if u is not None and settings.email_enabled and not accounts.is_disabled(db, u.id):
+        raw = accounts.create_reset(db, u)
+        db.commit()
+        mailer.send(u.email, "Reset your TalentPath password",
+                    f"Hello {u.name},\n\nOpen this link to choose a new password (valid for "
+                    f"{settings.reset_minutes} minutes):\n{accounts.reset_link(raw)}\n\n"
+                    "If you did not ask for this, ignore this email.")
+    return {"email_enabled": settings.email_enabled}
+
+
+class ResetIn(BaseModel):
+    token: str = Field(min_length=20, max_length=200)
+    password: str = Field(min_length=8, max_length=128)
+
+
+@router.post("/auth/reset")
+def reset(body: ResetIn, request: Request, db: Session = Depends(get_db), limiter: RateLimiter = Depends(get_limiter)):
+    key = f"reset:ip:{client_ip(request)}"
+    limiter.check(key, 10)
+    try:
+        u = accounts.reset_password(db, body.token, body.password)
+    except Exception:
+        limiter.hit(key)
+        raise
     return {"token": create_token(u.id, u.role, u.college_id), "user": user_out(u)}
 
 

@@ -75,9 +75,13 @@ const PERSONAL: NavItem[] = [
 /** The modes a role can switch between (Section 4.2): everyone learns; mentors and managers also monitor. */
 function modesFor(user: User): Mode[] {
   const personal: Mode = { id: "learning", label: "Personal learning", home: "/", icon: GraduationCap, prefixes: [], items: PERSONAL };
+  if (user.role === "admin") {
+    return [{ id: "access", label: "Access management", home: "/people", icon: Users, prefixes: ["/people"],
+      items: [{ to: "/people", label: "People & access", icon: Users }] }];
+  }
   if (user.role === "mentor") {
-    return [personal, { id: "college", label: "College monitoring", home: "/college", icon: Building2, prefixes: ["/college"],
-      items: [{ to: "/college", label: "College overview", icon: Building2, end: true }] }];
+    return [personal, { id: "college", label: "College monitoring", home: "/college", icon: Building2, prefixes: ["/college", "/people"],
+      items: [{ to: "/college", label: "College overview", icon: Building2, end: true }, { to: "/people", label: "Invite students", icon: Users }] }];
   }
   if (user.role === "manager") {
     return [

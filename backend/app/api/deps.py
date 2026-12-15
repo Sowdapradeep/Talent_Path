@@ -42,6 +42,9 @@ def user_from_token(db: Session, token: str) -> User:
     user = db.get(User, int(claims["sub"]))
     if user is None:
         raise Unauthorized("User no longer exists")
+    from app.core.accounts import is_disabled
+    if is_disabled(db, user.id):
+        raise Unauthorized("This account's access has been removed")
     return user
 
 

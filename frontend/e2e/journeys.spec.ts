@@ -222,3 +222,32 @@ test("student: asking the chatbot in a topic check makes it practice, with an an
   for (let n = 0; n < 8 && (await page.getByTestId("reteach-next").isVisible()); n++) await page.getByTestId("reteach-next").click();
   await expect(page.getByTestId("reteach-retake")).toBeVisible();
 });
+
+test("mentor invites a student who accepts the privacy notice and joins", async ({ page, browser }) => {
+  await page.goto("/login");
+  await page.getByTestId("demo-mentor").click();
+  await expect(page.getByText("Welcome,")).toBeVisible();
+  await page.goto("/people");
+  await expect(page.getByRole("heading", { name: "Invite students" })).toBeVisible();
+  const email = `new.student.${Date.now()}@college.example`;
+  await page.getByTestId("invite-email").fill(email);
+  await page.getByTestId("send-invite").click();
+  const link = await page.getByTestId("one-time-link").inputValue();
+  expect(link).toContain("/invite/");
+
+  const ctx = await browser.newContext();
+  const student = await ctx.newPage();
+  await student.goto(new URL(link).pathname);
+  await expect(student.getByRole("heading", { name: "Set up your account" })).toBeVisible();
+  await student.getByLabel("Full name").fill("New Student");
+  await student.getByLabel("Password", { exact: true }).fill("new-student-pass");
+  await student.getByLabel("Confirm password").fill("new-student-pass");
+  await expect(student.getByRole("button", { name: "Create account" })).toBeDisabled();
+  await student.getByTestId("consent").check();
+  await student.getByRole("button", { name: "Create account" }).click();
+  await expect(student.getByText("Welcome,")).toBeVisible();
+  await ctx.close();
+
+  await page.reload();
+  await expect(page.getByRole("cell", { name: /New Student/ })).toBeVisible();
+});

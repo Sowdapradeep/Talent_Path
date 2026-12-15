@@ -22,6 +22,7 @@ class UserRole(str, enum.Enum):
     mentor = "mentor"
     associate = "associate"
     manager = "manager"
+    admin = "admin"
 
 
 # ---------- organisation & identity ----------
@@ -68,6 +69,52 @@ class ManagerCollegeGrant(Base):
     __tablename__ = "manager_college_grants"
     manager_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
     college_id: Mapped[int] = mapped_column(ForeignKey("colleges.id"), primary_key=True)
+
+
+class Invite(Base):
+    """Access is given, not taken: an admin invites managers, mentors and associates; a mentor
+    invites the students of their college. Only the SHA-256 of the link token is stored."""
+    __tablename__ = "invites"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    email: Mapped[str] = mapped_column(String(200), index=True)
+    role: Mapped[str] = mapped_column(String(20))
+    college_id: Mapped[int | None] = mapped_column(ForeignKey("colleges.id"), nullable=True)
+    manager_college_ids: Mapped[list] = mapped_column(JSON, default=list)
+    invited_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    accepted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    accepted_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class PasswordReset(Base):
+    """A one-time password reset link (only the SHA-256 of the token is stored)."""
+    __tablename__ = "password_resets"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class AccountStatus(Base):
+    """Present only for an account whose access was removed (kept apart from users so the table needs no migration)."""
+    __tablename__ = "account_status"
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    disabled_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    disabled_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+
+
+class ConsentRecord(Base):
+    """The privacy notice version a user accepted, and when."""
+    __tablename__ = "consent_records"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    version: Mapped[str] = mapped_column(String(20))
+    accepted_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
 # ---------- skill catalog (data, not code) ----------

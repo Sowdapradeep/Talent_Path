@@ -21,9 +21,11 @@ LEARNING = {
 CAPABILITIES: dict[str, set[str]] = {
     "student": set(LEARNING),
     "associate": set(LEARNING),
-    "mentor": LEARNING | {"college.monitor", "college.analytics", "escalation.receive"},
+    "mentor": LEARNING | {"college.monitor", "college.analytics", "escalation.receive", "students.invite"},
     "manager": LEARNING | {"college.monitor", "college.analytics", "college.compare", "associates.monitor",
                            "workforce.analytics", "project.create", "project.compare", "project.select"},
+    # Virtusa administrators give access: colleges, managers, mentors, associates. They do not learn here.
+    "admin": {"admin.manage"},
 }
 
 

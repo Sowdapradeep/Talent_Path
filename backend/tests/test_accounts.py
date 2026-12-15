@@ -1,0 +1,169 @@
+"""Real-use accounts: invite-only access (admin -> managers, mentors, associates; mentor -> students),
+password reset links, removing access, sign-in attempt limits, privacy consent, and the Groq backend."""
+import dataclasses
+
+import httpx
+import pytest
+from sqlalchemy import select
+
+from app.ai import llm
+from app.api.routes import auth as auth_routes
+from app.core import accounts
+from app.db.models import ConsentRecord, User
+
+
+def _admin(client, db):
+    raw = accounts.bootstrap_admin(db, "Admin@Virtusa.example")
+    db.commit()
+    r = client.post(f"/api/invites/token/{raw}/accept", json={"name": "Virtusa Admin", "password": "admin-pass-1",
+                                                              "consent": True})
+    assert r.status_code == 201, r.text
+    return {"Authorization": f"Bearer {r.json()['token']}"}, r.json()["user"]
+
+
+def _accept(client, link, **extra):
+    raw = link.rsplit("/", 1)[1]
+    body = {"name": "New Person", "password": "new-pass-123", "consent": True, **extra}
+    return client.post(f"/api/invites/token/{raw}/accept", json=body)
+
+
+def test_admin_invites_mentor_who_invites_a_student(client, db):
+    h, admin = _admin(client, db)
+    assert admin["role"] == "admin" and admin["email"] == "admin@virtusa.example"
+    college = client.post("/api/admin/colleges", json={"name": "Real Engineering College", "city": "Chennai"},
+                          headers=h).json()
+    assert college["is_synthetic"] is False
+
+    inv = client.post("/api/invites", json={"email": "mentor@real.example", "role": "mentor",
+                                            "college_id": college["id"]}, headers=h)
+    assert inv.status_code == 201 and inv.json()["link"].startswith("http") and inv.json()["emailed"] is False
+    details = client.get(f"/api/invites/token/{inv.json()['link'].rsplit('/', 1)[1]}").json()
+    assert details == {**details, "email": "mentor@real.example", "role": "mentor", "college": "Real Engineering College"}
+    m = _accept(client, inv.json()["link"], department="CSE")
+    assert m.status_code == 201 and m.json()["user"]["college_id"] == college["id"]
+    mh = {"Authorization": f"Bearer {m.json()['token']}"}
+
+    # a mentor invites only students, always into their own college
+    assert client.post("/api/invites", json={"email": "x@real.example", "role": "manager"}, headers=mh).status_code == 403
+    s = client.post("/api/invites", json={"email": "student@real.example", "role": "student", "college_id": 1},
+                    headers=mh).json()
+    assert s["college_id"] == college["id"]
+    st = _accept(client, s["link"], year_of_study=2)
+    assert st.json()["user"]["role"] == "student" and st.json()["user"]["is_synthetic"] is False
+    # an invite works once
+    assert _accept(client, s["link"]).status_code == 404
+
+    # the mentor sees and monitors the new student
+    people = client.get("/api/people", headers=mh).json()
+    assert [p["email"] for p in people] == ["student@real.example"]
+    assert st.json()["user"]["id"] in {x["user_id"] for x in client.get("/api/college/students", headers=mh).json()}
+    assert db.scalar(select(ConsentRecord).where(ConsentRecord.user_id == st.json()["user"]["id"])) is not None
+
+
+def test_consent_is_required_and_only_admins_and_mentors_invite(client, db, as_user):
+    h, _ = _admin(client, db)
+    inv = client.post("/api/invites", json={"email": "assoc@virtusa.example", "role": "associate"}, headers=h).json()
+    r = _accept(client, inv["link"], consent=False)
+    assert r.status_code == 422 and r.json()["error"] == "consent_required"
+    for email in ("student@demo.talentpath.dev", "associate@demo.talentpath.dev", "manager@demo.talentpath.dev"):
+        r = client.post("/api/invites", json={"email": "z@z.example", "role": "student"}, headers=as_user(email))
+        assert r.status_code == 403
+    assert client.post("/api/invites", json={"email": "student@demo.talentpath.dev", "role": "associate"},
+                       headers=h).status_code == 409
+
+
+def test_manager_invite_carries_college_grants_and_admin_can_change_them(client, db):
+    h, _ = _admin(client, db)
+    c1 = client.post("/api/admin/colleges", json={"name": "College One"}, headers=h).json()["id"]
+    c2 = client.post("/api/admin/colleges", json={"name": "College Two"}, headers=h).json()["id"]
+    inv = client.post("/api/invites", json={"email": "mgr@virtusa.example", "role": "manager",
+                                            "manager_college_ids": [c1]}, headers=h).json()
+    mgr = _accept(client, inv["link"], employee_id="V123").json()["user"]
+    row = next(p for p in client.get("/api/people", headers=h).json() if p["id"] == mgr["id"])
+    assert row["manager_college_ids"] == [c1]
+    r = client.put(f"/api/people/{mgr['id']}/colleges", json={"college_ids": [c1, c2]}, headers=h)
+    assert r.json()["manager_college_ids"] == sorted([c1, c2])
+
+
+def test_reset_link_and_removing_access(client, db, as_user):
+    h, _ = _admin(client, db)
+    target = db.scalar(select(User).where(User.email == "associate@demo.talentpath.dev"))
+    link = client.post(f"/api/people/{target.id}/reset-link", headers=h).json()["link"]
+    token = link.rsplit("/", 1)[1]
+    r = client.post("/api/auth/reset", json={"token": token, "password": "brand-new-pass"})
+    assert r.status_code == 200
+    assert client.post("/api/auth/reset", json={"token": token, "password": "again-again"}).status_code == 404
+    ok = client.post("/api/auth/login", json={"email": "associate@demo.talentpath.dev", "password": "brand-new-pass"})
+    assert ok.status_code == 200
+    th = {"Authorization": f"Bearer {ok.json()['token']}"}
+
+    assert client.put(f"/api/people/{target.id}/access", json={"disabled": True}, headers=h).json()["disabled"]
+    assert client.get("/api/me", headers=th).status_code == 401
+    r = client.post("/api/auth/login", json={"email": "associate@demo.talentpath.dev", "password": "brand-new-pass"})
+    assert r.status_code == 401
+    client.put(f"/api/people/{target.id}/access", json={"disabled": False}, headers=h)
+    assert client.get("/api/me", headers=th).status_code == 200
+
+    # a mentor manages only the students of their own college
+    mh = as_user("mentor@demo.talentpath.dev")
+    other = db.scalar(select(User).where(User.email == "student3@demo.talentpath.dev"))
+    own = db.scalar(select(User).where(User.email == "student@demo.talentpath.dev"))
+    assert client.post(f"/api/people/{other.id}/reset-link", headers=mh).status_code == 403
+    assert client.post(f"/api/people/{own.id}/reset-link", headers=mh).status_code == 200
+
+
+def test_failed_sign_ins_are_limited_per_email(client):
+    for _ in range(5):
+        r = client.post("/api/auth/login", json={"email": "student@demo.talentpath.dev", "password": "wrong-pass"})
+        assert r.status_code == 401
+    r = client.post("/api/auth/login", json={"email": "student@demo.talentpath.dev", "password": "talentpath123"})
+    assert r.status_code == 429 and r.json()["error"] == "too_many_requests"
+    # another account from the same address is not blocked by one account's failures
+    assert client.post("/api/auth/login", json={"email": "mentor@demo.talentpath.dev",
+                                                "password": "talentpath123"}).status_code == 200
+
+
+def test_forgot_password_does_not_reveal_accounts(client):
+    a = client.post("/api/auth/forgot", json={"email": "student@demo.talentpath.dev"})
+    b = client.post("/api/auth/forgot", json={"email": "nobody@nowhere.example"})
+    assert a.status_code == b.status_code == 202 and a.json() == b.json()
+
+
+def test_invite_only_mode_refuses_self_registration(client, monkeypatch):
+    monkeypatch.setattr(auth_routes, "settings", dataclasses.replace(auth_routes.settings, open_signup=False))
+    r = client.post("/api/auth/register", json={"email": "self@x.example", "name": "Self", "password": "12345678",
+                                                "role": "associate"})
+    assert r.status_code == 403 and r.json()["error"] == "invite_only"
+    assert client.get("/api/public-config").json()["open_signup"] is False
+
+
+def test_admin_has_no_learning_screens(client, db):
+    h, _ = _admin(client, db)
+    assert client.get("/api/me/roadmaps", headers=h).status_code in (403, 404)
+    assert client.get("/api/manager/associates", headers=h).status_code == 403
+
+
+def test_groq_backend_comes_first_and_uses_openai_format(monkeypatch):
+    seen = {}
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        seen["url"], seen["auth"] = str(req.url), req.headers["authorization"]
+        return httpx.Response(200, json={"choices": [{"message": {"content": "Hello from Groq"}}]})
+
+    b = llm.GroqBackend("gsk-test", "llama-test", client=httpx.Client(transport=httpx.MockTransport(handler)))
+    assert b.generate("sys", "hi") == "Hello from Groq"
+    assert seen == {"url": "https://api.groq.com/openai/v1/chat/completions", "auth": "Bearer gsk-test"}
+    monkeypatch.setattr(llm, "settings", dataclasses.replace(llm.settings, groq_api_key="g", xai_api_key="x",
+                                                             gemini_api_key=""))
+    assert [x.name for x in llm.backends_from_settings()] == ["groq", "grok"]
+
+
+@pytest.mark.parametrize("role", ["student", "mentor"])
+def test_student_and_mentor_invites_need_a_college(client, db, role):
+    h, _ = _admin(client, db)
+    if role == "student":  # admins do not invite students; mentors do
+        r = client.post("/api/invites", json={"email": "s@x.example", "role": "student"}, headers=h)
+        assert r.status_code == 422
+    else:
+        r = client.post("/api/invites", json={"email": "m@x.example", "role": "mentor"}, headers=h)
+        assert r.status_code == 422

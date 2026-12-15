@@ -1,0 +1,286 @@
+"""Accounts for a real deployment (no demo data).
+
+Access is given, not taken:
+- a Virtusa administrator adds colleges and invites managers, mentors, associates (and other admins);
+- a mentor invites the students of their own college.
+An invite is a one-time link; the invited person sets their name and password and accepts the privacy
+notice. Password reset is a one-time link too: emailed when email is configured, and an admin (any user)
+or a mentor (their students) can also create one to hand over. Only SHA-256 hashes of link tokens are stored."""
+from __future__ import annotations
+
+import hashlib
+import secrets
+from datetime import timedelta
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.api.security import hash_password
+from app.config import settings
+from app.core.errors import Conflict, Forbidden, Invalid, NotFound
+from app.db.models import (AccountStatus, College, ConsentRecord, Invite, ManagerCollegeGrant, PasswordReset, User,
+                           utcnow)
+
+PRIVACY_VERSION = "2026-12-15"
+ADMIN_INVITES = {"admin", "manager", "mentor", "associate"}
+
+
+def _hash(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def _new_token() -> tuple[str, str]:
+    raw = secrets.token_urlsafe(32)
+    return raw, _hash(raw)
+
+
+def invite_link(raw: str) -> str:
+    return f"{settings.public_url}/invite/{raw}"
+
+
+def reset_link(raw: str) -> str:
+    return f"{settings.public_url}/reset/{raw}"
+
+
+# ---------- account status ----------
+
+def is_disabled(db: Session, user_id: int) -> bool:
+    return db.get(AccountStatus, user_id) is not None
+
+
+def can_manage(viewer: User, target: User) -> bool:
+    """Admins manage every account but their own; mentors manage the students of their college."""
+    if viewer.id == target.id:
+        return False
+    if viewer.role == "admin":
+        return True
+    return viewer.role == "mentor" and target.role == "student" and target.college_id == viewer.college_id
+
+
+def _require_manage(viewer: User, target: User) -> None:
+    if not can_manage(viewer, target):
+        raise Forbidden("You cannot manage this account", code="user_out_of_scope")
+
+
+def set_disabled(db: Session, viewer: User, target: User, disabled: bool) -> None:
+    _require_manage(viewer, target)
+    row = db.get(AccountStatus, target.id)
+    if disabled and row is None:
+        db.add(AccountStatus(user_id=target.id, disabled_by=viewer.id))
+    elif not disabled and row is not None:
+        db.delete(row)
+    db.flush()
+
+
+# ---------- colleges ----------
+
+def _require_admin(user: User) -> None:
+    if user.role != "admin":
+        raise Forbidden("Only an administrator can do this", code="capability_denied")
+
+
+def add_college(db: Session, admin: User, name: str, city: str = "") -> College:
+    _require_admin(admin)
+    name = " ".join(name.split())
+    if not name:
+        raise Invalid("College name is required")
+    if db.scalar(select(College).where(College.name == name)):
+        raise Conflict("A college with this name already exists")
+    c = College(name=name, city=city.strip(), is_synthetic=False)
+    db.add(c)
+    db.flush()
+    return c
+
+
+def set_manager_colleges(db: Session, admin: User, manager: User, college_ids: list[int]) -> list[int]:
+    _require_admin(admin)
+    if manager.role != "manager":
+        raise Invalid("Colleges can only be granted to a manager")
+    ids = sorted(set(college_ids))
+    for cid in ids:
+        if db.get(College, cid) is None:
+            raise NotFound(f"College {cid} not found")
+    for g in db.scalars(select(ManagerCollegeGrant).where(ManagerCollegeGrant.manager_id == manager.id)):
+        db.delete(g)
+    db.flush()
+    for cid in ids:
+        db.add(ManagerCollegeGrant(manager_id=manager.id, college_id=cid))
+    db.flush()
+    return ids
+
+
+# ---------- invites ----------
+
+def _invite_state(inv: Invite) -> str:
+    if inv.accepted_at:
+        return "accepted"
+    if inv.revoked_at:
+        return "revoked"
+    if inv.expires_at < utcnow():
+        return "expired"
+    return "open"
+
+
+def create_invite(db: Session, inviter: User, email: str, role: str, college_id: int | None = None,
+                  manager_college_ids: list[int] | None = None) -> tuple[Invite, str]:
+    email = email.strip().lower()
+    if inviter.role == "admin":
+        if role not in ADMIN_INVITES:
+            raise Invalid("An administrator invites admins, managers, mentors or associates; mentors invite students")
+    elif inviter.role == "mentor":
+        if role != "student":
+            raise Forbidden("Mentors can only invite students", code="capability_denied")
+        college_id = inviter.college_id
+    else:
+        raise Forbidden("Only administrators and mentors can invite people", code="capability_denied")
+    if role in ("student", "mentor"):
+        if not college_id or db.get(College, college_id) is None:
+            raise Invalid("Choose the college for this " + role)
+    else:
+        college_id = None
+    grants = sorted(set(manager_college_ids or [])) if role == "manager" else []
+    for cid in grants:
+        if db.get(College, cid) is None:
+            raise NotFound(f"College {cid} not found")
+    if db.scalar(select(User).where(User.email == email)):
+        raise Conflict("This email already has an account")
+    for old in db.scalars(select(Invite).where(Invite.email == email, Invite.accepted_at.is_(None),
+                                               Invite.revoked_at.is_(None))):
+        old.revoked_at = utcnow()  # a new invite replaces any open one
+    raw, h = _new_token()
+    inv = Invite(token_hash=h, email=email, role=role, college_id=college_id, manager_college_ids=grants,
+                 invited_by=inviter.id, expires_at=utcnow() + timedelta(days=settings.invite_days))
+    db.add(inv)
+    db.flush()
+    return inv, raw
+
+
+def _open_invite(db: Session, raw: str) -> Invite:
+    inv = db.scalar(select(Invite).where(Invite.token_hash == _hash(raw)))
+    if inv is None or _invite_state(inv) != "open":
+        raise NotFound("This invite link is not valid. It may have expired, been used or been withdrawn.",
+                       code="invite_invalid")
+    return inv
+
+
+def invite_details(db: Session, raw: str) -> dict:
+    inv = _open_invite(db, raw)
+    college = db.get(College, inv.college_id) if inv.college_id else None
+    return {"email": inv.email, "role": inv.role, "college": college.name if college else None,
+            "expires_at": inv.expires_at.isoformat(), "privacy_version": PRIVACY_VERSION}
+
+
+def accept_invite(db: Session, raw: str, name: str, password: str, consent: bool, department: str | None = None,
+                  year_of_study: int | None = None, employee_id: str | None = None) -> User:
+    if not consent:
+        raise Invalid("Please read and accept the privacy notice to continue", code="consent_required")
+    inv = _open_invite(db, raw)
+    if db.scalar(select(User).where(User.email == inv.email)):
+        raise Conflict("This email already has an account")
+    u = User(email=inv.email, name=" ".join(name.split()), password_hash=hash_password(password), role=inv.role,
+             college_id=inv.college_id, department=department if inv.role in ("student", "mentor") else None,
+             year_of_study=year_of_study if inv.role == "student" else None,
+             employee_id=employee_id if inv.role in ("associate", "manager") else None, is_synthetic=False)
+    db.add(u)
+    db.flush()
+    for cid in inv.manager_college_ids or []:
+        db.add(ManagerCollegeGrant(manager_id=u.id, college_id=cid))
+    db.add(ConsentRecord(user_id=u.id, version=PRIVACY_VERSION))
+    inv.accepted_at, inv.accepted_user_id = utcnow(), u.id
+    db.flush()
+    return u
+
+
+def invites_for(db: Session, viewer: User) -> list[Invite]:
+    if viewer.role == "admin":
+        q = select(Invite)
+    elif viewer.role == "mentor":
+        q = select(Invite).where(Invite.invited_by == viewer.id)
+    else:
+        raise Forbidden("Only administrators and mentors have invites", code="capability_denied")
+    return list(db.scalars(q.order_by(Invite.id.desc()).limit(500)))
+
+
+def invite_out(inv: Invite) -> dict:
+    return {"id": inv.id, "email": inv.email, "role": inv.role, "college_id": inv.college_id,
+            "manager_college_ids": inv.manager_college_ids or [], "state": _invite_state(inv),
+            "created_at": inv.created_at.isoformat(), "expires_at": inv.expires_at.isoformat()}
+
+
+def revoke_invite(db: Session, viewer: User, invite_id: int) -> Invite:
+    inv = db.get(Invite, invite_id)
+    if inv is None or not (viewer.role == "admin" or inv.invited_by == viewer.id):
+        raise NotFound("Invite not found")
+    if _invite_state(inv) == "open":
+        inv.revoked_at = utcnow()
+        db.flush()
+    return inv
+
+
+# ---------- people ----------
+
+def people_for(db: Session, viewer: User) -> list[User]:
+    if viewer.role == "admin":
+        q = select(User)
+    elif viewer.role == "mentor":
+        q = select(User).where(User.role == "student", User.college_id == (viewer.college_id or -1))
+    else:
+        raise Forbidden("Only administrators and mentors manage people", code="capability_denied")
+    return list(db.scalars(q.order_by(User.role, User.name)))
+
+
+def person_out(db: Session, u: User) -> dict:
+    grants = sorted(db.scalars(select(ManagerCollegeGrant.college_id).where(ManagerCollegeGrant.manager_id == u.id))) \
+        if u.role == "manager" else []
+    return {"id": u.id, "name": u.name, "email": u.email, "role": u.role, "college_id": u.college_id,
+            "manager_college_ids": grants, "disabled": is_disabled(db, u.id), "is_synthetic": u.is_synthetic}
+
+
+# ---------- password reset ----------
+
+def create_reset(db: Session, user: User) -> str:
+    for old in db.scalars(select(PasswordReset).where(PasswordReset.user_id == user.id,
+                                                      PasswordReset.used_at.is_(None))):
+        old.used_at = utcnow()  # only the newest link works
+    raw, h = _new_token()
+    db.add(PasswordReset(user_id=user.id, token_hash=h,
+                         expires_at=utcnow() + timedelta(minutes=settings.reset_minutes)))
+    db.flush()
+    return raw
+
+
+def reset_for(db: Session, viewer: User, target: User) -> str:
+    """A reset link an admin or mentor hands over (when email is off, or the email did not arrive)."""
+    _require_manage(viewer, target)
+    return create_reset(db, target)
+
+
+def reset_password(db: Session, raw: str, password: str) -> User:
+    row = db.scalar(select(PasswordReset).where(PasswordReset.token_hash == _hash(raw)))
+    if row is None or row.used_at is not None or row.expires_at < utcnow():
+        raise NotFound("This reset link is not valid. It may have expired or been used already.",
+                       code="reset_invalid")
+    user = db.get(User, row.user_id)
+    if user is None or is_disabled(db, user.id):
+        raise NotFound("This reset link is not valid.", code="reset_invalid")
+    user.password_hash = hash_password(password)
+    row.used_at = utcnow()
+    db.flush()
+    return user
+
+
+def bootstrap_admin(db: Session, email: str) -> str:
+    """First administrator, from the server command line: returns an invite link (no password in the shell)."""
+    email = email.strip().lower()
+    if db.scalar(select(User).where(User.email == email)):
+        raise Conflict("This email already has an account")
+    raw, h = _new_token()
+    db.add(Invite(token_hash=h, email=email, role="admin", expires_at=utcnow() + timedelta(days=settings.invite_days)))
+    db.flush()
+    return raw
+
+
+__all__ = ["PRIVACY_VERSION", "accept_invite", "add_college", "bootstrap_admin", "can_manage", "create_invite",
+           "create_reset", "invite_details", "invite_link", "invite_out", "invites_for", "is_disabled", "people_for",
+           "person_out", "reset_for", "reset_link", "reset_password", "revoke_invite", "set_disabled",
+           "set_manager_colleges"]

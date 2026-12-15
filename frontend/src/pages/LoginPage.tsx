@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { Navigate, useLocation, useNavigate } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { Bot, Map, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, ErrorNote, Field, Input, SyntheticBanner } from "@/components/ui/primitives";
+import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 
 const DEMO = [
@@ -27,7 +28,11 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [demo, setDemo] = useState(false);
   useEffect(() => { document.title = "Sign in · TalentPath"; }, []);
+  useEffect(() => {
+    api<{ demo_accounts: boolean }>("/api/public-config").then((c) => setDemo(c.demo_accounts), () => setDemo(false));
+  }, []);
   if (user) return <Navigate to={from} replace />;
 
   const submit = async (e: string, p: string, who: string) => {
@@ -75,7 +80,15 @@ export default function LoginPage() {
             <ErrorNote error={error} />
             <Button className="w-full" loading={busy === "form"} disabled={!!busy}>Sign in</Button>
           </form>
-          <div className="mt-6">
+          <div className="mt-4 flex flex-wrap justify-between gap-2 text-sm">
+            <Link to="/forgot" className="font-medium text-brand-700 hover:underline">Forgot password?</Link>
+            <Link to="/privacy" className="text-slate-500 hover:underline">Privacy notice</Link>
+          </div>
+          {!demo && (
+            <p className="mt-4 text-xs text-slate-500">TalentPath is invite-only. Students get an invite from their mentor;
+              managers, mentors and associates from their Virtusa administrator.</p>
+          )}
+          {demo && <div className="mt-6">
             <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">Or try a demo account</div>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {DEMO.map((d) => (
@@ -87,7 +100,7 @@ export default function LoginPage() {
               ))}
             </div>
             <div className="mt-3"><SyntheticBanner /></div>
-          </div>
+          </div>}
         </Card>
       </div>
     </div>

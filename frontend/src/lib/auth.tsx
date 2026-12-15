@@ -5,6 +5,7 @@ interface AuthState {
   user: User | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
+  signInWith: (token: string, user: User) => void;
   logout: () => void;
   refresh: () => Promise<void>;
 }
@@ -47,12 +48,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(res.user);
   };
 
+  const signInWith = (token: string, u: User) => {
+    tokenStore.set(token);
+    setUser(u);
+  };
+
   const logout = () => {
     tokenStore.clear();
     setUser(null);
   };
 
-  return <AuthContext.Provider value={{ user, loading, login, logout, refresh }}>{children}</AuthContext.Provider>;
+  return <AuthContext.Provider value={{ user, loading, login, signInWith, logout, refresh }}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth() {

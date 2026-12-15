@@ -2,8 +2,8 @@
 title: Architecture Document for TalentPath
 project: TalentPath
 component: Platform
-document_id: TalentPath-Platform-AD-1.36
-version: "1.36"
+document_id: TalentPath-Platform-AD-1.37
+version: "1.37"
 date: 2026-12-08
 company: Virtusa Corporation
 client: Virtusa Jatayu Season 6
@@ -59,6 +59,7 @@ authors:
 | 2026-12-15 | 1.34 | Backend hosting on an Oracle Cloud Always Free VM (Ampere A1, Ubuntu 22.04): `deploy/oracle/` holds a Docker Compose file (the API and Caddy, which obtains and renews the HTTPS certificate for a free `<ip>.sslip.io` name), `setup.sh` (opens the VM firewall, installs Docker, writes `.env` with a generated JWT secret, builds and starts, checks `/health`) and `update.sh` (pull and rebuild). Render stays documented as the alternative. Judge0 images are x86-only, so Judge0 runs separately. CI also runs the backend tests on PostgreSQL 16, and the backend package now includes only `app` and its data files. | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
 | 2026-12-15 | 1.35 | Chosen hosted deployment: the frontend on Vercel (`frontend/vercel.json`: Vite build, rewrites that forward `/api`, `/a2a`, `/mcp` and `/health` to the backend, single-page fallback; `VITE_WS_URL` for the WebSocket), the backend and Judge0 together on one AWS EC2 t3.small in eu-west-1 next to the Supabase database (`deploy/aws/`: Docker Compose with Caddy HTTPS, Judge0 with one worker and memory limits, 4 GB swap, cgroup v1; Judge0 has no public port and requires a token). | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
 | 2026-12-15 | 1.36 | Deployment live: frontend at https://talentpath-rose.vercel.app, backend and Judge0 at https://52-50-216-240.sslip.io on the AWS t3.small; server disk raised to 40 GB gp3 because the Judge0 image does not fit in 20 GB. Checked through the live site: sign-in, Python code run on Judge0, agent activity, WebSocket upgrade. | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
+| 2026-12-15 | 1.37 | Real use instead of demo: invite-only access (administrator role invites managers, mentors and associates and adds colleges; mentors invite their students), privacy notice with recorded consent, forgot-password and hand-over reset links, removing and giving back access, limits on failed sign-ins, Groq as the first AI model backend (Grok and Gemini remain backups), optional email through Resend, demo accounts and open sign-up switched off on the deployment (Section 5.3). | PRADEEP SA, CHIDAMBARAM N, SIRANJEEVI E, NIVETHIKA P, GANAPATHI M |
 
 **Note:** These documents are strictly for specific Virtusa/client use only. They shall not be shared with an external party other than the client concerned. These documents should always be kept securely and employees shall use reasonable care protecting these documents from unauthorized use or disclosure to a third party. This category also covers client intellectual property where Virtusa has a non-disclosure agreement with the client.
 
@@ -515,6 +516,12 @@ The infrastructure-as-code for AWS is not written yet (see C27 in Section 6). Co
    - Managers see students only from colleges in their `ManagerCollegeGrant` list. Managers see all associates.
    - Students and associates see only their own data.
 
+**Access is given, not taken (invite-only):** on a real deployment (`TALENTPATH_OPEN_SIGNUP=false`, `TALENTPATH_SEED_DEMO=false`) nobody signs up openly. A Virtusa **administrator** (role `admin`, capability `admin.manage`, no learning screens) adds colleges and invites managers (with their college grants), mentors (with their college), associates and other administrators. A **mentor** invites the students of their own college (capability `students.invite`). An invite is a one-time link valid for 7 days; the person sets their name and password and must accept the privacy notice (a `ConsentRecord` stores the notice version). The first administrator is created on the server with `python -m app.admin_cli invite-admin EMAIL`. Code: `core/accounts.py`, `api/routes/admin.py`.
+
+**Account recovery and removal:** "Forgot password" emails a one-time reset link (60 minutes) when email (Resend) is configured, and gives the same answer whether or not the address has an account. An administrator (any account) or a mentor (their students) can also create a reset link to hand over. They can remove and give back access (`AccountStatus`); a removed account is refused at sign-in and on every request. Only SHA-256 hashes of invite and reset tokens are stored.
+
+**Sign-in attempt limits:** failed sign-ins are limited to 5 a minute per email and 20 a minute per client address; forgot-password, reset and invite links are limited per address too (`api/ratelimit.py`, in-process, enough for one instance).
+
 **Assessment Mode lock:** while a user has an open assessment session or topic check, the tutor, hint and exercise-generation endpoints refuse requests. This is checked on the server. The assessment's own chatbot is the only AI help available, and using it makes the attempt practice.
 
 **Decision:** *Build* the policy (it is domain-specific); *reuse* PyJWT and passlib.
@@ -597,7 +604,7 @@ The infrastructure-as-code for AWS is not written yet (see C27 in Section 6). Co
 | C14 | Verification | implemented | — |
 | C15 | Talent selection | implemented | — |
 | C16 | Analytics | implemented | — |
-| C17 | LLM provider | partial | Grok (main) then Gemini (backup) then curated content is tested with stand-in HTTP responses; it has not yet run against the live xAI and Gemini APIs (needs XAI_API_KEY and GEMINI_API_KEY). |
+| C17 | LLM provider | partial | Groq, then Grok, then Gemini, then curated content is tested with stand-in HTTP responses; it has not yet run against the live model APIs (the deployment needs GROQ_API_KEY and TALENTPATH_LLM=live). |
 | C18 | Event bus | partial | The Redis Streams bus (delivery, retry, dead letter, replica takeover, API + separate worker) is tested against an in-memory Redis (fakeredis); it has not yet run against a real Redis server. |
 | C19 | A2A layer (Agent Cards, JSON-RPC message/send) | implemented | — |
 | C20 | MCP tool registry | implemented | — |

@@ -13,12 +13,15 @@ class Settings:
     )
     jwt_secret: str = field(default_factory=lambda: os.getenv("TALENTPATH_JWT_SECRET", "dev-only-secret-change-me-before-any-deployment"))
     jwt_minutes: int = field(default_factory=lambda: int(os.getenv("TALENTPATH_JWT_MINUTES", "720")))
-    # AI provider: "fake" (deterministic, no key needed) or "live" (Grok main, Gemini backup;
+    # AI provider: "fake" (deterministic, no key needed) or "live" (Groq, then Grok, then Gemini;
     # each used only when its API key is set). Any value other than "fake" means live.
     llm_provider: str = field(default_factory=lambda: os.getenv("TALENTPATH_LLM", "fake"))
     xai_api_key: str = field(default_factory=lambda: os.getenv("XAI_API_KEY", ""))
     xai_model: str = field(default_factory=lambda: os.getenv("XAI_MODEL", "grok-4"))
     xai_base_url: str = field(default_factory=lambda: os.getenv("XAI_BASE_URL", "https://api.x.ai/v1"))
+    groq_api_key: str = field(default_factory=lambda: os.getenv("GROQ_API_KEY", ""))
+    groq_model: str = field(default_factory=lambda: os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile"))
+    groq_base_url: str = field(default_factory=lambda: os.getenv("GROQ_BASE_URL", "https://api.groq.com/openai/v1"))
     gemini_api_key: str = field(default_factory=lambda: os.getenv("GEMINI_API_KEY", ""))
     gemini_model: str = field(default_factory=lambda: os.getenv("GEMINI_MODEL", "gemini-2.5-flash"))
     # Code execution: "local" (development only) or "judge0"
@@ -45,6 +48,20 @@ class Settings:
     seed_demo: bool = field(default_factory=lambda: os.getenv("TALENTPATH_SEED_DEMO", "true").lower() in ("1", "true", "yes"))
     # Judge0 authentication token (Judge0's AUTHN_TOKEN), sent as X-Auth-Token. Empty = no header.
     judge0_auth_token: str = field(default_factory=lambda: os.getenv("JUDGE0_AUTH_TOKEN", ""))
+
+    # Anyone may self-register as a student or associate. Off on a real deployment: access comes by invite.
+    open_signup: bool = field(default_factory=lambda: os.getenv("TALENTPATH_OPEN_SIGNUP", "true").lower() in ("1", "true", "yes"))
+    # Address of the web app, used in invite and password reset links.
+    public_url: str = field(default_factory=lambda: os.getenv("TALENTPATH_PUBLIC_URL", "http://localhost:5173").rstrip("/"))
+    # Email through Resend (https://resend.com). Empty key = no email; links are shown to the inviter instead.
+    resend_api_key: str = field(default_factory=lambda: os.getenv("RESEND_API_KEY", ""))
+    mail_from: str = field(default_factory=lambda: os.getenv("TALENTPATH_MAIL_FROM", ""))
+    invite_days: int = field(default_factory=lambda: int(os.getenv("TALENTPATH_INVITE_DAYS", "7")))
+    reset_minutes: int = field(default_factory=lambda: int(os.getenv("TALENTPATH_RESET_MINUTES", "60")))
+
+    @property
+    def email_enabled(self) -> bool:
+        return bool(self.resend_api_key and self.mail_from)
 
     @property
     def is_production(self) -> bool:

@@ -9,6 +9,11 @@ import { Button } from "@/components/ui/button";
 import { PageSkeleton, Spinner } from "@/components/ui/primitives";
 import LoginPage from "@/pages/LoginPage";
 import DashboardPage from "@/pages/DashboardPage";
+const InvitePage = lazy(() => import("@/pages/access/InvitePage"));
+const ForgotPage = lazy(() => import("@/pages/access/ForgotPage"));
+const ResetPage = lazy(() => import("@/pages/access/ResetPage"));
+const PrivacyPage = lazy(() => import("@/pages/access/PrivacyPage"));
+const PeoplePage = lazy(() => import("@/pages/access/PeoplePage"));
 
 // Screens other than sign-in and the dashboard load on first visit, so the Monaco editor
 // and most of the chart code are not in the first download.
@@ -81,6 +86,12 @@ function Protected() {
 
 const s = (el: ReactNode) => <Screen>{el}</Screen>;
 
+/** Administrators manage access and do not learn here, so their home is People & access. */
+function Home() {
+  const { user } = useAuth();
+  return user?.role === "admin" ? <Navigate to="/people" replace /> : <DashboardPage />;
+}
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <AuthProvider>
@@ -88,8 +99,13 @@ createRoot(document.getElementById("root")!).render(
         <BrowserRouter>
           <Routes>
             <Route path="/login" element={<LoginPage />} />
+            <Route path="/invite/:token" element={s(<InvitePage />)} />
+            <Route path="/forgot" element={s(<ForgotPage />)} />
+            <Route path="/reset/:token" element={s(<ResetPage />)} />
+            <Route path="/privacy" element={s(<PrivacyPage />)} />
             <Route element={<Protected />}>
-              <Route index element={s(<DashboardPage />)} />
+              <Route index element={s(<Home />)} />
+              <Route path="people" element={s(<PeoplePage />)} />
               <Route path="start" element={s(<StartLearningPage />)} />
               <Route path="diagnostic/:id" element={s(<DiagnosticPage />)} />
               <Route path="check/:id" element={s(<CheckPage />)} />

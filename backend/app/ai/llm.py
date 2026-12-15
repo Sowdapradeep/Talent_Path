@@ -467,8 +467,17 @@ class GrokBackend:
         r.raise_for_status()
         text = r.json()["choices"][0]["message"]["content"]
         if not text or not text.strip():
-            raise ValueError("empty Grok response")
+            raise ValueError(f"empty {self.name} response")
         return text.strip()
+
+
+class GroqBackend(GrokBackend):
+    """Groq (fast hosted open models), through its OpenAI-compatible chat completions API."""
+    name = "groq"
+
+    def __init__(self, api_key: str, model: str, base_url: str = "https://api.groq.com/openai/v1",
+                 client: httpx.Client | None = None) -> None:
+        super().__init__(api_key, model, base_url, client)
 
 
 class GeminiBackend:
@@ -493,7 +502,7 @@ class GeminiBackend:
 
 
 class ModelLLM:
-    """Teaching prompts over an ordered list of model backends (Grok first, Gemini as backup).
+    """Teaching prompts over an ordered list of model backends (Groq, Grok, Gemini; each as the next one's backup).
 
     Each call tries the backends in order; if every backend fails, the curated FakeLLM
     answer is used, so learning never blocks on a model outage (Section 2.8)."""
@@ -616,8 +625,10 @@ class ModelLLM:
 
 
 def backends_from_settings() -> list[ModelBackend]:
-    """Grok is the main model and Gemini the backup; a backend without an API key is left out."""
+    """Groq first, then Grok, then Gemini; a backend without an API key is left out."""
     out: list[ModelBackend] = []
+    if settings.groq_api_key:
+        out.append(GroqBackend(settings.groq_api_key, settings.groq_model, settings.groq_base_url))
     if settings.xai_api_key:
         out.append(GrokBackend(settings.xai_api_key, settings.xai_model, settings.xai_base_url))
     if settings.gemini_api_key:
@@ -633,7 +644,7 @@ def get_llm() -> LLMProvider:
     if _provider is None:
         backends = backends_from_settings() if settings.llm_provider != "fake" else []
         if settings.llm_provider != "fake" and not backends:
-            log.warning("TALENTPATH_LLM=%s but no XAI_API_KEY or GEMINI_API_KEY is set; using the curated tutor",
+            log.warning("TALENTPATH_LLM=%s but no GROQ_API_KEY, XAI_API_KEY or GEMINI_API_KEY is set; using the curated tutor",
                         settings.llm_provider)
         _provider = ModelLLM(backends) if backends else FakeLLM()
     return _provider

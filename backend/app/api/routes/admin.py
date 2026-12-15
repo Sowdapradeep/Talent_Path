@@ -1,0 +1,139 @@
+"""Access management: colleges, invites, people, password reset links (admins; mentors for their students),
+and the public invite acceptance."""
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends, Request
+from pydantic import BaseModel, EmailStr, Field
+from sqlalchemy.orm import Session
+
+from app.api.deps import current_user, get_db
+from app.api.ratelimit import RateLimiter, client_ip, get_limiter
+from app.api.routes.auth import user_out
+from app.api.security import create_token
+from app.config import settings
+from app.core import accounts, mailer
+from app.core.errors import NotFound
+from app.db.models import College, User
+
+router = APIRouter(prefix="/api", tags=["access management"])
+
+ROLE_WORDS = {"admin": "an administrator", "manager": "a manager", "mentor": "a mentor", "associate": "an associate",
+              "student": "a student"}
+
+
+class CollegeIn(BaseModel):
+    name: str = Field(min_length=2, max_length=200)
+    city: str = Field(default="", max_length=100)
+
+
+@router.post("/admin/colleges", status_code=201)
+def add_college(body: CollegeIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    c = accounts.add_college(db, user, body.name, body.city)
+    return {"id": c.id, "name": c.name, "city": c.city, "is_synthetic": c.is_synthetic}
+
+
+class InviteIn(BaseModel):
+    email: EmailStr
+    role: str = Field(pattern="^(admin|manager|mentor|associate|student)$")
+    college_id: int | None = None
+    manager_college_ids: list[int] = Field(default_factory=list)
+
+
+@router.post("/invites", status_code=201)
+def create_invite(body: InviteIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    inv, raw = accounts.create_invite(db, user, body.email, body.role, body.college_id, body.manager_college_ids)
+    db.commit()
+    link = accounts.invite_link(raw)
+    college = db.get(College, inv.college_id) if inv.college_id else None
+    where = f" at {college.name}" if college else ""
+    emailed = mailer.send(inv.email, "You're invited to TalentPath",
+                          f"Hello,\n\n{user.name} has invited you to TalentPath as {ROLE_WORDS[inv.role]}{where}.\n\n"
+                          f"Open this link to set your password (valid for {settings.invite_days} days):\n{link}\n")
+    return {**accounts.invite_out(inv), "link": link, "emailed": emailed}
+
+
+@router.get("/invites")
+def list_invites(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return [accounts.invite_out(i) for i in accounts.invites_for(db, user)]
+
+
+@router.delete("/invites/{invite_id}")
+def revoke_invite(invite_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return accounts.invite_out(accounts.revoke_invite(db, user, invite_id))
+
+
+@router.get("/invites/token/{token}")
+def invite_details(token: str, request: Request, db: Session = Depends(get_db),
+                   limiter: RateLimiter = Depends(get_limiter)):
+    key = f"invite:ip:{client_ip(request)}"
+    limiter.check(key, 20)
+    try:
+        return accounts.invite_details(db, token)
+    except NotFound:
+        limiter.hit(key)
+        raise
+
+
+class AcceptIn(BaseModel):
+    name: str = Field(min_length=2, max_length=200)
+    password: str = Field(min_length=8, max_length=128)
+    consent: bool
+    department: str | None = Field(default=None, max_length=100)
+    year_of_study: int | None = Field(default=None, ge=1, le=6)
+    employee_id: str | None = Field(default=None, max_length=50)
+
+
+@router.post("/invites/token/{token}/accept", status_code=201)
+def accept_invite(token: str, body: AcceptIn, request: Request, db: Session = Depends(get_db),
+                  limiter: RateLimiter = Depends(get_limiter)):
+    key = f"invite:ip:{client_ip(request)}"
+    limiter.check(key, 20)
+    try:
+        u = accounts.accept_invite(db, token, body.name, body.password, body.consent, body.department,
+                                   body.year_of_study, body.employee_id)
+    except NotFound:
+        limiter.hit(key)
+        raise
+    return {"token": create_token(u.id, u.role, u.college_id), "user": user_out(u)}
+
+
+@router.get("/people")
+def people(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return [accounts.person_out(db, p) for p in accounts.people_for(db, user)]
+
+
+def _target(db: Session, user_id: int) -> User:
+    t = db.get(User, user_id)
+    if t is None:
+        raise NotFound("User not found")
+    return t
+
+
+@router.post("/people/{user_id}/reset-link")
+def reset_link(user_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """A one-time reset link to hand to the person (valid for TALENTPATH_RESET_MINUTES)."""
+    raw = accounts.reset_for(db, user, _target(db, user_id))
+    return {"link": accounts.reset_link(raw), "minutes": settings.reset_minutes}
+
+
+class AccessIn(BaseModel):
+    disabled: bool
+
+
+@router.put("/people/{user_id}/access")
+def set_access(user_id: int, body: AccessIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    t = _target(db, user_id)
+    accounts.set_disabled(db, user, t, body.disabled)
+    return accounts.person_out(db, t)
+
+
+class GrantsIn(BaseModel):
+    college_ids: list[int]
+
+
+@router.put("/people/{user_id}/colleges")
+def set_manager_colleges(user_id: int, body: GrantsIn, user: User = Depends(current_user),
+                         db: Session = Depends(get_db)):
+    t = _target(db, user_id)
+    accounts.set_manager_colleges(db, user, t, body.college_ids)
+    return accounts.person_out(db, t)

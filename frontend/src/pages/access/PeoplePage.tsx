@@ -1,0 +1,271 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Copy, KeyRound, Mail, UserX, UserCheck, X } from "lucide-react";
+import { PageHeader, pageBody } from "@/components/Layout";
+import { Button } from "@/components/ui/button";
+import { Badge, Card, CardBody, CardHeader, Empty, ErrorNote, Field, Input, Select, Spinner } from "@/components/ui/primitives";
+import { useToast } from "@/components/toast";
+import { api } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+
+type College = { id: number; name: string; city: string; is_synthetic: boolean };
+type Invite = { id: number; email: string; role: string; college_id: number | null; manager_college_ids: number[];
+  state: "open" | "accepted" | "revoked" | "expired"; created_at: string; expires_at: string; link?: string; emailed?: boolean };
+type Person = { id: number; name: string; email: string; role: string; college_id: number | null;
+  manager_college_ids: number[]; disabled: boolean; is_synthetic: boolean };
+
+const STATE_TONE = { open: "blue", accepted: "green", revoked: "slate", expired: "amber" } as const;
+const ADMIN_ROLES = [
+  { id: "mentor", label: "Mentor" }, { id: "associate", label: "Associate" },
+  { id: "manager", label: "Manager" }, { id: "admin", label: "Administrator" },
+];
+
+/** Shows a one-time link with a copy button: invites and password reset links when email is off. */
+function LinkBox({ title, link, note, onClose }: { title: string; link: string; note: string; onClose: () => void }) {
+  const toast = useToast();
+  return (
+    <div className="rounded-lg border border-brand-200 bg-brand-50 p-3 text-sm" role="status">
+      <div className="flex items-start justify-between gap-2">
+        <div className="font-medium text-brand-800">{title}</div>
+        <button onClick={onClose} aria-label="Close" className="rounded p-0.5 text-slate-500 hover:bg-white"><X size={14} /></button>
+      </div>
+      <div className="mt-2 flex gap-2">
+        <Input readOnly value={link} aria-label={title} onFocus={(e) => e.currentTarget.select()} data-testid="one-time-link" />
+        <Button size="sm" variant="outline" onClick={() => { void navigator.clipboard?.writeText(link); toast.success("Link copied"); }}>
+          <Copy size={14} aria-hidden /> Copy
+        </Button>
+      </div>
+      <p className="mt-2 text-xs text-slate-600">{note}</p>
+    </div>
+  );
+}
+
+export default function PeoplePage() {
+  const { user } = useAuth();
+  const toast = useToast();
+  const isAdmin = user?.role === "admin";
+  const [colleges, setColleges] = useState<College[]>([]);
+  const [invites, setInvites] = useState<Invite[] | null>(null);
+  const [people, setPeople] = useState<Person[] | null>(null);
+  const [loadError, setLoadError] = useState<unknown>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const [c, i, p] = await Promise.all([api<College[]>("/api/colleges"), api<Invite[]>("/api/invites"), api<Person[]>("/api/people")]);
+      setColleges(c); setInvites(i); setPeople(p); setLoadError(null);
+    } catch (e) {
+      setLoadError(e);
+    }
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+
+  const collegeName = useMemo(() => new Map(colleges.map((c) => [c.id, c.name])), [colleges]);
+
+  // ---- invite form ----
+  const [email, setEmail] = useState("");
+  const [role, setRole] = useState(isAdmin ? "mentor" : "student");
+  const [collegeId, setCollegeId] = useState("");
+  const [grants, setGrants] = useState<number[]>([]);
+  const [inviteBusy, setInviteBusy] = useState(false);
+  const [inviteError, setInviteError] = useState<unknown>(null);
+  const [shown, setShown] = useState<{ title: string; link: string; note: string } | null>(null);
+
+  const sendInvite = async () => {
+    setInviteBusy(true);
+    setInviteError(null);
+    try {
+      const inv = await api<Invite>("/api/invites", { method: "POST", json: {
+        email, role, college_id: role === "mentor" ? Number(collegeId) || null : null,
+        manager_college_ids: role === "manager" ? grants : [] } });
+      setShown({ title: `Invite link for ${inv.email}`, link: inv.link!, note: inv.emailed
+        ? "We also emailed this link. It works once and expires in 7 days."
+        : "Email is not switched on: send this link to the person yourself. It works once and expires in 7 days." });
+      setEmail(""); setGrants([]);
+      void load();
+    } catch (e) {
+      setInviteError(e);
+    } finally {
+      setInviteBusy(false);
+    }
+  };
+
+  // ---- colleges (admin) ----
+  const [collegeNameInput, setCollegeNameInput] = useState("");
+  const [city, setCity] = useState("");
+  const addCollege = async () => {
+    try {
+      await api("/api/admin/colleges", { method: "POST", json: { name: collegeNameInput, city } });
+      setCollegeNameInput(""); setCity("");
+      toast.success("College added");
+      void load();
+    } catch (e) {
+      toast.error(e);
+    }
+  };
+
+  const revoke = async (id: number) => {
+    try { await api(`/api/invites/${id}`, { method: "DELETE" }); void load(); } catch (e) { toast.error(e); }
+  };
+  const resetLink = async (p: Person) => {
+    try {
+      const r = await api<{ link: string; minutes: number }>(`/api/people/${p.id}/reset-link`, { method: "POST" });
+      setShown({ title: `Password reset link for ${p.name}`, link: r.link,
+        note: `Send this link to ${p.email}. It works once, for ${r.minutes} minutes.` });
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch (e) { toast.error(e); }
+  };
+  const setAccess = async (p: Person, disabled: boolean) => {
+    if (disabled && !window.confirm(`Remove ${p.name}'s access? They will be signed out and cannot sign in until access is given back.`)) return;
+    try { await api(`/api/people/${p.id}/access`, { method: "PUT", json: { disabled } }); void load(); } catch (e) { toast.error(e); }
+  };
+  const setManagerColleges = async (p: Person, ids: number[]) => {
+    try { await api(`/api/people/${p.id}/colleges`, { method: "PUT", json: { college_ids: ids } }); void load(); } catch (e) { toast.error(e); }
+  };
+
+  if (!user) return null;
+
+  return (
+    <div className={pageBody}>
+      <PageHeader title={isAdmin ? "People & access" : "Invite students"}
+        subtitle={isAdmin ? "Add colleges, invite managers, mentors and associates, and manage their access."
+          : "Invite the students of your college and help them if they forget their password."} />
+      {loadError ? <ErrorNote error={loadError} onRetry={() => void load()} /> : null}
+      {shown && <LinkBox {...shown} onClose={() => setShown(null)} />}
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card>
+          <CardHeader title="Invite someone" subtitle={isAdmin ? "Mentors invite their own students." : "The student joins your college."} />
+          <CardBody>
+            <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void sendInvite(); }}>
+              <Field label="Email">{(id) => <Input id={id} type="email" required value={email} onChange={(e) => setEmail(e.target.value)} data-testid="invite-email" />}</Field>
+              {isAdmin && (
+                <Field label="Role">{(id) => (
+                  <Select id={id} value={role} onChange={(e) => setRole(e.target.value)} data-testid="invite-role">
+                    {ADMIN_ROLES.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
+                  </Select>
+                )}</Field>
+              )}
+              {isAdmin && role === "mentor" && (
+                <Field label="College">{(id) => (
+                  <Select id={id} required value={collegeId} onChange={(e) => setCollegeId(e.target.value)} data-testid="invite-college">
+                    <option value="">Choose a college…</option>
+                    {colleges.map((c) => <option key={c.id} value={c.id}>{c.name}{c.city ? `, ${c.city}` : ""}</option>)}
+                  </Select>
+                )}</Field>
+              )}
+              {isAdmin && role === "manager" && (
+                <fieldset className="space-y-1">
+                  <legend className="text-sm font-medium text-slate-700">Colleges this manager can see</legend>
+                  {colleges.length === 0 && <p className="text-xs text-slate-500">Add a college first.</p>}
+                  {colleges.map((c) => (
+                    <label key={c.id} className="flex items-center gap-2 text-sm">
+                      <input type="checkbox" checked={grants.includes(c.id)}
+                        onChange={(e) => setGrants((g) => e.target.checked ? [...g, c.id] : g.filter((x) => x !== c.id))} />
+                      {c.name}
+                    </label>
+                  ))}
+                </fieldset>
+              )}
+              <ErrorNote error={inviteError} />
+              <Button loading={inviteBusy} data-testid="send-invite"><Mail size={14} aria-hidden /> Create invite</Button>
+            </form>
+          </CardBody>
+        </Card>
+
+        {isAdmin && (
+          <Card>
+            <CardHeader title="Colleges" subtitle="Students and mentors belong to a college." />
+            <CardBody className="space-y-4">
+              <form className="grid gap-2 sm:grid-cols-[1fr_10rem_auto] sm:items-end" onSubmit={(e) => { e.preventDefault(); void addCollege(); }}>
+                <Field label="College name">{(id) => <Input id={id} required minLength={2} value={collegeNameInput} onChange={(e) => setCollegeNameInput(e.target.value)} data-testid="college-name" />}</Field>
+                <Field label="City">{(id) => <Input id={id} value={city} onChange={(e) => setCity(e.target.value)} />}</Field>
+                <Button variant="outline" data-testid="add-college">Add</Button>
+              </form>
+              {colleges.length === 0 ? <p className="text-sm text-slate-500">No colleges yet.</p> : (
+                <ul className="divide-y divide-slate-100 text-sm">
+                  {colleges.map((c) => (
+                    <li key={c.id} className="flex items-center justify-between py-2">
+                      <span>{c.name}{c.city ? <span className="text-slate-500">, {c.city}</span> : null}</span>
+                      {c.is_synthetic && <Badge>demo</Badge>}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </CardBody>
+          </Card>
+        )}
+      </div>
+
+      <Card>
+        <CardHeader title="Invites" subtitle="An invite link works once and expires after 7 days." />
+        <CardBody>
+          {invites === null ? <Spinner /> : invites.length === 0 ? <Empty>No invites yet.</Empty> : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="text-xs uppercase text-slate-500"><tr><th className="py-2 pr-3">Email</th><th className="pr-3">Role</th><th className="pr-3">College</th><th className="pr-3">State</th><th /></tr></thead>
+                <tbody className="divide-y divide-slate-100">
+                  {invites.map((i) => (
+                    <tr key={i.id}>
+                      <td className="py-2 pr-3">{i.email}</td>
+                      <td className="pr-3 capitalize">{i.role}</td>
+                      <td className="pr-3">{i.college_id ? collegeName.get(i.college_id) : "—"}</td>
+                      <td className="pr-3"><Badge tone={STATE_TONE[i.state]}>{i.state}</Badge></td>
+                      <td className="text-right">{i.state === "open" && <Button size="sm" variant="ghost" onClick={() => void revoke(i.id)}>Withdraw</Button>}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHeader title={isAdmin ? "People" : "My students"} subtitle="Create a password reset link, or remove and give back access." />
+        <CardBody>
+          {people === null ? <Spinner /> : people.length === 0 ? <Empty>No one has joined yet.</Empty> : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="text-xs uppercase text-slate-500"><tr><th className="py-2 pr-3">Name</th><th className="pr-3">Role</th><th className="pr-3">College</th><th className="pr-3">Access</th><th /></tr></thead>
+                <tbody className="divide-y divide-slate-100">
+                  {people.map((p) => (
+                    <tr key={p.id} className={p.disabled ? "text-slate-400" : undefined}>
+                      <td className="py-2 pr-3"><div className="font-medium">{p.name}</div><div className="text-xs text-slate-500">{p.email}</div></td>
+                      <td className="pr-3 capitalize">{p.role}</td>
+                      <td className="pr-3">
+                        {p.role === "manager" && isAdmin ? (
+                          <details>
+                            <summary className="cursor-pointer text-xs text-brand-700">{p.manager_college_ids.length} college(s)</summary>
+                            <div className="mt-1 space-y-1">
+                              {colleges.map((c) => (
+                                <label key={c.id} className="flex items-center gap-2 text-xs">
+                                  <input type="checkbox" checked={p.manager_college_ids.includes(c.id)}
+                                    onChange={(e) => void setManagerColleges(p, e.target.checked ? [...p.manager_college_ids, c.id] : p.manager_college_ids.filter((x) => x !== c.id))} />
+                                  {c.name}
+                                </label>
+                              ))}
+                            </div>
+                          </details>
+                        ) : p.college_id ? collegeName.get(p.college_id) : "—"}
+                      </td>
+                      <td className="pr-3">{p.disabled ? <Badge tone="red">removed</Badge> : <Badge tone="green">active</Badge>}</td>
+                      <td className="whitespace-nowrap text-right">
+                        {p.id !== user.id && (
+                          <>
+                            <Button size="sm" variant="ghost" onClick={() => void resetLink(p)} title="Create a password reset link"><KeyRound size={14} aria-hidden /> Reset link</Button>
+                            {p.disabled
+                              ? <Button size="sm" variant="ghost" onClick={() => void setAccess(p, false)}><UserCheck size={14} aria-hidden /> Give back</Button>
+                              : <Button size="sm" variant="ghost" onClick={() => void setAccess(p, true)}><UserX size={14} aria-hidden /> Remove</Button>}
+                          </>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </CardBody>
+      </Card>
+    </div>
+  );
+}

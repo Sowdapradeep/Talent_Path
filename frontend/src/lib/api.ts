@@ -1,6 +1,6 @@
 // Typed fetch wrapper for the TalentPath API. The JWT is kept in localStorage.
 
-export type Role = "student" | "mentor" | "associate" | "manager";
+export type Role = "student" | "mentor" | "associate" | "manager" | "admin";
 
 export interface User {
   id: number;
