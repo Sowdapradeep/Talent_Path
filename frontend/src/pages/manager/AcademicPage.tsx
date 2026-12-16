@@ -38,7 +38,7 @@ export default function AcademicPage() {
             )}
           </CardBody>
         </Card>
-        <Card>
+        <Card className="overflow-hidden">
           <CardBody className="overflow-x-auto p-0">
             <table className="w-full min-w-[560px] text-sm">
               <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">

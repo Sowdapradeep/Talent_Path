@@ -7,6 +7,7 @@ import logging
 import uuid
 
 from fastapi import FastAPI, Request
+from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -77,7 +78,9 @@ def create_app(session_factory: sessionmaker | None = None, llm: LLMProvider | N
     @app.exception_handler(RequestValidationError)
     async def validation_error(request: Request, exc: RequestValidationError):
         return JSONResponse(status_code=422, content={"error": "invalid", "message": "Request validation failed",
-                                                      "details": exc.errors(),
+                                                      # a validator's own error (ctx) is an exception object
+                                                      "details": jsonable_encoder(exc.errors(),
+                                                                                  custom_encoder={Exception: str}),
                                                       "request_id": getattr(request.state, "request_id", None)})
 
     @app.get("/health")

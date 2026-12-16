@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Plus, Search, X } from "lucide-react";
 import { useToast } from "@/components/toast";
 import { Button } from "@/components/ui/button";
-import { Badge, Card, CardBody, CardHeader, Field, Input, Select, Skeleton } from "@/components/ui/primitives";
+import { Badge, Card, CardBody, CardHeader, ErrorNote, Field, Input, Select, Skeleton } from "@/components/ui/primitives";
 import { api, levelName } from "@/lib/api";
 import { useApi } from "@/lib/auth";
 import { cn } from "@/lib/utils";
@@ -94,7 +94,10 @@ export function AboutYouCard({ technologies, user, onSaved }: {
             <div className="text-sm font-medium text-slate-700">Skills you already have</div>
             <div className="text-xs text-slate-500">{claims?.length ?? 0} added</div>
           </div>
-          {claims === null ? <Skeleton className="h-24" /> : (
+          {claims === null ? (
+            // The saved skills could not be loaded: say so and offer a retry instead of loading forever.
+            saved.error ? <ErrorNote error={saved.error} onRetry={() => void saved.reload()} /> : <Skeleton className="h-24" />
+          ) : (
             <div className="space-y-3">
               {claims.length === 0 && (
                 <div className="rounded-lg border border-dashed border-slate-300 px-4 py-3 text-sm text-slate-500">

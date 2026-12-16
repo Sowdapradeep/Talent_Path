@@ -122,8 +122,8 @@ export function Stat({ label, value, hint, icon, loading }: { label: string; val
 export function Empty({ children, icon, action }: { children: ReactNode; icon?: ReactNode; action?: ReactNode }) {
   return (
     <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-slate-300 px-6 py-8 text-center text-sm text-slate-500">
-      <span className="text-slate-400">{icon ?? <Inbox size={22} />}</span>
-      <div>{children}</div>
+      <span className="text-slate-400" aria-hidden>{icon ?? <Inbox size={22} />}</span>
+      <div className="max-w-prose">{children}</div>
       {action}
     </div>
   );
@@ -138,11 +138,11 @@ export function ErrorNote({ error, onRetry }: { error: unknown; onRetry?: () => 
   if (!error) return null;
   return (
     <div role="alert" className="flex items-start gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
-      <AlertTriangle size={16} className="mt-0.5 shrink-0" />
-      <div className="flex-1">{errorMessage(error)}</div>
+      <AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden />
+      <div className="min-w-0 flex-1 break-words">{errorMessage(error)}</div>
       {onRetry && (
-        <button onClick={onRetry} className="flex shrink-0 items-center gap-1 font-medium underline-offset-2 hover:underline">
-          <RotateCw size={14} /> Retry
+        <button type="button" onClick={onRetry} className="flex shrink-0 items-center gap-1 rounded font-medium underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400">
+          <RotateCw size={14} aria-hidden /> Retry
         </button>
       )}
     </div>

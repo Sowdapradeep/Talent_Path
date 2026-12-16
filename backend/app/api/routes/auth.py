@@ -3,9 +3,9 @@ from __future__ import annotations
 
 from datetime import date
 
-from fastapi import APIRouter, Depends, Request
-from pydantic import BaseModel, EmailStr, Field
-from sqlalchemy import select
+from fastapi import APIRouter, BackgroundTasks, Depends, Request
+from pydantic import BaseModel, EmailStr, Field, field_validator
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.agents.runtime import AgentRuntime
@@ -20,15 +20,26 @@ from app.db.models import College, SkillClaim, User
 router = APIRouter(prefix="/api", tags=["auth & profile"])
 
 
+EMAIL_MAX = 200  # users.email and invites.email are String(200)
+
+
+def _email_fits(v: str) -> str:
+    if len(v) > EMAIL_MAX:
+        raise ValueError(f"Email addresses are limited to {EMAIL_MAX} characters")
+    return v
+
+
 class RegisterIn(BaseModel):
     email: EmailStr
     name: str = Field(min_length=2, max_length=200)
     password: str = Field(min_length=8, max_length=128)
     role: str = Field(pattern="^(student|associate)$", description="Mentor and manager accounts are provisioned")
     college_id: int | None = None
-    department: str | None = None
-    year_of_study: int | None = None
-    employee_id: str | None = None
+    department: str | None = Field(default=None, max_length=100)
+    year_of_study: int | None = Field(default=None, ge=1, le=6)
+    employee_id: str | None = Field(default=None, max_length=50)
+
+    _email_len = field_validator("email")(_email_fits)
 
 
 class LoginIn(BaseModel):
@@ -89,17 +100,21 @@ def register(body: RegisterIn, db: Session = Depends(get_db)):
     if not settings.open_signup:
         raise Forbidden("TalentPath is invite-only. Ask your mentor or administrator for an invite.",
                         code="invite_only")
-    if db.scalar(select(User).where(User.email == body.email)):
+    email = body.email.strip().lower()
+    if db.scalar(select(User).where(func.lower(User.email) == email)):
         raise Conflict("Email already registered")
     if body.role == "student":
         if not body.college_id or db.get(College, body.college_id) is None:
             raise Invalid("Students must choose their college")
-    u = User(email=body.email, name=body.name, password_hash=hash_password(body.password), role=body.role,
+    u = User(email=email, name=body.name, password_hash=hash_password(body.password), role=body.role,
              college_id=body.college_id if body.role == "student" else None, department=body.department,
              year_of_study=body.year_of_study, employee_id=body.employee_id)
     db.add(u)
     db.flush()
-    return {"token": create_token(u.id, u.role, u.college_id), "user": user_out(u)}
+    return {"token": create_token(u.id, u.role, u.college_id, u.password_hash), "user": user_out(u)}
+
+
+_DUMMY_HASH = hash_password("timing-equaliser-not-a-password")
 
 
 @router.post("/auth/login")
@@ -108,14 +123,16 @@ def login(body: LoginIn, request: Request, db: Session = Depends(get_db), limite
     keys = (f"login:ip:{client_ip(request)}", f"login:email:{email}")
     limiter.check(keys[0], 20)
     limiter.check(keys[1], 5)
-    u = db.scalar(select(User).where(User.email == body.email)) or db.scalar(select(User).where(User.email == email))
-    if u is None or not verify_password(body.password, u.password_hash):
+    u = db.scalar(select(User).where(User.email == body.email)) \
+        or db.scalar(select(User).where(func.lower(User.email) == email).order_by(User.id))
+    # an unknown email costs the same bcrypt check as a wrong password, so timing does not reveal accounts
+    if not verify_password(body.password, u.password_hash if u else _DUMMY_HASH) or u is None:
         for k in keys:
             limiter.hit(k)
         raise Unauthorized("Wrong email or password")
     if accounts.is_disabled(db, u.id):
         raise Unauthorized("This account's access has been removed. Contact your mentor or administrator.")
-    return {"token": create_token(u.id, u.role, u.college_id), "user": user_out(u)}
+    return {"token": create_token(u.id, u.role, u.college_id, u.password_hash), "user": user_out(u)}
 
 
 class ForgotIn(BaseModel):
@@ -123,18 +140,19 @@ class ForgotIn(BaseModel):
 
 
 @router.post("/auth/forgot", status_code=202)
-def forgot(body: ForgotIn, request: Request, db: Session = Depends(get_db),
+def forgot(body: ForgotIn, request: Request, background: BackgroundTasks, db: Session = Depends(get_db),
            limiter: RateLimiter = Depends(get_limiter)):
     """Emails a reset link when the address has an account. The answer is the same either way."""
     key = f"forgot:ip:{client_ip(request)}"
     limiter.check(key, 5)
     limiter.hit(key)
     email = body.email.strip().lower()
-    u = db.scalar(select(User).where(User.email == email))
+    u = db.scalar(select(User).where(func.lower(User.email) == email).order_by(User.id))
     if u is not None and settings.email_enabled and not accounts.is_disabled(db, u.id):
         raw = accounts.create_reset(db, u)
         db.commit()
-        mailer.send(u.email, *emails.password_reset(accounts.reset_link(raw)))
+        # sent after the reply: waiting for the mail server only for real accounts would reveal them by timing
+        background.add_task(mailer.send, u.email, *emails.password_reset(accounts.reset_link(raw)))
     return {"email_enabled": settings.email_enabled}
 
 
@@ -152,7 +170,7 @@ def reset(body: ResetIn, request: Request, db: Session = Depends(get_db), limite
     except Exception:
         limiter.hit(key)
         raise
-    return {"token": create_token(u.id, u.role, u.college_id), "user": user_out(u)}
+    return {"token": create_token(u.id, u.role, u.college_id, u.password_hash), "user": user_out(u)}
 
 
 @router.get("/me")
@@ -192,6 +210,8 @@ def get_claims(user: User = Depends(current_user), db: Session = Depends(get_db)
 @router.put("/me/claims")
 def set_claims(body: list[ClaimIn], user: User = Depends(current_user), db: Session = Depends(get_db),
                rt: AgentRuntime = Depends(get_runtime)):
+    if len({(c.technology_id, c.source) for c in body}) != len(body):
+        raise Invalid("Each technology can be claimed once per source")
     rows = profiling.set_claims(db, user, [c.model_dump() for c in body])
     db.commit()
     rt.publish("profile.updated", {"claims": len(rows)}, user_id=user.id)

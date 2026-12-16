@@ -11,8 +11,8 @@ from sqlalchemy.orm import Session
 from app.agents.runtime import AgentRuntime
 from app.api.deps import current_user, get_db, get_runtime
 from app.core import access, analytics, profiling, talent_selection
-from app.core.errors import NotFound
-from app.db.models import College, Project, User
+from app.core.errors import Invalid, NotFound
+from app.db.models import CareerRole, College, Project, User
 
 router = APIRouter(prefix="/api/manager", tags=["manager"])
 
@@ -59,7 +59,7 @@ class ProjectIn(BaseModel):
     role_id: str | None = None
     start_date: date
     duration_weeks: int = Field(ge=1, le=260)
-    location: str
+    location: str = Field(min_length=1, max_length=100)
     headcount: int = Field(ge=1, le=100)
     requirements: list[RequirementIn]
 
@@ -82,6 +82,10 @@ def projects(user: User = Depends(current_user), db: Session = Depends(get_db)):
 @router.post("/projects", status_code=201)
 def create_project(body: ProjectIn, user: User = Depends(current_user), db: Session = Depends(get_db),
                    rt: AgentRuntime = Depends(get_runtime)):
+    if body.role_id is not None and db.get(CareerRole, body.role_id) is None:
+        raise NotFound(f"Unknown role {body.role_id}")
+    if len({r.technology_id for r in body.requirements}) != len(body.requirements):
+        raise Invalid("Each technology can be required once")
     p = talent_selection.create_project(db, user, name=body.name, role_id=body.role_id, start_date=body.start_date,
                                         duration_weeks=body.duration_weeks, location=body.location,
                                         headcount=body.headcount,

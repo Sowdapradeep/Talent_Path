@@ -312,6 +312,8 @@ def ask_tutor(db: Session, user: User, concept_id: str, problem_id: str | None, 
 
 def answer_quiz(db: Session, user: User, item_id: str, choice: int) -> dict:
     item = assessment.get_item(db, item_id)
+    if item["type"] == "coding":  # a coding task has no option to choose; it is answered with code elsewhere
+        raise Invalid("This question is answered with code, not an option")
     correct = int(choice) == int(item["answer"])
     xapi.record(db, user_id=user.id, verb="answered", source="quiz", concept_id=item["concept"],
                 score=1.0 if correct else 0.0, mode="assessment" if access.open_assessment(db, user.id) else "learning",

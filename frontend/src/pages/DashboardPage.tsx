@@ -103,7 +103,7 @@ export default function DashboardPage() {
 
         {a?.verified?.length > 0 && (
           <Card>
-            <CardHeader title="Verified competencies" action={<Link to="/profile" className="text-sm text-brand-600 hover:underline">Full profile</Link>} />
+            <CardHeader title="Verified competencies" action={<Link to="/skills" className="text-sm text-brand-600 hover:underline">Full profile</Link>} />
             <CardBody className="flex flex-wrap gap-2">
               {a.verified.map((v: any) => (
                 <Badge key={v.technology_id} tone={v.met ? "green" : "amber"}>

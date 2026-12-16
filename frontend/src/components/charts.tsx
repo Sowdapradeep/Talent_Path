@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { BarChart3 } from "lucide-react";
 import { useTheme } from "@/lib/theme";
 import { pct } from "@/lib/utils";
 
@@ -41,6 +42,14 @@ export const legendProps = {
 
 /** Chart area that tells screen readers what it shows, with a fallback when there is no data. */
 export function ChartFrame({ label, empty, height = "h-64", children }: { label: string; empty?: boolean; height?: string; children: ReactNode }) {
-  if (empty) return <div className={`${height} flex items-center justify-center rounded-lg border border-dashed border-slate-200 text-sm text-slate-400`}>No data yet</div>;
+  // An empty chart is a short note, not a tall blank box.
+  if (empty) {
+    return (
+      <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-slate-300 px-6 py-8 text-center text-sm text-slate-500">
+        <BarChart3 size={22} className="text-slate-400" aria-hidden />
+        No data to show yet.
+      </div>
+    );
+  }
   return <div className={height} role="img" aria-label={label}>{children}</div>;
 }

@@ -361,6 +361,20 @@ test("selecting your own name opens your profile", async ({ page }) => {
   await expect(page.getByText("ECE")).toBeVisible();
 });
 
+test("My skills opens the verified skill profile, and your own profile has no monitoring-only link", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByTestId("demo-student").click();
+  await expect(page.getByText("Welcome,")).toBeVisible();
+  await page.getByRole("link", { name: "My skills" }).first().click();
+  await expect(page).toHaveURL(/\/skills$/);
+  await expect(page.getByRole("heading", { name: "Verified skill profile" })).toBeVisible();
+  // "Full learning details" is the mentors' and managers' monitoring screen: a student would get "not allowed"
+  await page.getByTestId("my-profile").first().click();
+  await expect(page.getByText("student@demo.talentpath.dev").first()).toBeVisible();
+  await expect(page.getByText("roadmap done", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Full learning details" })).toHaveCount(0);
+});
+
 test("in the people list, View profile and a click on the row both open the profile", async ({ page }) => {
   await page.goto("/login");
   await page.getByTestId("demo-mentor").click();

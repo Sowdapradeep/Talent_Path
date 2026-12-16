@@ -37,6 +37,9 @@ esac
 log "deploy ${NEW:0:7} (was ${HEAD:0:7})"
 sudo -u ubuntu git merge -q --ff-only "$NEW" || { log "merge failed"; exit 0; }
 cd deploy/aws
+if grep -q '^TALENTPATH_JWT_SECRET=__GENERATED__' .env; then  # never sign tokens with the public placeholder
+  sed -i "s/^TALENTPATH_JWT_SECRET=.*/TALENTPATH_JWT_SECRET=$(openssl rand -hex 32)/" .env
+fi
 if TALENTPATH_VERSION=${NEW:0:7} docker compose up -d --build api >> "$LOG" 2>&1; then
   log "deployed ${NEW:0:7}"
   install -m 755 "$REPO_DIR/deploy/aws/auto-update.sh" /usr/local/bin/talentpath-auto-update.sh  # pick up script changes

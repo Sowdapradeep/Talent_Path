@@ -43,7 +43,7 @@ def _since_last_intervention(db: Session, user_id: int, concept_id: str) -> list
                                                 Intervention.concept_id == concept_id)
                      .order_by(Intervention.id.desc()).limit(1))
     q = select(Evidence).where(Evidence.user_id == user_id, Evidence.concept_id == concept_id,
-                               Evidence.mode == "learning")
+                               Evidence.mode.in_(("learning", "check")))
     if last is not None:
         # evidence ids are monotonic; timestamps can collide on coarse clocks
         q = q.where(Evidence.id > max(last.evidence_ids or [0]))
@@ -62,7 +62,9 @@ def detect(db: Session, user_id: int, concept_id: str) -> Weakness | None:
                 failed_streak += 1
             else:
                 break
-    wrong = sum(1 for e in ev if e.source == "quiz" and e.score == 0.0)
+    # wrong quiz answers in the Studio, plus topic-check answers scored below half
+    wrong = sum(1 for e in ev if (e.source == "quiz" and e.score == 0.0)
+                or (e.source == "topic_check" and e.score is not None and e.score < 0.5))
     hints = sum(1 for e in ev if e.source == "hint")
     doubts = sum(1 for e in ev if e.source == "tutor")
     errors = Counter(e.detail.get("error_type") for e in ev if e.detail.get("error_type"))

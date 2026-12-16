@@ -6,11 +6,17 @@
   --color-surface: #ffffff;
   --color-brand-50: #eef4ff;
   --color-brand-100: #dbe6ff;
+  --color-brand-200: #bccdfb;
   --color-brand-300: #93a9f5;
   --color-brand-400: #6582ec;
   --color-brand-500: #3b5bdb;
   --color-brand-600: #2f4ac0;
   --color-brand-700: #263c9c;
+  --color-brand-800: #1f3280;
+  --color-brand-900: #1a2966;
+  /* Code samples and terminal output: a dark panel in both themes. */
+  --color-code: #0f172a;
+  --color-code-ink: #e2e8f0;
   /* Typography: Publico Headline Bold for main headings, Synthese for subheadings and body text.
      Both are licensed fonts; they are used when installed on the device (or added as files, see
      docs/frontend.md), otherwise the fallbacks after them apply. */
@@ -58,10 +64,17 @@
   --color-brand-500: #6e8af0;
   --color-brand-600: #4766e6;
   --color-brand-700: #a9bbff;
+  --color-brand-200: #2c3d84;
+  --color-brand-800: #c3cffd;
+  --color-brand-900: #dfe6ff;
+  --color-code: #070c16;
+  --color-code-ink: #e2e8f0;
   --color-emerald-50: #0e2a20;
   --color-emerald-100: #12422f;
   --color-emerald-200: #1b5e43;
+  --color-emerald-300: #1f7a55;
   --color-emerald-400: #34d399;
+  --color-emerald-500: #34d399;
   --color-emerald-600: #34d399;
   --color-emerald-700: #6ee7b7;
   --color-emerald-800: #a7f3d0;
@@ -69,6 +82,8 @@
   --color-amber-100: #47340f;
   --color-amber-200: #6b4d14;
   --color-amber-300: #8a6519;
+  --color-amber-500: #fbbf24;
+  --color-amber-600: #fbbf24;
   --color-amber-700: #fcd34d;
   --color-amber-800: #fde68a;
   --color-amber-900: #fef3c7;
@@ -78,17 +93,34 @@
   --color-red-600: #f05252;
   --color-red-700: #fca5a5;
   --color-red-800: #fecaca;
+  --color-violet-50: #1d1838;
   --color-violet-100: #2c2350;
+  --color-violet-200: #3d3170;
+  --color-violet-300: #54449a;
+  --color-violet-600: #a78bfa;
+  --color-violet-700: #c4b5fd;
   --color-violet-800: #c4b5fd;
+  --color-violet-900: #ede9fe;
 }
 
 html, body, #root { height: 100%; }
 body { @apply bg-slate-50 text-slate-900 antialiased; }
+/* native checkboxes, radios and ranges in the brand colour */
+:root { accent-color: var(--color-brand-600); }
 /* base layer, so a utility such as font-sans can still override it */
 @layer base {
   /* main headings: Publico Headline Bold; subheadings (h3 to h6) and body text stay in Synthese */
   h1 { font-family: var(--font-heading); font-weight: 700; }
   pre, code { font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace; }
+  /* A visible focus ring for keyboard users on every control; components with their own ring
+     (focus-visible:outline-none + ring) override this. */
+  :where(a, button, [role="tab"], [tabindex], summary, input[type="checkbox"], input[type="radio"]):focus-visible {
+    outline: 2px solid var(--color-brand-500);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+  /* the main region is focused by the skip link; it needs no ring */
+  main:focus-visible { outline: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

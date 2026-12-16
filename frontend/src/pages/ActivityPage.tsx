@@ -5,7 +5,7 @@ import { Badge, Card, CardBody, CardHeader, Empty, ErrorNote, Skeleton } from "@
 import { Navigate } from "react-router-dom";
 import { useApi, useAuth } from "@/lib/auth";
 import { describeEvent, timeAgo } from "@/lib/topics";
-import { cn } from "@/lib/utils";
+import { cn, utcDate } from "@/lib/utils";
 
 /** Section 19, administrators only: the seven agents and the real events they produced, for every user (event log). */
 export default function ActivityPage() {
@@ -58,7 +58,7 @@ export default function ActivityPage() {
                     <div>{describeEvent(e.topic, e.payload)}</div>
                     <div className="mt-0.5 text-xs text-slate-400">{nameOf(e.source)}{e.user ? <> · for {e.user.name} ({e.user.role})</> : null} · <code>{e.topic}</code></div>
                   </div>
-                  <time className="shrink-0 text-xs text-slate-400" dateTime={e.at} title={new Date(e.at).toLocaleString()}>{timeAgo(e.at)}</time>
+                  <time className="shrink-0 text-xs text-slate-400" dateTime={e.at} title={utcDate(e.at).toLocaleString()}>{timeAgo(e.at)}</time>
                 </li>
               ))}
             </ol>

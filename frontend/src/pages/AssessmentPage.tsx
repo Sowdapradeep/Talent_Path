@@ -12,6 +12,7 @@ import { Badge, Card, CardBody, CardHeader, ErrorNote, Skeleton, Textarea } from
 import { api, levelName } from "@/lib/api";
 import { useApi } from "@/lib/auth";
 import { IoHint, languageName, phoneEditorOptions } from "@/lib/languages";
+import { utcDate } from "@/lib/utils";
 
 export default function AssessmentPage() {
   const [params] = useSearchParams();
@@ -130,12 +131,12 @@ export default function AssessmentPage() {
                   <b>{v.technology}</b>
                   <Badge tone={v.met ? "green" : "amber"}>{v.met ? `Verified L${v.level} · ${levelName[v.level]}` : "Not yet verified"}</Badge>
                 </div>
-                <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">score {v.score} · {new Date(v.verified_at).toLocaleString()}
+                <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">score {v.score} · {utcDate(v.verified_at).toLocaleString()}
                   {v.integrity?.flagged && <Badge tone="amber">integrity flagged · left {v.integrity.left_assessment}×</Badge>}</div>
                 {v.remaining_weaknesses.length > 0 && <div className="mt-1 text-xs">Remaining weaknesses: {v.remaining_weaknesses.join(", ")}</div>}
               </div>
             ))}
-            <Link to="/profile" className="inline-block pt-1 text-brand-600 hover:underline">Full verified profile →</Link>
+            <Link to="/skills" className="inline-block pt-1 text-brand-600 hover:underline">Full verified profile →</Link>
           </CardBody>
         </Card>
       </div>
@@ -175,8 +176,8 @@ function AssessmentProblem({ index, sessionId, problem, submitted, onSubmitted, 
             <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Example{problem.tests.length > 1 ? "s" : ""}</h3>
             {problem.tests.map((t: any, i: number) => (
               <div key={i} className="grid gap-2 text-xs sm:grid-cols-2" data-testid="assessment-example">
-                <div><div className="mb-1 text-slate-500">Input</div><pre className="overflow-x-auto whitespace-pre rounded bg-slate-900 p-3 font-mono text-[13px] text-slate-100">{t.input}</pre></div>
-                <div><div className="mb-1 text-slate-500">Expected output</div><pre className="overflow-x-auto whitespace-pre rounded bg-slate-900 p-3 font-mono text-[13px] text-slate-100">{t.output}</pre></div>
+                <div><div className="mb-1 text-slate-500">Input</div><pre className="overflow-x-auto whitespace-pre rounded bg-code p-3 font-mono text-[13px] text-code-ink">{t.input}</pre></div>
+                <div><div className="mb-1 text-slate-500">Expected output</div><pre className="overflow-x-auto whitespace-pre rounded bg-code p-3 font-mono text-[13px] text-code-ink">{t.output}</pre></div>
               </div>
             ))}
             {problem.hidden_test_count > 0 && (

@@ -27,7 +27,11 @@ async function loadCatalog(): Promise<SearchTarget[]> {
 }
 
 /** Ctrl+K / ⌘K search across screens, career roles, technologies and learning topics. */
-export function SearchPalette({ open, onClose, pages }: { open: boolean; onClose: () => void; pages: SearchTarget[] }) {
+export function SearchPalette({ open, onClose, pages, learning = true }: {
+  open: boolean; onClose: () => void; pages: SearchTarget[];
+  /** roles, technologies and topics open learning screens: only for roles that learn (not administrators) */
+  learning?: boolean;
+}) {
   const navigate = useNavigate();
   const [q, setQ] = useState("");
   const [catalog, setCatalog] = useState<SearchTarget[]>([]);
@@ -39,12 +43,13 @@ export function SearchPalette({ open, onClose, pages }: { open: boolean; onClose
     setQ("");
     setActive(0);
     requestAnimationFrame(() => input.current?.focus());
+    if (!learning) return;
     void loadCatalog().then(setCatalog).catch(() => setCatalog([]));
-  }, [open]);
+  }, [open, learning]);
 
   const results = useMemo(() => {
     const term = q.trim().toLowerCase();
-    const all = [...pages, ...catalog];
+    const all = learning ? [...pages, ...catalog] : pages;
     if (!term) return pages.slice(0, 8);
     return all
       .map((t) => ({ t, at: t.label.toLowerCase().indexOf(term) }))
@@ -52,7 +57,7 @@ export function SearchPalette({ open, onClose, pages }: { open: boolean; onClose
       .sort((a, b) => (a.at < 0 ? 99 : a.at) - (b.at < 0 ? 99 : b.at))
       .slice(0, 12)
       .map((x) => x.t);
-  }, [q, pages, catalog]);
+  }, [q, pages, catalog, learning]);
 
   if (!open) return null;
   const go = (t: SearchTarget) => { onClose(); navigate(t.to); };
@@ -63,7 +68,7 @@ export function SearchPalette({ open, onClose, pages }: { open: boolean; onClose
            onMouseDown={(e) => e.stopPropagation()}>
         <div className="flex items-center gap-2 border-b border-slate-200 px-4">
           <Search size={16} className="text-slate-400" aria-hidden />
-          <input ref={input} value={q} placeholder="Search screens, roles, technologies, topics…" aria-label="Search"
+          <input ref={input} value={q} placeholder={learning ? "Search screens, roles, technologies, topics…" : "Search screens…"} aria-label="Search"
                  className="h-12 flex-1 bg-transparent text-sm outline-none placeholder:text-slate-400"
                  onChange={(e) => { setQ(e.target.value); setActive(0); }}
                  onKeyDown={(e) => {

@@ -114,8 +114,8 @@ export default function DiagnosticPage() {
                     <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Example{item.examples.length > 1 ? "s" : ""}</h4>
                     {item.examples.map((ex: any, i: number) => (
                       <div key={i} className="grid gap-2 text-xs sm:grid-cols-2" data-testid="diagnostic-example">
-                        <div><div className="mb-1 text-slate-500">Input</div><pre className="overflow-x-auto whitespace-pre rounded bg-slate-900 p-3 font-mono text-[13px] text-slate-100">{ex.input}</pre></div>
-                        <div><div className="mb-1 text-slate-500">Expected output</div><pre className="overflow-x-auto whitespace-pre rounded bg-slate-900 p-3 font-mono text-[13px] text-slate-100">{ex.output}</pre></div>
+                        <div><div className="mb-1 text-slate-500">Input</div><pre className="overflow-x-auto whitespace-pre rounded bg-code p-3 font-mono text-[13px] text-code-ink">{ex.input}</pre></div>
+                        <div><div className="mb-1 text-slate-500">Expected output</div><pre className="overflow-x-auto whitespace-pre rounded bg-code p-3 font-mono text-[13px] text-code-ink">{ex.output}</pre></div>
                       </div>
                     ))}
                     {item.hidden_tests > 0 && (

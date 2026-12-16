@@ -54,13 +54,13 @@ export default function AssociatesPage() {
         </Card>
         <Card>
           <CardHeader title="Associates" subtitle={people.data ? `${rows.length} shown` : undefined} action={
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex w-full flex-wrap items-center gap-3 sm:w-auto">
               <label className="flex items-center gap-1.5 text-sm text-slate-600">
                 <input type="checkbox" className="accent-brand-600" checked={benchOnly} onChange={(e) => setBenchOnly(e.target.checked)} /> On bench only
               </label>
-              <div className="relative">
+              <div className="relative w-full sm:w-56">
                 <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden />
-                <Input className="w-56 pl-8" placeholder="Search name, ID, cluster, city" aria-label="Search associates" value={query} onChange={(e) => setQuery(e.target.value)} />
+                <Input className="pl-8" placeholder="Search name, ID, cluster, city" aria-label="Search associates" value={query} onChange={(e) => setQuery(e.target.value)} />
               </div>
             </div>
           } />

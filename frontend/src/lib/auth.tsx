@@ -73,8 +73,17 @@ export function useApi<T>(path: string | null, deps: unknown[] = []) {
   const [error, setError] = useState<unknown>(null);
   const [loading, setLoading] = useState(!!path);
   const latest = useRef(0);
+  // A new path (e.g. /people/1 -> /people/2) must not show the previous path's data or error while it loads.
+  const [shownPath, setShownPath] = useState(path);
+  if (shownPath !== path) {
+    setShownPath(path);
+    setData(null);
+    setError(null);
+    setLoading(!!path);
+  }
   const load = useCallback(async () => {
     if (!path) {
+      ++latest.current; // a request still in flight for the old path is ignored
       setLoading(false);
       return;
     }

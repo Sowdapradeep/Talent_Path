@@ -125,7 +125,7 @@ function Taking({ check, onDone, onChange }: { check: Check; onDone: (c: Check) 
               <button key={x.id} onClick={() => go(i)} aria-label={`Question ${i + 1}`} aria-current={i === index}
                 className={cn("grid size-8 place-items-center rounded-md border text-sm font-medium",
                   i === index ? "border-brand-500 ring-2 ring-brand-200" : "border-slate-200",
-                  answered.has(x.id) ? "bg-slate-900 text-white" : "bg-white text-slate-700 hover:bg-slate-50")}>
+                  answered.has(x.id) ? "bg-slate-900 text-surface" : "bg-surface text-slate-700 hover:bg-slate-50")}>
                 {i + 1}
               </button>
             ))}
@@ -214,8 +214,8 @@ function Taking({ check, onDone, onChange }: { check: Check; onDone: (c: Check) 
                     <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">Examples</div>
                     {examples.map((ex, i) => (
                       <div key={i} className="grid gap-2 text-xs sm:grid-cols-2">
-                        <div><div className="mb-1 text-slate-500">Input</div><pre className="overflow-x-auto rounded bg-slate-900 p-2 font-mono text-slate-100">{ex.input}</pre></div>
-                        <div><div className="mb-1 text-slate-500">Expected output</div><pre className="overflow-x-auto rounded bg-slate-900 p-2 font-mono text-slate-100">{ex.output}</pre></div>
+                        <div><div className="mb-1 text-slate-500">Input</div><pre className="overflow-x-auto rounded bg-code p-2 font-mono text-code-ink">{ex.input}</pre></div>
+                        <div><div className="mb-1 text-slate-500">Expected output</div><pre className="overflow-x-auto rounded bg-code p-2 font-mono text-code-ink">{ex.output}</pre></div>
                       </div>
                     ))}
                   </div>

@@ -180,7 +180,7 @@ def create_invite(db: Session, inviter: User, email: str, role: str, college_id:
     for cid in grants:
         if db.get(College, cid) is None:
             raise NotFound(f"College {cid} not found")
-    if db.scalar(select(User).where(User.email == email)):
+    if db.scalar(select(User).where(func.lower(User.email) == email)):
         raise Conflict("This email already has an account")
     for old in db.scalars(select(Invite).where(Invite.email == email, Invite.accepted_at.is_(None),
                                                Invite.revoked_at.is_(None))):
@@ -254,7 +254,7 @@ def accept_invite(db: Session, raw: str, name: str, password: str, consent: bool
     if not consent:
         raise Invalid("Please read and accept the privacy notice to continue", code="consent_required")
     inv = _open_invite(db, raw)
-    if db.scalar(select(User).where(User.email == inv.email)):
+    if db.scalar(select(User).where(func.lower(User.email) == inv.email.lower())):
         raise Conflict("This email already has an account")
     u = User(email=inv.email, name=" ".join(name.split()), password_hash=hash_password(password), role=inv.role,
              college_id=inv.college_id, department=department if inv.role in ("student", "mentor") else None,
@@ -354,7 +354,7 @@ def reset_password(db: Session, raw: str, password: str) -> User:
 def bootstrap_admin(db: Session, email: str) -> str:
     """First administrator, from the server command line: returns an invite link (no password in the shell)."""
     email = email.strip().lower()
-    if db.scalar(select(User).where(User.email == email)):
+    if db.scalar(select(User).where(func.lower(User.email) == email)):
         raise Conflict("This email already has an account")
     raw, h = _new_token()
     db.add(Invite(token_hash=h, email=email, role="admin", expires_at=utcnow() + timedelta(days=settings.invite_days)))

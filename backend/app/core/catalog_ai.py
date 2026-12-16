@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from app.ai.llm import get_llm
 from app.core import catalog
+from app.core import knowledge_graph as kg
 from app.core.errors import Conflict, Forbidden, Invalid, NotFound
 from app.db.models import (CareerRole, CatalogRequest, Concept, ConceptPrereq, RoleTechnology, Technology, User,
                            utcnow)
@@ -143,6 +144,9 @@ def _clean_technology(data: dict, tech_id: str) -> dict:
             continue
         seen.add(tname.lower())
         cid = f"{tech_id}.{_slug(tname, 76 - len(tech_id))}"
+        n = 2
+        while any(t["id"] == cid for t in topics):  # "Arrays & Lists" and "Arrays / Lists" share a slug
+            cid, n = f"{tech_id}.{_slug(tname, 73 - len(tech_id))}-{n}", n + 1
         try:
             difficulty = min(3, max(1, int(t.get("difficulty", 1))))
             hours = min(10.0, max(0.5, float(t.get("hours", 2))))
@@ -264,6 +268,7 @@ def create(db: Session, user: User, kind: str, wish: str) -> dict:
             _attach(db, user, "technology", tech.id, tech.name, wish)
         db.commit()
         refresh(db)
+        kg.reset_cache()  # the cached skill graph must know the new technology and its topics
         return {"kind": kind, "id": tech.id, "name": tech.name, "created": created,
                 "status": _status(db, tech.id), "topics": len(catalog.concepts_of(db, tech.id))}
 
@@ -313,6 +318,7 @@ def create(db: Session, user: User, kind: str, wish: str) -> dict:
                                    "new_technologies": new_techs}))
     db.commit()
     refresh(db)
+    kg.reset_cache()
     return {"kind": kind, "id": role_id, "name": name, "created": True, "status": "pending",
             "technologies": reqs, "new_technologies": new_techs}
 

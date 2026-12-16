@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.agents.runtime import AgentRuntime
 from app.ai.llm import LLMProvider
-from app.api.security import Unauthorized, decode_token
+from app.api.security import Unauthorized, decode_token, password_stamp
 from app.core.code_runner import CodeRunner
 from app.db.models import User
 
@@ -39,9 +39,15 @@ def get_runner(request: Request) -> CodeRunner:
 
 def user_from_token(db: Session, token: str) -> User:
     claims = decode_token(token)
-    user = db.get(User, int(claims["sub"]))
+    try:
+        user_id = int(claims["sub"])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise Unauthorized("Invalid or expired token") from exc
+    user = db.get(User, user_id)
     if user is None:
         raise Unauthorized("User no longer exists")
+    if "pwd" in claims and claims["pwd"] != password_stamp(user.password_hash):
+        raise Unauthorized("Your password was changed. Please sign in again.")
     from app.core.accounts import is_disabled
     if is_disabled(db, user.id):
         raise Unauthorized("This account's access has been removed")

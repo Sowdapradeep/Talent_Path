@@ -38,7 +38,7 @@ export function QuestionText({ text, className }: { text: string; className?: st
     <div className={cn("space-y-3", className)}>
       {splitBlocks(text).map(({ text: b, code }, i) =>
         code ? (
-          <pre key={i} className="overflow-x-auto rounded-md bg-slate-900 px-4 py-3 text-[13px] leading-relaxed text-slate-100">{b}</pre>
+          <pre key={i} className="overflow-x-auto rounded-md bg-code px-4 py-3 text-[13px] leading-relaxed text-code-ink">{b}</pre>
         ) : (
           <p key={i} className="whitespace-pre-line text-[15px] font-medium leading-relaxed text-slate-900">
             {b.split(/(`[^`]+`)/).map((part, j) =>

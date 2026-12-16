@@ -242,7 +242,7 @@ export default function VivaPage() {
                         )}
                       </>
                     ) : <div>Verification complete.</div>}
-                    <Link to="/profile" className="inline-block text-brand-600 hover:underline">View verified profile</Link>
+                    <Link to="/skills" className="inline-block text-brand-600 hover:underline">View verified profile</Link>
                   </CardBody>
                 </Card>
               )}

@@ -34,6 +34,10 @@ grep -q '^DOMAIN=' .env && sed -i "s/^DOMAIN=.*/DOMAIN=$DOMAIN/" .env || echo "D
 for v in JUDGE0_DB_PASSWORD JUDGE0_REDIS_PASSWORD JUDGE0_AUTH_TOKEN; do
   grep -q "^$v=." .env || { sed -i "/^$v=/d" .env; echo "$v=$(openssl rand -hex 24)" >> .env; }
 done
+# the template's placeholder is public: a server signing tokens with it would accept forged ones
+if ! grep -q '^TALENTPATH_JWT_SECRET=.' .env || grep -q '^TALENTPATH_JWT_SECRET=__GENERATED__' .env; then
+  sed -i '/^TALENTPATH_JWT_SECRET=/d' .env; echo "TALENTPATH_JWT_SECRET=$(openssl rand -hex 32)" >> .env
+fi
 chmod 600 .env
 
 echo "== build and start (the first build takes several minutes)"

@@ -8,6 +8,7 @@ import { Badge, Card, CardBody, CardHeader, ErrorNote, Field, Input, LoadState, 
 import { useToast } from "@/components/toast";
 import { api } from "@/lib/api";
 import { useApi, useAuth } from "@/lib/auth";
+import { utcDate } from "@/lib/utils";
 
 const ABOUT_LABELS: Record<string, string> = {
   department: "Department", year_of_study: "Year of study", employee_id: "Employee ID", experience_years: "Experience (years)",
@@ -17,14 +18,14 @@ const ABOUT_LABELS: Record<string, string> = {
 
 function when(iso: string | null | undefined) {
   if (!iso) return "—";
-  return new Date(iso.endsWith("Z") || iso.includes("+") ? iso : iso + "Z").toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  return utcDate(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 }
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="grid grid-cols-[minmax(8rem,40%)_1fr] gap-3 py-1.5 text-sm">
       <dt className="text-slate-500">{label}</dt>
-      <dd className="min-w-0 break-words text-slate-900 dark:text-slate-100">{children}</dd>
+      <dd className="min-w-0 break-words text-slate-900">{children}</dd>
     </div>
   );
 }
@@ -121,6 +122,11 @@ export default function PersonPage() {
   const data = useApi<any>(`/api/people/${id}`, [id]);
   const p = data.data?.person;
   const [editing, setEditing] = useState(false);
+  // the edit form belongs to the profile it was opened on: another person's profile opens read-only
+  const [editingFor, setEditingFor] = useState(id);
+  if (editingFor !== id) { setEditingFor(id); setEditing(false); }
+  // the full learning details screen is for mentors and managers (college monitoring)
+  const monitors = user?.role === "mentor" || user?.role === "manager";
   const mine = own || (p && user && p.id === user.id);
   return (
     <div>
@@ -135,7 +141,7 @@ export default function PersonPage() {
               <Card className="lg:col-span-1">
                 <CardBody className="space-y-4">
                   <div className="flex items-center gap-3">
-                    <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-brand-100 text-lg font-semibold text-brand-700 dark:bg-brand-900/40 dark:text-brand-200" aria-hidden>
+                    <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-brand-100 text-lg font-semibold text-brand-700" aria-hidden>
                       {initials(d.person.name)}
                     </div>
                     <div className="min-w-0">
@@ -147,7 +153,7 @@ export default function PersonPage() {
                       </div>
                     </div>
                   </div>
-                  <dl className="divide-y divide-slate-100 dark:divide-slate-800">
+                  <dl className="divide-y divide-slate-100">
                     <Row label="College">{d.person.college ?? "—"}</Row>
                     <Row label="Joined">{when(d.account.joined)}</Row>
                     <Row label="Invited as">{d.account.invited_as ?? "—"}{d.account.invited_by_role ? ` (by a ${d.account.invited_by_role.toLowerCase()})` : ""}</Row>
@@ -163,7 +169,7 @@ export default function PersonPage() {
                   <Card>
                     <CardHeader title="About" />
                     <CardBody>
-                      <dl className="divide-y divide-slate-100 dark:divide-slate-800">
+                      <dl className="divide-y divide-slate-100">
                         {Object.entries(d.about).map(([k, v]) => (
                           <Row key={k} label={ABOUT_LABELS[k] ?? k}>{Array.isArray(v) ? v.join(", ") : String(v)}</Row>
                         ))}
@@ -178,16 +184,16 @@ export default function PersonPage() {
                     <CardBody className="space-y-4 text-sm">
                       <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
                         {([["manager", "managers"], ["associate", "associates"], ["mentor", "mentors"], ["student", "students"], ["admin", "administrators"]] as const).map(([k, label]) => (
-                          <Link key={k} to="/people/directory" className="rounded-lg border border-slate-100 p-3 hover:border-brand-300 dark:border-slate-800">
+                          <Link key={k} to="/people/directory" className="rounded-lg border border-slate-100 p-3 hover:border-brand-300">
                             <div className="text-2xl font-semibold">{d.admin.people[k]}</div><div className="text-slate-500">{label}</div>
                           </Link>
                         ))}
                       </div>
                       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                        <Link to="/people" className="rounded-lg border border-slate-100 p-3 hover:border-brand-300 dark:border-slate-800"><div className="text-2xl font-semibold">{d.admin.colleges}</div><div className="text-slate-500">colleges</div></Link>
-                        <Link to="/people/invites" className="rounded-lg border border-slate-100 p-3 hover:border-brand-300 dark:border-slate-800"><div className="text-2xl font-semibold">{d.admin.open_invites}</div><div className="text-slate-500">invites not yet accepted</div></Link>
-                        <div className="rounded-lg border border-slate-100 p-3 dark:border-slate-800"><div className="text-2xl font-semibold">{d.admin.invites_sent}</div><div className="text-slate-500">invites you sent</div></div>
-                        <Link to="/queries" className="rounded-lg border border-slate-100 p-3 hover:border-brand-300 dark:border-slate-800"><div className="text-2xl font-semibold">{d.admin.open_queries}</div><div className="text-slate-500">open queries</div></Link>
+                        <Link to="/people" className="rounded-lg border border-slate-100 p-3 hover:border-brand-300"><div className="text-2xl font-semibold">{d.admin.colleges}</div><div className="text-slate-500">colleges</div></Link>
+                        <Link to="/people/invites" className="rounded-lg border border-slate-100 p-3 hover:border-brand-300"><div className="text-2xl font-semibold">{d.admin.open_invites}</div><div className="text-slate-500">invites not yet accepted</div></Link>
+                        <div className="rounded-lg border border-slate-100 p-3"><div className="text-2xl font-semibold">{d.admin.invites_sent}</div><div className="text-slate-500">invites you sent</div></div>
+                        <Link to="/queries" className="rounded-lg border border-slate-100 p-3 hover:border-brand-300"><div className="text-2xl font-semibold">{d.admin.open_queries}</div><div className="text-slate-500">open queries</div></Link>
                       </div>
                     </CardBody>
                   </Card>
@@ -216,7 +222,7 @@ export default function PersonPage() {
                 {L && (
                   <Card>
                     <CardHeader title="Learning" subtitle="Progress, mastery and verified skills"
-                      action={d.person.role === "student" ? <Link className="text-sm font-medium text-brand-700 hover:underline" to={`/college/students/${d.person.id}`}>Full learning details</Link> : undefined} />
+                      action={d.person.role === "student" && monitors && d.person.id !== user?.id ? <Link className="text-sm font-medium text-brand-700 hover:underline" to={`/college/students/${d.person.id}`}>Full learning details</Link> : undefined} />
                     <CardBody className="space-y-4 text-sm">
                       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                         <div><div className="text-2xl font-semibold">{L.roadmap_progress == null ? "—" : `${Math.round(L.roadmap_progress * 100)}%`}</div><div className="text-slate-500">roadmap done</div></div>

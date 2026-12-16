@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { CheckCircle2, MessageSquarePlus, RotateCcw, Send } from "lucide-react";
 import { PageHeader, pageBody } from "@/components/Layout";
@@ -7,6 +7,7 @@ import { Badge, Card, CardBody, CardHeader, Empty, ErrorNote, Field, Input, Sele
 import { useToast } from "@/components/toast";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { utcDate } from "@/lib/utils";
 
 type Status = "open" | "answered" | "resolved";
 type Summary = { id: number; subject: string; category: string; status: Status; created_at: string; updated_at: string;
@@ -21,7 +22,7 @@ const CATEGORIES = [
   { id: "assessment", label: "Assessment and viva" }, { id: "technical", label: "Something is not working" },
   { id: "other", label: "Other" },
 ];
-const when = (iso: string) => new Date(iso + (iso.endsWith("Z") ? "" : "Z")).toLocaleString();
+const when = (iso: string) => utcDate(iso).toLocaleString();
 
 /** Admins: every query, filtered by status. Everyone else: their own queries and a form to raise one. */
 export default function QueriesPage() {
@@ -31,11 +32,15 @@ export default function QueriesPage() {
   const [filter, setFilter] = useState<"all" | Status>(isAdmin ? "open" : "all");
   const [rows, setRows] = useState<Summary[] | null>(null);
   const [error, setError] = useState<unknown>(null);
+  const latest = useRef(0);
   const load = useCallback(async () => {
+    const call = ++latest.current; // switching tabs quickly: only the last tab's answer is shown
     try {
-      setRows(await api<Summary[]>(`/api/queries${filter === "all" ? "" : `?status=${filter}`}`));
+      const out = await api<Summary[]>(`/api/queries${filter === "all" ? "" : `?status=${filter}`}`);
+      if (call !== latest.current) return;
+      setRows(out);
       setError(null);
-    } catch (e) { setError(e); }
+    } catch (e) { if (call === latest.current) setError(e); }
   }, [filter]);
   useEffect(() => { setRows(null); void load(); }, [load]);
 

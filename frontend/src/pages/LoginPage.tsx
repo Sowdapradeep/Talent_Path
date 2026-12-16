@@ -56,7 +56,7 @@ export default function LoginPage() {
             <span className="grid size-20 place-items-center rounded-2xl bg-white/95 p-1.5 shadow-sm"><img src="/logo-mark.png" alt="" aria-hidden className="h-full w-full object-contain" /></span>
             <span className="font-logo text-4xl font-bold">TalentPath</span>
           </div>
-          <p className="mt-2 max-w-md text-brand-100">Learn at your own pace with an AI tutor beside you, and get your skills verified.</p>
+          <p className="mt-2 max-w-md text-white/85">Learn at your own pace with an AI tutor beside you, and get your skills verified.</p>
         </div>
         <ul className="space-y-5">
           {POINTS.map((p) => (
@@ -64,13 +64,13 @@ export default function LoginPage() {
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/15"><p.icon size={18} aria-hidden /></span>
               <div>
                 <div className="font-medium">{p.title}</div>
-                <div className="text-sm text-brand-100">{p.text}</div>
+                <div className="text-sm text-white/80">{p.text}</div>
               </div>
             </li>
           ))}
         </ul>
       </div>
-      <div className="flex items-center justify-center bg-gradient-to-br from-brand-50 to-white p-4 sm:p-6">
+      <div className="flex items-center justify-center bg-gradient-to-br from-brand-50 to-surface p-4 sm:p-6">
         <Card className="w-full max-w-md p-6 sm:p-8">
           <h1 className="font-heading text-2xl font-bold text-brand-700">Sign in</h1>
           <p className="mt-1 text-sm text-slate-500">Welcome back. Sign in to continue learning.</p>

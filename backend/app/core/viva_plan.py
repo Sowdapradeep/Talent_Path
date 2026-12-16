@@ -375,7 +375,7 @@ def evaluate_trace(answer: str, expected: str) -> dict:
         hit = any(w in said for w in ("nothing", "empty", "blank", "no output"))
         return {"score": 1.0 if hit else 0.0, "matched": ["empty output"] if hit else [], "missing": [] if hit else ["empty output"],
                 "note": "Checked against the real output of your program."}
-    if " ".join(want) in said:
+    if f" {' '.join(want)} " in f" {said} ":  # whole tokens: "15" does not state the output "5"
         score = 1.0
     else:
         tokens = said.split()

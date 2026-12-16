@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Badge, Card, CardBody, CardHeader, Empty, LoadState } from "@/components/ui/primitives";
 import { levelName } from "@/lib/api";
 import { useApi } from "@/lib/auth";
-import { pct } from "@/lib/utils";
+import { pct, utcDate } from "@/lib/utils";
 
 export function SkillProfileView({ profile, analytics, own = false }: { profile: any; analytics: any; own?: boolean }) {
   const series = useSeries();
@@ -27,7 +27,7 @@ export function SkillProfileView({ profile, analytics, own = false }: { profile:
                 <div className="font-semibold">{v.technology}</div>
                 <Badge tone={v.met ? "green" : "amber"}>{v.met ? `L${v.level} · ${levelName[v.level]}` : "Not yet verified"}</Badge>
               </div>
-              <div className="mt-1 text-xs text-slate-500">Last verified {new Date(v.last_verified).toLocaleDateString()} · score {v.score}</div>
+              <div className="mt-1 text-xs text-slate-500">Last verified {utcDate(v.last_verified).toLocaleDateString()} · score {v.score}</div>
               {v.components?.values && (
                 <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1 text-xs sm:grid-cols-3">
                   {Object.entries(v.components.values).map(([k, val]) => (

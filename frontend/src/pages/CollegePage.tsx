@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Badge, Card, CardBody, CardHeader, Empty, ErrorNote, Input, Select, Skeleton, Stat } from "@/components/ui/primitives";
 import { api } from "@/lib/api";
 import { useApi, useAuth } from "@/lib/auth";
-import { pct } from "@/lib/utils";
+import { pct, utcDate } from "@/lib/utils";
 
 function MasteryChart({ data, dataKey, label }: { data: any[]; dataKey: string; label: string }) {
   const series = useSeries();
@@ -60,7 +60,11 @@ export default function CollegePage() {
           </Select>
         )} />
       <div className={pageBody}>
-        <ErrorNote error={analytics.error} onRetry={analytics.reload} />
+        <ErrorNote error={analytics.error ?? managerColleges.error} onRetry={managerColleges.error ? managerColleges.reload : analytics.reload} />
+        {/* without a college there is nothing to load: say so instead of showing skeletons forever */}
+        {!collegeId && !managerColleges.loading && !managerColleges.error && (
+          <Empty>{isManager ? "No college is assigned to you yet. Ask your administrator to give you access to a college." : "Your account is not linked to a college yet. Ask your administrator."}</Empty>
+        )}
         <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
           <Stat label="Students" loading={!a} value={a?.students} hint={a?.college.name} />
           <Stat label="Average mastery" loading={!a} value={pct(a?.avg_mastery)} />
@@ -88,13 +92,13 @@ export default function CollegePage() {
         </Card>
         <Card>
           <CardHeader title="Students" subtitle={students.data ? `${rows.length} shown` : undefined} action={
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex w-full flex-wrap items-center gap-3 sm:w-auto">
               <label className="flex items-center gap-1.5 text-sm text-slate-600">
                 <input type="checkbox" className="accent-brand-600" checked={onlyGuidance} onChange={(e) => setOnlyGuidance(e.target.checked)} /> Needs guidance only
               </label>
-              <div className="relative">
+              <div className="relative w-full sm:w-56">
                 <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden />
-                <Input className="w-56 pl-8" placeholder="Search name, department, goal" aria-label="Search students" value={query} onChange={(e) => setQuery(e.target.value)} />
+                <Input className="pl-8" placeholder="Search name, department, goal" aria-label="Search students" value={query} onChange={(e) => setQuery(e.target.value)} />
               </div>
             </div>
           } />
@@ -146,7 +150,7 @@ function EscalationRow({ e, onDone }: { e: any; onDone: () => void }) {
     <div className="rounded-lg border border-slate-200 p-3 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div><b>{e.student}</b> · {e.concept} <Badge tone={e.status === "open" ? "red" : "green"}>{e.status}</Badge></div>
-        <span className="text-xs text-slate-400">{new Date(e.created_at).toLocaleString()} · {e.evidence_count} evidence items</span>
+        <span className="text-xs text-slate-400">{utcDate(e.created_at).toLocaleString()} · {e.evidence_count} evidence items</span>
       </div>
       <div className="mt-1 text-slate-600">{e.reason}</div>
       {e.feedback && <div className="mt-1 text-xs">Your feedback: {e.feedback}</div>}

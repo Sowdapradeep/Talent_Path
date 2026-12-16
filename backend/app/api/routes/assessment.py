@@ -211,7 +211,8 @@ def viva_end(vid: int, user: User = Depends(current_user), db: Session = Depends
 
 @router.post("/viva/transcribe")
 async def transcribe(audio: UploadFile = File(...), user: User = Depends(current_user)):
-    return {"text": speech.transcribe(await audio.read(), audio.filename or "answer.webm")}
+    # read one byte past the limit, not the whole upload: transcribe() refuses anything longer
+    return {"text": speech.transcribe(await audio.read(speech.MAX_AUDIO_BYTES + 1), audio.filename or "answer.webm")}
 
 
 @router.get("/verifications")

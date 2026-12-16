@@ -133,13 +133,13 @@ export function Proctor({ assessmentId, phase, integrity, reportUrl, children }:
         <span>{count === 0 ? "No integrity events" : `${count} integrity event${count === 1 ? "" : "s"} recorded`}</span>
       </div>
       {notice && (
-        <div role="alert" className="pointer-events-none fixed inset-x-0 top-12 z-50 mx-auto w-fit max-w-[90vw] rounded-md bg-slate-900 px-4 py-2 text-sm text-white shadow-lg">
+        <div role="alert" className="pointer-events-none fixed inset-x-0 top-12 z-50 mx-auto w-fit max-w-[90vw] rounded-md bg-slate-900 px-4 py-2 text-sm text-surface shadow-lg">
           {notice}
         </div>
       )}
       {children}
       {supported && !full && (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/80 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="proctor-title">
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/70 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="proctor-title">
           <div className="max-w-md space-y-3 rounded-xl bg-surface p-6 text-center shadow-xl">
             <Maximize className="mx-auto text-brand-600" size={28} />
             <h2 id="proctor-title" className="font-heading text-lg font-bold">Full screen is required</h2>

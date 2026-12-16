@@ -204,6 +204,11 @@ def test_a_finished_check_reaches_the_coach_agent_with_its_weak_topics(client, a
     handled = set(db.scalars(select(EventLog.handled_by).where(EventLog.event_id == ev.event_id,
                                                                EventLog.handled_by.is_not(None))))
     assert {"coach", "analytics"} <= handled
+    # the coach actually finds a weakness from the failed check's answers
+    # the coach really acts on the failed answers: a topic with 2+ wrong answers gets an intervention
+    from app.db.models import Intervention
+    helped = {i.concept_id for i in db.scalars(select(Intervention).where(Intervention.user_id == ev.user_id))}
+    assert helped & set(ev.payload["concepts"])
 
 
 def test_checks_are_proctored_and_record_integrity_events(client, as_user, db):

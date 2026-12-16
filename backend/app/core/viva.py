@@ -258,7 +258,8 @@ def _concept_exists(cid: str) -> bool:
 def evaluate(answer: str, rubric: list[list[str]]) -> dict:
     text = f" {answer.lower().strip()} "
     words = len(answer.split())
-    if words == 0 or re.search(r"\b(i don'?t know|no idea|not sure|skip)\b", text):
+    # only an answer that is nothing but "I don't know" / "skip" is a non-answer: "we skip empty lines" is content
+    if words == 0 or re.fullmatch(r"\W*(?:sorry\W*)?(?:i don'?t know|no idea|not sure|skip|pass)\W*", text):
         return {"score": 0.0, "matched": [], "missing": [g[0] for g in rubric], "note": "No explanation given"}
     matched, missing = [], []
     for group in rubric:
@@ -316,16 +317,24 @@ def retake(db: Session, user: User, v: VivaSession, runner=None, llm=None) -> Vi
         raise Forbidden("Not your viva")
     if v.status != "completed":
         raise Conflict("Finish this viva first")
+    taken = db.scalars(select(VivaSession).where(VivaSession.assessment_id == v.assessment_id)
+                       .order_by(VivaSession.id)).all()
+    latest = taken[-1]
+    if latest.id != v.id:  # a retake was already started from this viva (a repeated request) or a newer one exists
+        if latest.status == "open":
+            return latest
+        raise Conflict("Retake from your latest viva", code="viva_not_latest")
     if summary(v)["passed"]:
         raise Conflict("This viva is already passed", code="viva_passed")
-    taken = db.scalars(select(VivaSession).where(VivaSession.assessment_id == v.assessment_id)).all()
     if len(taken) - 1 >= MAX_RETAKES:
         sub = db.get(Submission, v.submission_id)
         problem = catalog.problem(sub.problem_id)
-        if problem.get("concepts"):
+        reason = f"Viva on {problem['title']} not passed after {MAX_RETAKES} retakes: mentor review needed"
+        # mentors are college mentors: an associate (no college) has none, and an escalation needs a college
+        if problem.get("concepts") and user.college_id and db.scalar(select(Escalation.id).where(  # asking again raises no second one
+                Escalation.student_id == user.id, Escalation.reason == reason, Escalation.status == "open")) is None:
             db.add(Escalation(student_id=user.id, college_id=user.college_id, concept_id=problem["concepts"][0],
-                              reason=f"Viva on {problem['title']} not passed after {MAX_RETAKES} retakes: mentor review needed",
-                              evidence_ids=[]))
+                              reason=reason, evidence_ids=[]))
             db.flush()
         raise Conflict(f"You have used all {MAX_RETAKES} retakes. A mentor will review your viva with you.",
                        code="viva_retakes_used")

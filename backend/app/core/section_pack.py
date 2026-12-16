@@ -66,8 +66,9 @@ def progress_note(db: Session, user: User, road, rows, states: dict, names: dict
             if t["label"] != "strong" and t["concept_id"] not in weak:
                 weak.append(t["concept_id"])
         for d in result.get("doubts", []):
-            if d["message"] not in asked:
-                asked.append(f"{d['concept']}: \"{d['message'][:80]}\"")
+            line = f"{d['concept']}: \"{d['message'][:80]}\""
+            if line not in asked:  # the same doubt asked in several checks is listed once
+                asked.append(line)
     note = []
     if mastered:
         note.append("Mastered: " + ", ".join(mastered[:6]) + ".")

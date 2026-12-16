@@ -23,7 +23,7 @@ function LinkBox({ title, link, note, onClose }: { title: string; link: string; 
     <div className="rounded-lg border border-brand-200 bg-brand-50 p-3 text-sm" role="status">
       <div className="flex items-start justify-between gap-2">
         <div className="font-medium text-brand-800">{title}</div>
-        <button onClick={onClose} aria-label="Close" className="rounded p-0.5 text-slate-500 hover:bg-white"><X size={14} /></button>
+        <button onClick={onClose} aria-label="Close" className="rounded p-0.5 text-slate-500 hover:bg-surface"><X size={14} /></button>
       </div>
       <div className="mt-2 flex gap-2">
         <Input readOnly value={link} aria-label={title} onFocus={(e) => e.currentTarget.select()} data-testid="one-time-link" />
@@ -62,14 +62,14 @@ function BulkResultBox({ result, onClose }: { result: BulkResult; onClose: () =>
         <div className="font-medium text-brand-800">
           {result.invited} invited{result.skipped ? `, ${result.skipped} skipped` : ""}{result.invalid.length ? `, ${result.invalid.length} not an email` : ""}
         </div>
-        <button onClick={onClose} aria-label="Close" className="rounded p-0.5 text-slate-500 hover:bg-white"><X size={14} /></button>
+        <button onClick={onClose} aria-label="Close" className="rounded p-0.5 text-slate-500 hover:bg-surface"><X size={14} /></button>
       </div>
       <p className="mt-1 text-xs text-slate-600">
         {result.emailing
           ? "Each person is being emailed their own link now. You can also download the links."
           : "Email is not set up, so send each person their own link yourself (download them below)."} Each link works once and expires in 7 days.
       </p>
-      <div className="mt-2 max-h-64 overflow-auto rounded border border-brand-100 bg-white">
+      <div className="mt-2 max-h-64 overflow-auto rounded border border-brand-100 bg-surface">
         <table className="w-full text-left text-xs">
           <tbody className="divide-y divide-slate-100">
             {result.results.map((r) => (
@@ -107,9 +107,9 @@ function CollegePicker({ id, value, colleges, onChange }: { id?: string; value: 
           {value.map((cid) => {
             const c = colleges.find((x) => x.id === cid);
             return (
-              <span key={cid} className="inline-flex items-center gap-1 rounded-full bg-brand-50 py-0.5 pl-2.5 pr-1 text-sm text-brand-800 dark:bg-brand-900/40 dark:text-brand-200">
+              <span key={cid} className="inline-flex items-center gap-1 rounded-full bg-brand-50 py-0.5 pl-2.5 pr-1 text-sm text-brand-800">
                 {c?.name ?? `College ${cid}`}
-                <button type="button" aria-label={`Remove ${c?.name ?? "college"}`} className="rounded-full p-0.5 hover:bg-white/70"
+                <button type="button" aria-label={`Remove ${c?.name ?? "college"}`} className="rounded-full p-0.5 hover:bg-surface/70"
                   onClick={() => onChange(value.filter((x) => x !== cid))}><X size={12} aria-hidden /></button>
               </span>
             );
@@ -136,7 +136,7 @@ function ManagerColleges({ ids, colleges, onSave }: { ids: number[]; colleges: C
     );
   }
   return (
-    <div className="space-y-2 rounded-md border border-brand-200 bg-white p-2 dark:bg-slate-900" data-no-row>
+    <div className="space-y-2 rounded-md border border-brand-200 bg-surface p-2" data-no-row>
       <div className="text-xs font-medium text-slate-600">Colleges this manager is responsible for</div>
       <CollegePicker value={picked} colleges={colleges} onChange={setPicked} />
       <div className="flex gap-2">
@@ -250,7 +250,10 @@ export default function PeoplePage({ view = "invite" }: { view?: PeopleView }) {
   // ---- colleges (admin) ----
   const [collegeNameInput, setCollegeNameInput] = useState("");
   const [city, setCity] = useState("");
+  const [collegeBusy, setCollegeBusy] = useState(false);
   const addCollege = async () => {
+    if (collegeBusy) return; // a second click while saving would add the college twice
+    setCollegeBusy(true);
     try {
       await api("/api/admin/colleges", { method: "POST", json: { name: collegeNameInput, city } });
       setCollegeNameInput(""); setCity("");
@@ -258,6 +261,8 @@ export default function PeoplePage({ view = "invite" }: { view?: PeopleView }) {
       void load();
     } catch (e) {
       toast.error(e);
+    } finally {
+      setCollegeBusy(false);
     }
   };
 
@@ -363,7 +368,7 @@ export default function PeoplePage({ view = "invite" }: { view?: PeopleView }) {
               <form className="grid gap-2 sm:grid-cols-[1fr_10rem_auto] sm:items-end" onSubmit={(e) => { e.preventDefault(); void addCollege(); }}>
                 <Field label="College name">{(id) => <Input id={id} required minLength={2} value={collegeNameInput} onChange={(e) => setCollegeNameInput(e.target.value)} data-testid="college-name" />}</Field>
                 <Field label="City">{(id) => <Input id={id} value={city} onChange={(e) => setCity(e.target.value)} />}</Field>
-                <Button variant="outline" data-testid="add-college">Add</Button>
+                <Button variant="outline" loading={collegeBusy} data-testid="add-college">Add</Button>
               </form>
               {colleges.length === 0 ? <p className="text-sm text-slate-500">No colleges yet.</p> : (
                 <ul className="divide-y divide-slate-100 text-sm">

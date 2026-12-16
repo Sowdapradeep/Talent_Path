@@ -16,7 +16,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 export default function PrivacyPage() {
   useEffect(() => { document.title = "Privacy notice · TalentPath"; }, []);
   return (
-    <div className="min-h-full bg-gradient-to-br from-brand-50 to-white p-4 sm:p-8">
+    <div className="min-h-full bg-gradient-to-br from-brand-50 to-surface p-4 sm:p-8">
       <Card className="mx-auto max-w-3xl space-y-6 p-6 sm:p-10">
         <div>
           <h1 className="font-heading text-2xl font-bold text-brand-700">Privacy notice</h1>

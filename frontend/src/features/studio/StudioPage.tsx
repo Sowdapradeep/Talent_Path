@@ -81,19 +81,29 @@ export default function StudioPage() {
 
   const draftKey = (pid: string | null) => `talentpath.draft.${pid ?? `scratch.${conceptId}`}`;
 
+  // The topic on screen now: a response for a topic the learner has already left is dropped (null),
+  // so it cannot replace the new topic's lesson, tutor chat or code.
+  const currentTopic = useRef(conceptId);
+  currentTopic.current = conceptId;
+  const chosen = useRef(0);
+
   const loadContext = useCallback(async (pid: string | null) => {
     const q = new URLSearchParams({ concept_id: conceptId, ...(pid ? { problem_id: pid } : {}) });
     const data = await api<any>(`/api/studio/context?${q}`);
+    if (currentTopic.current !== conceptId) return null;
     setCtx(data);
     return data;
   }, [conceptId]);
 
   const choose = useCallback((p: any | null, d?: any) => {
     const pid = p?.id ?? null;
+    const mine = ++chosen.current;
     setProblemId(pid);
     setRun(null);
     setOutputTab(pid ? "tests" : "terminal");
     void loadContext(pid).then((data) => {
+      // another exercise was picked meanwhile: its code must not be overwritten (or saved as its draft)
+      if (!data || mine !== chosen.current) return;
       const draft = localStorage.getItem(`talentpath.draft.${pid ?? `scratch.${conceptId}`}`);
       const lang = (d ?? data).concept.language;
       // The terminal starts with the exercise's first example input, so Run works straight away.
@@ -106,7 +116,7 @@ export default function StudioPage() {
     setCtx(null);
     setError(null);
     setScratch(null);
-    void loadContext(null).then((d) => choose(d.practice[0] ?? null, d)).catch(setError);
+    void loadContext(null).then((d) => { if (d) choose(d.practice[0] ?? null, d); }).catch(setError);
   }, [conceptId, loadContext, choose]);
 
   useEffect(() => { if (ctx) document.title = `${ctx.concept.name} · Learning Studio · TalentPath`; }, [ctx?.concept.name]);
@@ -136,6 +146,7 @@ export default function StudioPage() {
     setOutputTab("tests");
     try {
       const out = await api<any>("/api/studio/run", { method: "POST", json: { problem_id: problemId, code } });
+      if (currentTopic.current !== conceptId) return; // the learner moved to another topic meanwhile
       setRun(out.run);
       await loadContext(problemId); // the Coach may have triggered an intervention
     } catch (e) {
@@ -149,7 +160,8 @@ export default function StudioPage() {
     setError(null);
     setOutputTab("terminal");
     try {
-      setScratch(await api<any>("/api/studio/scratch", { method: "POST", json: { concept_id: conceptId, code, stdin } }));
+      const out = await api<any>("/api/studio/scratch", { method: "POST", json: { concept_id: conceptId, code, stdin } });
+      if (currentTopic.current === conceptId) setScratch(out);
     } catch (e) {
       setError(e);
     } finally {
@@ -204,7 +216,7 @@ export default function StudioPage() {
   if (!ctx) {
     return (
       <div className="p-4 sm:p-8">
-        {error ? <ErrorNote error={error} onRetry={() => { setError(null); void loadContext(null).then((d) => choose(d.practice[0] ?? null, d)).catch(setError); }} />
+        {error ? <ErrorNote error={error} onRetry={() => { setError(null); void loadContext(null).then((d) => { if (d) choose(d.practice[0] ?? null, d); }).catch(setError); }} />
           : <div className="grid gap-3 xl:grid-cols-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-[70vh] rounded-xl" />)}</div>}
       </div>
     );
@@ -606,7 +618,7 @@ function Lesson({ ctx, problem, onOpen, onQuiz }: { ctx: any; problem: any; onOp
         {task.expected && (
           <div className="mt-2">
             <div className="text-xs font-medium text-slate-500">Expected output</div>
-            <pre className="whitespace-pre-wrap rounded-md bg-white px-3 py-2 font-mono text-xs text-slate-800">{task.expected}</pre>
+            <pre className="whitespace-pre-wrap rounded-md border border-slate-200 bg-surface px-3 py-2 font-mono text-xs text-slate-800">{task.expected}</pre>
           </div>
         )}
         <ol className="mt-2 list-decimal space-y-1 pl-5 text-slate-700">{task.steps.map((s: string) => <li key={s}>{s}</li>)}</ol>

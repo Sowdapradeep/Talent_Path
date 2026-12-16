@@ -308,7 +308,7 @@ function KnowItDialog({ label, role, onAnswer, onCancel }: { label: string; role
     return () => window.removeEventListener("keydown", onKey);
   }, [onCancel]);
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/50 p-4" role="dialog" aria-modal="true" aria-labelledby="know-it-title"
+    <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="know-it-title"
          onClick={(e) => { if (e.target === e.currentTarget) onCancel(); }}>
       <div className="w-full max-w-md rounded-xl border border-slate-200 bg-surface p-5 shadow-2xl" data-testid="know-it-dialog">
         <h2 id="know-it-title" className="font-heading text-lg font-semibold text-slate-900">

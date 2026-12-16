@@ -3,11 +3,14 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Request
 
-from app.agents.a2a import handle_jsonrpc
+from sqlalchemy.orm import Session
+
+from app.agents.a2a import handle_jsonrpc, jsonrpc_error
 from app.agents.runtime import AgentRuntime
-from app.api.deps import current_user, get_runtime
+from app.api.deps import current_user, get_db, get_runtime
 from app.core import access
-from app.db.models import User
+from app.core.errors import DomainError, Forbidden
+from app.db.models import AssessmentSession, LearningGoal, Project, Roadmap, Submission, User, VivaSession
 
 router = APIRouter(tags=["agents (A2A / MCP)"])
 
@@ -17,16 +20,47 @@ def agent_cards(request: Request, rt: AgentRuntime = Depends(get_runtime)):
     return rt.cards(str(request.base_url).rstrip("/"))
 
 
+# Records an event payload may name, and the column holding their owner: a client may only name its own.
+_OWNED = {"assessment_id": (AssessmentSession, "user_id"), "session_id": (AssessmentSession, "user_id"),
+          "check_id": (AssessmentSession, "user_id"), "viva_id": (VivaSession, "user_id"),
+          "goal_id": (LearningGoal, "user_id"), "submission_id": (Submission, "user_id"),
+          "roadmap_id": (Roadmap, "user_id"), "project_id": (Project, "manager_id")}
+
+
+def _require_own_records(db: Session, user: User, payload: dict) -> None:
+    for key, (model, owner) in _OWNED.items():
+        if key not in payload:
+            continue
+        ref = payload[key]
+        row = db.get(model, ref) if type(ref) is int and 0 < ref < 2**31 else None
+        if row is None or getattr(row, owner) != user.id:
+            raise Forbidden("An agent message may only refer to your own records", code="user_out_of_scope")
+
+
 @router.post("/a2a/{agent_name}")
 def a2a_message(agent_name: str, body: dict, user: User = Depends(current_user),
-                rt: AgentRuntime = Depends(get_runtime)):
+                rt: AgentRuntime = Depends(get_runtime), db: Session = Depends(get_db)):
     # Clients may only address events about themselves; managers may also trigger project matching.
-    data = next((p.get("data") for p in body.get("params", {}).get("message", {}).get("parts", [])
-                 if p.get("kind") == "data"), None) or {}
-    data["user_id"] = user.id
-    if data.get("topic") == "project.created":
-        access.require(user, "project.compare")
-    return handle_jsonrpc(rt, agent_name, body)
+    req_id = body.get("id")
+    params = body.get("params")
+    message = params.get("message") if isinstance(params, dict) else None
+    parts = message.get("parts") if isinstance(message, dict) else None
+    if not isinstance(parts, list) or not all(isinstance(p, dict) for p in parts):
+        return jsonrpc_error(req_id, -32602, "params.message.parts must be a list of parts")
+    data = next((p.get("data") for p in parts if p.get("kind") == "data"), None)
+    if data is not None:
+        if not isinstance(data, dict) or not isinstance(data.get("payload", {}), dict):
+            return jsonrpc_error(req_id, -32602, "A data part needs an object with a 'topic' and a 'payload' object")
+        data["user_id"] = user.id
+        if data.get("topic") == "project.created":
+            access.require(user, "project.compare")
+        _require_own_records(db, user, data.get("payload", {}))
+    try:
+        return handle_jsonrpc(rt, agent_name, body)
+    except DomainError:
+        raise
+    except Exception:  # the agent could not use this payload (for example a field it needs is missing)
+        return jsonrpc_error(req_id, -32602, "The agent could not handle this message's payload")
 
 
 @router.get("/mcp/tools")

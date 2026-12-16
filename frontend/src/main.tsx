@@ -181,7 +181,7 @@ createRoot(document.getElementById("root")!).render(
               <Route path="activity" element={s(<ActivityPage />)} />
               <Route path="assessment" element={s(<AssessmentPage />)} />
               <Route path="viva/:id" element={s(<VivaPage />)} />
-              <Route path="profile" element={s(<ProfilePage />)} />
+              <Route path="skills" element={s(<ProfilePage />)} />
               <Route path="college" element={s(<CollegePage />)} />
               <Route path="college/students/:id" element={s(<StudentDetailPage />)} />
               <Route path="manager/academic" element={s(<AcademicPage />)} />

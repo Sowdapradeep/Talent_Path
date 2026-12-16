@@ -67,7 +67,7 @@ const PERSONAL: NavItem[] = [
   { to: "/roadmap", label: "Learning roadmap", icon: Route },
   { to: "/studio", label: "Learning Studio", icon: BookOpenText },
   { to: "/assessment", label: "Assessment & viva", icon: ClipboardCheck },
-  { to: "/profile", label: "My skills", icon: Award },
+  { to: "/skills", label: "My skills", icon: Award },
   { to: "/messages", label: "Messages", icon: Inbox, end: true, badge: "messages" },
   { to: "/queries", label: "Help & queries", icon: MessageCircleQuestion },
 ];
@@ -226,7 +226,7 @@ export function Layout() {
   const userBlock = (compact: boolean) => (
     <div className={cn("flex items-center gap-2.5 border-t border-slate-100 px-2 pt-3", compact && "flex-col px-0")}>
       <Link to="/profile" onClick={() => setDrawer(false)} aria-label="My profile" title="My profile" data-testid="my-profile"
-        className={cn("flex min-w-0 items-center gap-2.5 rounded-md p-1 -m-1 hover:bg-slate-100 dark:hover:bg-slate-800", compact ? "justify-center" : "flex-1")}>
+        className={cn("flex min-w-0 items-center gap-2.5 rounded-md p-1 -m-1 hover:bg-slate-100", compact ? "justify-center" : "flex-1")}>
         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-semibold text-slate-600" aria-hidden>{initials(user.name)}</div>
         {!compact && (
           <div className="min-w-0 flex-1 text-sm">
@@ -374,7 +374,7 @@ export function Layout() {
         </main>
       </div>
 
-      <SearchPalette open={search} onClose={() => setSearch(false)} pages={pages} />
+      <SearchPalette open={search} onClose={() => setSearch(false)} pages={pages} learning={user.role !== "admin"} />
 
       <div className="pointer-events-none fixed right-4 top-16 z-50 flex w-[min(24rem,calc(100vw-2rem))] flex-col gap-2 sm:bottom-4 sm:top-auto [&>*:not(:first-child)]:hidden sm:[&>*:not(:first-child)]:flex" aria-live="polite">
         {notes.toasts.map((n) => (

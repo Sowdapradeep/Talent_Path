@@ -4,12 +4,12 @@ and the public invite acceptance."""
 from __future__ import annotations
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Request
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
 from sqlalchemy.orm import Session
 
 from app.api.deps import current_user, get_db
 from app.api.ratelimit import RateLimiter, client_ip, get_limiter
-from app.api.routes.auth import user_out
+from app.api.routes.auth import _email_fits, user_out
 from app.api.security import create_token
 from app.config import settings
 from app.core import accounts, emails, mailer, people_profile
@@ -36,6 +36,8 @@ class InviteIn(BaseModel):
     role: str = Field(pattern="^(admin|manager|mentor|associate|student)$")
     college_id: int | None = None
     manager_college_ids: list[int] = Field(default_factory=list)
+
+    _email_len = field_validator("email")(_email_fits)
 
 
 @router.post("/invites", status_code=201)
@@ -131,7 +133,7 @@ def accept_invite(token: str, body: AcceptIn, request: Request, db: Session = De
     except NotFound:
         limiter.hit(key)
         raise
-    return {"token": create_token(u.id, u.role, u.college_id), "user": user_out(u)}
+    return {"token": create_token(u.id, u.role, u.college_id, u.password_hash), "user": user_out(u)}
 
 
 @router.get("/people")
