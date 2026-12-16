@@ -48,6 +48,7 @@ def create_app(session_factory: sessionmaker | None = None, llm: LLMProvider | N
         else:
             from app.core.catalog import load_catalog
             load_catalog(db)
+        db.commit()  # catalog changes (for example a language becoming runnable) are kept even if RAG fails below
         from app.core import catalog_ai
         catalog_ai.refresh(db)  # why-texts and quiz questions of AI-created topics
         try:  # build the RAG embedding index now, so tutor requests only read it

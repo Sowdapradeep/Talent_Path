@@ -22,9 +22,23 @@ def _load(name: str) -> dict:
     return json.loads((DATA_DIR / name).read_text(encoding="utf-8"))
 
 
+def _sync_technologies(db: Session) -> None:
+    """An existing database keeps up with catalog.json changes to its technologies (for example a language
+    becoming runnable). AI-created technologies are not in the file and are left alone."""
+    for t in _load("catalog.json")["technologies"]:
+        row = db.get(Technology, t["id"])
+        if row is None:
+            continue
+        lang = t.get("executable_language")
+        if (row.name, row.category, row.executable_language) != (t["name"], t["category"], lang):
+            row.name, row.category, row.executable_language = t["name"], t["category"], lang
+    db.flush()
+
+
 def load_catalog(db: Session) -> None:
     """Idempotently write catalog.json into the catalog tables."""
     if db.scalar(select(Technology).limit(1)) is not None:
+        _sync_technologies(db)
         return
     data = _load("catalog.json")
     for t in data["technologies"]:

@@ -78,3 +78,11 @@ def test_java_assessment_can_start(client, as_user):
     r = client.post("/api/assessments", json={"technology_id": "java"}, headers=h)
     assert r.status_code == 201, r.text
     assert "java.assess.top-scorers" in r.text
+
+
+def test_an_existing_database_picks_up_java_becoming_runnable(db):
+    from app.db.models import Technology
+    db.get(Technology, "java").executable_language = None  # a database created before Java could run
+    db.flush()
+    catalog.load_catalog(db)
+    assert db.get(Technology, "java").executable_language == "java"
