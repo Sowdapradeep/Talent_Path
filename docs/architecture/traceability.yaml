@@ -73,7 +73,7 @@ components:
     section: "5.7"
     status: partial
     limitation: The automated tests use a stand-in Judge0; the real Judge0 1.13.1 runs in the Stage 2 deployment and was measured there on 2026-12-15 (scripts/perf_check.py, Appendix 2), but no CI test runs against it; one Judge0 worker, so code runs queue under load.
-    code: [backend/app/core/code_runner.py]
+    code: [frontend/src/components/RunPanel.tsx, backend/app/core/code_runner.py]
     tests: [backend/tests/test_code_runner.py, backend/tests/test_service_adapters.py, backend/tests/test_java.py]
   - id: C12
     name: Weakness detection
@@ -142,7 +142,7 @@ components:
     section: "5.1"
     status: partial
     limitation: Development uses SQLite; CI runs the backend tests on PostgreSQL 16 too; Stage 2 runs on Supabase PostgreSQL with tables created at start-up (Alembic migrations not up to date); pgvector is not used yet.
-    code: [backend/app/db/locks.py, frontend/src/components/RunPanel.tsx, backend/app/db/models.py, backend/app/db/session.py, backend/alembic/env.py, backend/app/seed.py]
+    code: [backend/app/db/locks.py, backend/app/db/models.py, backend/app/db/session.py, backend/alembic/env.py, backend/app/seed.py]
     tests: [backend/tests/test_learning_journey.py]
   - id: C23
     name: Activity log (xAPI)
