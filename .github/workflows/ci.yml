@@ -13,8 +13,10 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
-      - run: pip install -e ".[dev]" pytest-github-actions-annotate-failures pytest-rerunfailures
-      - run: pytest -q --reruns 1
+      - run: pip install -e ".[dev]" pytest-github-actions-annotate-failures pytest-rerunfailures pytest-timeout
+      # a test that hangs fails after 2 minutes, with its traceback, instead of holding the job for hours
+      - run: pytest -q --reruns 1 --timeout 120
+    timeout-minutes: 25
 
   backend-postgres:
     # The same tests on PostgreSQL 16, the database used in production (Supabase).
