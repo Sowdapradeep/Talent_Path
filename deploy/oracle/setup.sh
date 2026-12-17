@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # One-time setup of the TalentPath backend on an Oracle Cloud Ubuntu 22.04 VM. Safe to run again.
-#   git clone https://github.com/Sowdapradeep/Telent_Path.git && cd Telent_Path/deploy/oracle && ./setup.sh
+#   git clone https://github.com/Sowdapradeep/Talent_Path.git && cd Talent_Path/deploy/oracle && ./setup.sh
 set -euo pipefail
 cd "$(dirname "$0")"
 

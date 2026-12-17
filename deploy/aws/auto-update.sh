@@ -5,7 +5,7 @@
 # Nothing connects in to this server: it reaches out to GitHub over HTTPS, so any network can deploy.
 set -uo pipefail
 REPO_DIR=/home/ubuntu/Telent_Path
-API="https://api.github.com/repos/Sowdapradeep/Telent_Path"
+API="https://api.github.com/repos/Sowdapradeep/Talent_Path"
 LOG=/var/log/talentpath-auto-update.log
 exec 9>/run/talentpath-auto-update.lock
 flock -n 9 || exit 0                      # a deploy is already running
@@ -18,7 +18,7 @@ NEW=$(sudo -u ubuntu git rev-parse origin/main)
 [ "$HEAD" = "$NEW" ] && exit 0
 
 # every check run on the new commit must be completed with success (or skipped)
-RUNS=$(curl -fsS -H "Accept: application/vnd.github+json" "$API/commits/$NEW/check-runs?per_page=100") || { log "GitHub API unreachable"; exit 0; }
+RUNS=$(curl -fsSL -H "Accept: application/vnd.github+json" "$API/commits/$NEW/check-runs?per_page=100") || { log "GitHub API unreachable"; exit 0; }
 STATE=$(printf '%s' "$RUNS" | python3 -c '
 import json, sys
 runs = json.load(sys.stdin).get("check_runs", [])

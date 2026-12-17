@@ -64,13 +64,13 @@ The token keeps strangers from running code on your server: TalentPath sends it 
 4. Connect and run the setup script:
    ```bash
    ssh -i <private-key> ubuntu@<public-ip>
-   git clone https://github.com/Sowdapradeep/Telent_Path.git
-   cd Telent_Path/deploy/oracle && ./setup.sh      # first run creates .env and stops
+   git clone https://github.com/Sowdapradeep/Talent_Path.git
+   cd Talent_Path/deploy/oracle && ./setup.sh      # first run creates .env and stops
    nano .env                                       # put your Supabase password in TALENTPATH_DATABASE_URL
    ./setup.sh                                      # builds and starts the API behind HTTPS
    ```
    The script opens the VM firewall, installs Docker, generates the JWT secret, and serves the API at `https://<ip-with-dashes>.sslip.io` (a free name that points to your IP; Caddy gets the HTTPS certificate). It prints the two Netlify values at the end.
-5. Later updates: `cd Telent_Path/deploy/oracle && ./update.sh`. Logs: `docker compose logs --tail 50 api`.
+5. Later updates: `cd Talent_Path/deploy/oracle && ./update.sh`. Logs: `docker compose logs --tail 50 api`.
 
 Judge0's images are built for x86 only, so Judge0 does not run on this ARM VM: point `JUDGE0_URL` in `.env` at a separate Judge0 (section 2) and run `./update.sh`.
 
