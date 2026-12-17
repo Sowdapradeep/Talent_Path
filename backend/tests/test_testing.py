@@ -94,3 +94,14 @@ def test_a_fake_screenshot_is_refused(client, as_user):
 def test_admin_can_invite_a_tester(client, db):
     admin = _admin(client, db)
     assert "tester" in client.get("/api/invites/scope", headers=admin).json()["roles"]
+    # one invite and a bulk invite both work, and the invited tester can join and switch views
+    r = client.post("/api/invites", json={"email": "new.tester@example.com", "role": "tester"}, headers=admin)
+    assert r.status_code == 201, r.text
+    raw = r.json()["link"].rsplit("/", 1)[1]
+    r = client.post(f"/api/invites/token/{raw}/accept", json={"name": "New Tester", "password": "tester-pass-1", "consent": True})
+    assert r.status_code == 201, r.text
+    assert r.json()["user"]["role"] == "tester"
+    tester = {"Authorization": f"Bearer {r.json()['token']}"}
+    assert client.post("/api/testing/view-as", json={"role": "student"}, headers=tester).status_code == 200
+    r = client.post("/api/invites/bulk", json={"emails": "t2@example.com, t3@example.com", "role": "tester"}, headers=admin)
+    assert r.status_code in (200, 201), r.text

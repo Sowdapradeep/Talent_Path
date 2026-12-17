@@ -33,7 +33,7 @@ def add_college(body: CollegeIn, user: User = Depends(current_user), db: Session
 
 class InviteIn(BaseModel):
     email: EmailStr
-    role: str = Field(pattern="^(admin|manager|mentor|associate|student)$")
+    role: str = Field(pattern="^(admin|manager|mentor|associate|student|tester)$")
     college_id: int | None = None
     manager_college_ids: list[int] = Field(default_factory=list)
 
@@ -52,7 +52,7 @@ def create_invite(body: InviteIn, user: User = Depends(current_user), db: Sessio
 
 class BulkInviteIn(BaseModel):
     emails: str = Field(max_length=20000, description="Pasted emails or the text of a CSV file")
-    role: str = Field(pattern="^(admin|manager|mentor|associate|student)$")
+    role: str = Field(pattern="^(admin|manager|mentor|associate|student|tester)$")
     college_id: int | None = None
     manager_college_ids: list[int] = Field(default_factory=list)
 
