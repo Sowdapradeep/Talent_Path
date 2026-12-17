@@ -14,6 +14,7 @@ from app.core import knowledge_graph as kg
 from app.core import roadmap as roadmaps
 from app.core.code_runner import CodeRunner, run_tests
 from app.core.errors import Conflict, Forbidden, Invalid, NotFound
+from app.db.locks import lock_row
 from app.db.models import AssessmentSession, Concept, Roadmap, RoadmapItem, User, utcnow
 
 KIND = "topic_check"
@@ -248,6 +249,8 @@ def answer(db: Session, user: User, s: AssessmentSession, qid: str, choice: int 
             raise Invalid("Choose one of the options")
         score = 1.0 if int(choice) == int(q["answer"]) else 0.0
         given = {"choice": int(choice)}
+    lock_row(db, s)  # a chatbot doubt or proctoring event saved meanwhile is kept
+    _own_open(s, user)
     helped = any(d["item_id"] == qid for d in help_review.doubts(s))
     s.state = {**s.state, "answers": {**s.state["answers"], qid: {**given, "score": round(score, 3), "helped": helped}}}
     db.flush()
@@ -278,6 +281,7 @@ def help_request(db: Session, user: User, s: AssessmentSession, qid: str, messag
 
 
 def finish(db: Session, user: User, s: AssessmentSession, llm) -> dict:
+    lock_row(db, s)  # an answer still being saved finishes first
     _own_open(s, user)
     _record(db, user, s)
     asked = {d["item_id"] for d in help_review.doubts(s)}

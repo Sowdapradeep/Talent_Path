@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import Editor from "@monaco-editor/react";
-import { CircleAlert, HelpCircle, LifeBuoy, Lock, RotateCcw, ShieldCheck, Sparkles, Target, ThumbsUp } from "lucide-react";
+import { CircleAlert, HelpCircle, LifeBuoy, Lock, Play, RotateCcw, Send, ShieldCheck, Sparkles, Target, ThumbsUp } from "lucide-react";
 import { ReteachList, type Reteach } from "@/pages/CheckPage";
 import { QuestionText } from "@/components/QuestionText";
 import { PageHeader, pageBody } from "@/components/Layout";
 import { Proctor, enterFullscreen } from "@/components/Proctor";
 import { useToast } from "@/components/toast";
+import { RunPanel, type RunOut } from "@/components/RunPanel";
 import { Button } from "@/components/ui/button";
 import { Badge, Card, CardBody, CardHeader, ErrorNote, Skeleton, Textarea } from "@/components/ui/primitives";
 import { api, levelName } from "@/lib/api";
@@ -148,17 +149,25 @@ function AssessmentProblem({ index, sessionId, problem, submitted, onSubmitted, 
   const toast = useToast();
   const [code, setCode] = useState(problem.starter ?? "");
   const [result, setResult] = useState<any>(submitted ? { score: submitted.score, run: { passed: submitted.passed, total: submitted.total } } : null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<"" | "run" | "submit">("");
+  const [runOut, setRunOut] = useState<RunOut | null>(null);
+  const [shown, setShown] = useState<"run" | "submit" | null>(null);
+  const run = async () => {
+    setBusy("run");
+    const out = await toast.run(() => api<RunOut>(`/api/assessments/${sessionId}/run`, { method: "POST", json: { problem_id: problem.id, code } }));
+    if (out) { setRunOut(out); setShown("run"); }
+    setBusy("");
+  };
   const submit = async () => {
-    setBusy(true);
+    setBusy("submit");
     const out = await toast.run(() => api(`/api/assessments/${sessionId}/submit`, { method: "POST", json: { problem_id: problem.id, code } }));
-    if (out) { setResult(out); onSubmitted(); }
-    setBusy(false);
+    if (out) { setResult(out); setShown("submit"); onSubmitted(); }
+    setBusy("");
   };
   return (
     <Card>
       <CardHeader title={`${index}. ${problem.title}`} subtitle={`${languageName(problem.language)} · ${problem.tests.length} sample + ${problem.hidden_test_count} hidden tests`}
-        action={<Button onClick={submit} loading={busy}>{result ? "Resubmit" : "Submit"}</Button>} />
+        action={result ? <Badge tone="green">Submitted</Badge> : undefined} />
       <CardBody className="space-y-4">
         <section aria-label="Task" className="space-y-1">
           <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Task</h3>
@@ -190,6 +199,15 @@ function AssessmentProblem({ index, sessionId, problem, submitted, onSubmitted, 
                   loading={<Skeleton className="h-full w-full rounded-none" />}
                   options={{ minimap: { enabled: false }, contextmenu: false, dragAndDrop: false, fontSize: 14, quickSuggestions: false, suggestOnTriggerCharacters: false, inlineSuggest: { enabled: false }, scrollBeyondLastLine: false, automaticLayout: true, ...phoneEditorOptions() }} />
         </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" onClick={run} loading={busy === "run"} disabled={!!busy} data-testid="assessment-run">
+            <Play size={14} aria-hidden /> Run code</Button>
+          <Button onClick={submit} loading={busy === "submit"} disabled={!!busy} data-testid="assessment-submit">
+            <Send size={14} aria-hidden /> {result ? "Resubmit" : "Submit"}</Button>
+          <span className="text-xs text-slate-500">Run checks your code on the example{problem.tests.length > 1 ? "s" : ""} only and isn't graded. Submit runs the hidden tests too and is graded.</span>
+        </div>
+        {shown === "run" && runOut && <RunPanel out={runOut} testId="assessment-run-output" />}
+        {shown === "submit" && result?.run?.tests && <RunPanel out={result.run} label="test" testId="assessment-submit-output" />}
         {result && (
           <div className="flex flex-wrap gap-2 text-sm" role="status">
             <Badge tone={result.run.passed === result.run.total ? "green" : "amber"}>{result.run.passed}/{result.run.total} tests (incl. hidden)</Badge>

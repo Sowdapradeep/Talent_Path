@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { CheckCircle2, CircleAlert, GraduationCap, HelpCircle, LifeBuoy, Play, RotateCcw, Sparkles, ThumbsUp, Target, XCircle } from "lucide-react";
+import { CheckCircle2, CircleAlert, GraduationCap, HelpCircle, LifeBuoy, Play, RotateCcw, Sparkles, ThumbsUp, Target } from "lucide-react";
 import Editor from "@monaco-editor/react";
 import { Markdown } from "@/features/studio/Markdown";
 import { Proctor, enterFullscreen, exitFullscreen } from "@/components/Proctor";
 import { QuestionText } from "@/components/QuestionText";
 import { PageHeader } from "@/components/Layout";
 import { Button } from "@/components/ui/button";
+import { RunPanel, type RunOut } from "@/components/RunPanel";
 import { Badge, Card, CardBody, CardHeader, ErrorNote, Progress, Skeleton, Textarea } from "@/components/ui/primitives";
 import { api } from "@/lib/api";
 import { useApi } from "@/lib/auth";
@@ -35,8 +36,6 @@ type Check = {
   integrity?: { total: number; counts: Record<string, number>; left_assessment?: number; flagged?: boolean };
 };
 
-type RunTest = { index: number; passed: boolean; hidden: boolean; input: string | null; expected: string | null; actual: string | null; error: string | null };
-type RunOut = { status: string; passed: number; total: number; tests: RunTest[]; stdout: string; error: string | null };
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 
@@ -210,7 +209,7 @@ function Taking({ check, onDone, onChange }: { check: Check; onDone: (c: Check) 
                 ))}
               </div>
             )}
-            {coding && runOut && <RunPanel out={runOut} />}
+            {coding && runOut && <RunPanel testId="check-run-output" out={runOut} />}
             <div className="flex flex-wrap items-center gap-3 border-t border-slate-100 px-4 py-3">
               {coding && (
                 <Button variant="outline" data-testid="check-run" disabled={!q} loading={busy === "run"} onClick={tryCode}>
@@ -254,28 +253,6 @@ function Taking({ check, onDone, onChange }: { check: Check; onDone: (c: Check) 
         </div>
       </div>
     </Proctor>
-  );
-}
-
-function RunPanel({ out }: { out: RunOut }) {
-  const ok = out.total > 0 && out.passed === out.total;
-  return (
-    <div className="max-h-56 space-y-2 overflow-y-auto border-t border-slate-100 bg-slate-50 px-4 py-3 text-xs" data-testid="check-run-output" role="status">
-      <div className={cn("flex items-center gap-1.5 font-semibold", ok ? "text-emerald-700" : "text-red-700")}>
-        {ok ? <CheckCircle2 size={14} /> : <XCircle size={14} />}
-        {out.status === "compile_error" ? "Your code did not compile" : out.status === "timeout" ? "Time limit exceeded"
-          : `${out.passed} of ${out.total} examples passed`}
-      </div>
-      {out.error && <pre className="whitespace-pre-wrap rounded bg-code p-2 font-mono text-code-ink">{out.error}</pre>}
-      {out.tests.map((t) => (
-        <div key={t.index} className="grid gap-2 sm:grid-cols-3">
-          <div><div className="mb-0.5 text-slate-500">Input</div><pre className="whitespace-pre-wrap rounded bg-code p-1.5 font-mono text-code-ink">{t.input}</pre></div>
-          <div><div className="mb-0.5 text-slate-500">Expected</div><pre className="whitespace-pre-wrap rounded bg-code p-1.5 font-mono text-code-ink">{t.expected}</pre></div>
-          <div><div className={cn("mb-0.5", t.passed ? "text-emerald-700" : "text-red-700")}>Your output {t.passed ? "✓" : "✗"}</div>
-            <pre className="whitespace-pre-wrap rounded bg-code p-1.5 font-mono text-code-ink">{t.actual || t.error || "(nothing printed)"}</pre></div>
-        </div>
-      ))}
-    </div>
   );
 }
 

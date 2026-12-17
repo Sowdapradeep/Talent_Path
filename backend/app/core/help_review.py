@@ -6,6 +6,7 @@ from __future__ import annotations
 from sqlalchemy.orm import Session
 
 from app.core import catalog, xapi
+from app.db.locks import lock_row
 from app.db.models import AssessmentSession, Concept, User, utcnow
 
 MAX_DOUBTS = 50
@@ -18,6 +19,7 @@ def ask(db: Session, user: User, s: AssessmentSession, *, item_id: str, concept_
     ctx = {"concept": {"id": concept.id, "name": concept.name, "notes": concept.notes} if concept else {},
            "question": question, "code": code}
     reply = llm.check_help(ctx, message)
+    lock_row(db, s)  # keep answers, submissions or events saved while the model was answering
     doubts = list(s.state.get("doubts", []))
     if len(doubts) < MAX_DOUBTS:
         doubts.append({"item_id": item_id, "concept_id": concept_id, "message": message[:1000], "reply": reply,

@@ -142,7 +142,7 @@ components:
     section: "5.1"
     status: partial
     limitation: Development uses SQLite; CI runs the backend tests on PostgreSQL 16 too; Stage 2 runs on Supabase PostgreSQL with tables created at start-up (Alembic migrations not up to date); pgvector is not used yet.
-    code: [backend/app/db/models.py, backend/app/db/session.py, backend/alembic/env.py, backend/app/seed.py]
+    code: [backend/app/db/locks.py, frontend/src/components/RunPanel.tsx, backend/app/db/models.py, backend/app/db/session.py, backend/alembic/env.py, backend/app/seed.py]
     tests: [backend/tests/test_learning_journey.py]
   - id: C23
     name: Activity log (xAPI)

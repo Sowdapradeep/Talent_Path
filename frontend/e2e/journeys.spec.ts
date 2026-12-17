@@ -141,8 +141,13 @@ test("student: proctored assessment and viva can be ended early", async ({ page 
   await expect(page.getByText("Pasting is disabled during this test")).toBeVisible();
   await expect(shell).toContainText("1 integrity event recorded");
 
-  await page.getByRole("button", { name: "Submit" }).first().click();
+  // Run checks the examples only and saves nothing; Submit runs the hidden tests too
+  await page.getByTestId("assessment-run").first().click();
+  await expect(page.getByTestId("assessment-run-output").first()).toContainText(/examples? passed|did not compile|Time limit/, { timeout: 20_000 });
+  await expect(page.getByTestId("assessment-run-output").first()).toContainText("Expected");
+  await page.getByTestId("assessment-submit").first().click();
   await expect(page.getByText(/tests \(incl. hidden\)/).first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId("assessment-submit-output").first()).toContainText("Hidden tests");
   await page.getByTestId("finish-assessment").click();
   await page.getByTestId("confirm-finish").click();
 

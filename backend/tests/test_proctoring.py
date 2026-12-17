@@ -44,3 +44,35 @@ def test_ending_the_viva_early_scores_unanswered_questions_zero_and_keeps_integr
     # nothing is open any more
     assert client.post(f"/api/viva/{vid}/end", headers=h).status_code == 409
     assert client.post(f"/api/assessments/{sid}/integrity", json={"kind": "tab_hidden"}, headers=h).status_code == 409
+
+
+def test_run_shows_only_the_examples_and_saves_nothing(client, as_user):
+    h = as_user("student2@demo.talentpath.dev")
+    s = _start(client, h)
+    p = s["problems"][0]
+    r = client.post(f"/api/assessments/{s['id']}/run", json={"problem_id": p["id"], "code": p["starter"]}, headers=h)
+    assert r.status_code == 200, r.text
+    out = r.json()
+    assert out["total"] == len(p["tests"]) and all(not t["hidden"] for t in out["tests"])
+    assert all(t["expected"] is not None for t in out["tests"])
+    # running is not submitting
+    assert client.post(f"/api/assessments/{s['id']}/finish", headers=h).status_code == 422
+
+
+def test_a_proctoring_event_saved_at_the_same_time_does_not_drop_a_submission(client, db, as_user):
+    """The tester's bug: Submit and a 'left the window' event overlapped, and the event's save erased the
+    submission, so End assessment said 'Submit at least one solution'."""
+    from app.core import assessment as core
+    from app.db.models import AssessmentSession, User
+    h = as_user("student2@demo.talentpath.dev")
+    s = _start(client, h)
+    stale = db.get(AssessmentSession, s["id"])  # the event request read the state before the submit saved
+    _ = stale.state
+    p = s["problems"][0]
+    assert client.post(f"/api/assessments/{s['id']}/submit", json={"problem_id": p["id"], "code": p["starter"]},
+                       headers=h).status_code == 200
+    core.record_integrity(db, db.get(User, stale.user_id), stale, "window_blur", "assessment")
+    db.commit()
+    now = client.get(f"/api/assessments/{s['id']}", headers=h).json()
+    assert now["integrity"]["total"] == 1
+    assert client.post(f"/api/assessments/{s['id']}/finish", headers=h).status_code == 200

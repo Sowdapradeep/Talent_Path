@@ -75,6 +75,13 @@ def submit(sid: int, body: SubmitIn, user: User = Depends(current_user), db: Ses
     return core.submit_independent(db, user, _session(db, user, sid), body.problem_id, body.code, runner)
 
 
+@router.post("/assessments/{sid}/run")
+def run(sid: int, body: SubmitIn, user: User = Depends(current_user), db: Session = Depends(get_db),
+        runner: CodeRunner = Depends(get_runner)):
+    """Run against the visible examples only; nothing is saved."""
+    return core.run_independent(user, _session(db, user, sid), body.problem_id, body.code, runner)
+
+
 class HelpIn(BaseModel):
     problem_id: str
     message: str = Field(min_length=1, max_length=1000)

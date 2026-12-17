@@ -23,6 +23,7 @@ from app.core import knowledge_graph as kg
 from app.core.code_runner import CodeRunner, run_tests
 from app.core.errors import Conflict, Forbidden, Invalid, NotFound
 from app.core.profiling import claimed_levels, goal_requirements
+from app.db.locks import lock_row
 from app.db.models import AssessmentSession, Concept, Evidence, LearningGoal, Submission, Technology, User, utcnow
 
 
@@ -456,6 +457,9 @@ def submit_independent(db: Session, user: User, s: AssessmentSession, problem_id
                              "score": round(0.85 * pass_ratio + 0.15 * quality["score"], 3)})
     db.add(sub)
     db.flush()
+    lock_row(db, s)  # a proctoring event or chatbot doubt saved meanwhile is kept, and this submission too
+    if s.status != "open":
+        raise Conflict("This assessment is not open")
     for c in p["concepts"]:
         xapi.record(db, user_id=user.id, verb="submitted", source="assessment", concept_id=c,
                     technology_id=p["tech"], score=pass_ratio, mode="assessment",
@@ -466,6 +470,18 @@ def submit_independent(db: Session, user: User, s: AssessmentSession, problem_id
     s.state = st
     db.flush()
     return {"submission_id": sub.id, "run": result.public(), "quality": quality, "score": sub.result["score"]}
+
+
+def run_independent(user: User, s: AssessmentSession, problem_id: str, code: str, runner: CodeRunner) -> dict:
+    """Run the code against the visible examples only: compile errors, output and pass or fail per example.
+    Nothing is saved or graded; Submit runs the hidden tests too."""
+    if s.user_id != user.id:
+        raise Forbidden("Not your assessment")
+    if s.kind != "independent" or s.status != "open":
+        raise Conflict("This assessment is not open")
+    if problem_id not in s.state["problems"]:
+        raise Invalid("Problem is not part of this assessment")
+    return run_tests(runner, catalog.problem(problem_id), code, include_hidden=False).public()
 
 
 def help_independent(db: Session, user: User, s: AssessmentSession, problem_id: str, message: str,
@@ -486,6 +502,7 @@ def help_independent(db: Session, user: User, s: AssessmentSession, problem_id: 
 def finish_independent(db: Session, user: User, s: AssessmentSession, llm=None) -> dict:
     if s.user_id != user.id:
         raise Forbidden("Not your assessment")
+    lock_row(db, s)  # a submission still being saved finishes first
     if s.status != "open":
         raise Conflict("Assessment already finished")
     subs = {pid: db.get(Submission, sid) for pid, sid in s.state["submissions"].items()}
@@ -525,6 +542,7 @@ def record_integrity(db: Session, user: User, s: AssessmentSession, kind: str, p
         raise Forbidden("Not your assessment")
     if kind not in INTEGRITY_KINDS:
         raise Invalid(f"Unknown integrity event: {kind}")
+    lock_row(db, s)
     log = list(s.state.get("integrity", []))
     if len(log) < INTEGRITY_LIMIT:
         log.append({"kind": kind, "phase": phase, "at": utcnow().isoformat()})
