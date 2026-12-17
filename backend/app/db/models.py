@@ -467,14 +467,13 @@ class ContentChunk(Base):
 
 
 class BankQuestion(Base):
-    """A multiple-choice question on one topic written by the AI model (core/question_bank.py).
-
-    Topic checks and checkpoints ask questions the learner has not seen before; when the hand-written bank runs
-    out, the model writes more about that topic only, and they are kept here so they are reused across learners
-    and stay the same for the result review."""
+    """A multiple-choice question on one topic written by the AI model for one learner's check
+    (core/question_bank.py). Every check gets new questions; they are kept so the result review shows exactly
+    what was asked, and so the next check for that learner can avoid repeating them."""
     __tablename__ = "bank_questions"
     id: Mapped[int] = mapped_column(primary_key=True)
     concept_id: Mapped[str] = mapped_column(String(80), index=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)  # written for
     prompt: Mapped[str] = mapped_column(Text)
     options: Mapped[list] = mapped_column(JSON)
     answer: Mapped[int] = mapped_column(Integer)

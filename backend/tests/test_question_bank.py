@@ -1,4 +1,4 @@
-"""Topic checks ask questions the learner has not seen (the AI writes new ones on that topic), coding answers can
+"""Every topic check gets new questions written by the AI for that learner (never repeated), coding answers can
 be run on the examples without being submitted, and answers can be changed until the check is finished."""
 import json
 
@@ -13,7 +13,7 @@ def _fake_model(app, calls: list):
         n = len(calls)
         topics = [line.split('"')[1] for line in prompt.splitlines() if line.startswith('- id "')]
         qs = [{"topic": t, "prompt": f"Round {n} question {k} on {t}: what does this print?\nprint({k})",
-               "options": [f"{k}", f"{k + 1}", f"{k - 1}", "an error"], "answer": 0, "explanation": "It prints k."}
+               "options": [f"{k + 10}", f"{k + 11}", f"{k + 12}", "an error"], "answer": 0, "explanation": "It prints k."}
               for t in topics for k in range(4)]
         return json.dumps({"questions": qs})
     app.state.runtime.llm.catalog_json = catalog_json
@@ -36,6 +36,9 @@ def test_a_new_check_never_repeats_questions_already_seen(client, app, as_user, 
     second = client.post("/api/checks", json={"item_id": item["id"]}, headers=h).json()
     mcq2 = [q["id"] for q in second["questions"] if q["type"] != "coding"]
     assert mcq2 and not set(mcq2) & {q["id"] for q in mcq1}
+    # every check is written new by the AI, which is told what this learner was already asked
+    assert len(calls) == 2 and "Already asked" in calls[-1]
+    assert all(q.startswith(question_bank.PREFIX) for q in mcq2), (mcq2, [q["id"] for q in mcq1])
 
 
 def test_invalid_ai_questions_are_dropped(db):

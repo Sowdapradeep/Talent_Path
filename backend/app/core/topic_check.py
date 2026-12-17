@@ -75,22 +75,31 @@ def _used(db: Session, user_id: int) -> set[str]:
 
 
 def _candidates(db: Session, concept_id: str) -> list[str]:
-    """Question ids for a topic, best first: hand-written, then AI-written on this topic, then the two built
-    from short texts ("why do we use it", the true statement), whose wrong options come from other topics."""
-    out = [q["id"] for q in catalog.questions_for(concept_id)] + question_bank.ids_for(db, concept_id)
+    """Fallback question ids for a topic when the AI model is not available, best first: hand-written, then the
+    two built from short texts ("why do we use it", the true statement)."""
+    out = [q["id"] for q in catalog.questions_for(concept_id)]
     if catalog.why(concept_id):
         out.append(f"why.{concept_id}")
     return out + [f"gen.{concept_id}"]
 
 
-def _fresh_count(db: Session, concept_id: str, used: set[str]) -> int:
-    return sum(1 for q in _candidates(db, concept_id)[:-1] if q not in used and not q.startswith("why."))
+def _asked_prompts(db: Session, used: set[str]) -> dict[str, list[str]]:
+    """The questions this learner has already been asked, per topic, so the AI does not write them again."""
+    out: dict[str, list[str]] = {}
+    for qid in used:
+        if qid.startswith(assessment.CODE_PREFIX):
+            continue
+        try:
+            q = _get(db, qid)
+        except Exception:  # noqa: BLE001 - an old id that no longer resolves is simply skipped
+            continue
+        out.setdefault(q["concept"], []).append(q["prompt"])
+    return out
 
 
-def _top_up(db: Session, llm, concepts: list[str], need: int, used: set[str]) -> None:
-    """Have the AI write more questions on topics that have fewer than `need` unseen good ones."""
-    wanted = {c: need - _fresh_count(db, c, used) for c in concepts}
-    question_bank.top_up(db, llm, wanted)
+def _ai_questions(db: Session, llm, user_id: int, wanted: dict[str, int], used: set[str]) -> dict[str, list[str]]:
+    """New questions written by the AI for this check (none without a model)."""
+    return question_bank.write(db, llm, wanted, user_id, _asked_prompts(db, used))
 
 
 def _pick(db: Session, concept_id: str, used: set[str], taken: list[str]) -> str | None:
@@ -106,22 +115,29 @@ def _code_tasks(concepts: list[str], used: set[str], limit: int) -> list[str]:
     return (fresh + [t for t in tasks if t in used])[:limit]
 
 
-def _questions(db: Session, item: RoadmapItem, used: set[str] = frozenset(), llm=None) -> tuple[list[str], list[str]]:
-    """(concepts, question ids). A section checkpoint: questions spread over the section's topics (about six),
-    plus one or two coding tasks when the stack runs in the browser. A topic: questions on the topic itself, plus
-    a coding task; what it builds on fills in only if there are too few. Questions the learner has seen before
-    are asked again only when nothing new can be found (the AI writes new ones when a model is available)."""
+def _questions(db: Session, item: RoadmapItem, used: set[str] = frozenset(), llm=None,
+               user_id: int | None = None) -> tuple[list[str], list[str]]:
+    """(concepts, question ids). Every check gets new multiple-choice questions written by the AI model for this
+    learner, told what they have already been asked. A section checkpoint: about six spread over the section's
+    topics, plus one or two coding tasks when the stack runs in the browser. A topic: four on the topic itself,
+    plus a coding task. Without a model, the hand-written questions are used, unseen ones first."""
     if item.kind == "checkpoint":
         concepts = section_concepts(db, item)
         if not concepts:  # old roadmap, or the topics were covered by the diagnostic
             rows = roadmaps.items(db, db.get(Roadmap, item.roadmap_id))
             concepts = list(dict.fromkeys(r.concept_id for r in rows if r.concept_id and r.technology_id == item.technology_id))
             concepts = concepts or [c.id for c in catalog.concepts_of(db, item.technology_id)]
-        per_topic = max(1, -(-policy.CHECK_MAX_QUESTIONS // max(1, len(concepts))))
-        _top_up(db, llm, concepts[:question_bank.MAX_TOPICS_PER_CALL], per_topic, used)
+        asked = concepts[:question_bank.MAX_TOPICS_PER_CALL]
+        per = {c: 0 for c in asked}
+        for n in range(policy.CHECK_MAX_QUESTIONS):  # spread the questions evenly over the topics
+            per[asked[n % len(asked)]] += 1
+        fresh = _ai_questions(db, llm, user_id, per, used)
         qids: list[str] = []
-        # new questions first, spread over the topics (one per topic, then a second ...); only if the check is
-        # still not full, questions seen before, again spread over the topics
+        for _round in range(policy.CHECK_MAX_QUESTIONS):
+            for c in asked:
+                if _round < len(fresh.get(c, [])) and len(qids) < policy.CHECK_MAX_QUESTIONS:
+                    qids.append(fresh[c][_round])
+        # no model, or it wrote too few: hand-written ones, unseen first, then seen, spread over the topics
         for allow_seen in (False, True):
             for _round in range(3):
                 for c in concepts:
@@ -133,9 +149,9 @@ def _questions(db: Session, item: RoadmapItem, used: set[str] = frozenset(), llm
         return concepts, qids + _code_tasks(concepts, used, policy.CHECKPOINT_CODE_TASKS)
     c = item.concept_id
     concepts = [c]
-    _top_up(db, llm, [c], policy.CHECK_OWN_QUESTIONS, used)
+    qids = _ai_questions(db, llm, user_id, {c: policy.CHECK_OWN_QUESTIONS}, used).get(c, [])
     own = _candidates(db, c)
-    qids = ([q for q in own if q not in used] + [q for q in own if q in used])[:policy.CHECK_OWN_QUESTIONS]
+    qids += ([q for q in own if q not in used] + [q for q in own if q in used])[:policy.CHECK_OWN_QUESTIONS - len(qids)]
     # still too few on this topic: add what it builds on, so the check is never a coin toss
     g = kg.graph(db)
     for u, _, d in g.in_edges(f"concept:{c}", data=True):
@@ -174,7 +190,7 @@ def start(db: Session, user: User, item_id: int | None = None, concept_id: str |
         if current.state["item_id"] == item.id:
             return current
         raise Conflict("Finish your open topic check first", code="check_open")
-    concepts, qids = _questions(db, item, _used(db, user.id), llm)
+    concepts, qids = _questions(db, item, _used(db, user.id), llm, user.id)
     s = AssessmentSession(user_id=user.id, technology_id=item.technology_id, kind=KIND,
                           state={"item_id": item.id, "title": item.title, "concepts": concepts, "questions": qids,
                                  "answers": {}, "doubts": []})

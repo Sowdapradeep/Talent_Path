@@ -1,10 +1,10 @@
-"""AI-written multiple-choice questions, one topic at a time, so a check never repeats what a learner has seen.
+"""AI-written multiple-choice questions: every topic check and checkpoint gets new ones, written for that learner.
 
-The hand-written bank (data/questions.json) has only a few questions per topic. When a topic check or checkpoint
-needs more unseen questions than it has, the AI model writes new ones about that topic only, with four options
-that are all about the same topic (plausible mistakes, not sentences borrowed from other topics). They are
-validated, shuffled and stored in bank_questions, and asked by id "bank.<row id>". Offline (no model) nothing is
-written and the check uses what exists.
+The AI model writes questions about each topic only, with four options that are all about the same topic
+(plausible mistakes, not sentences borrowed from other topics), told which questions this learner has already
+been asked so it does not repeat them. They are validated, shuffled and stored in bank_questions (for the result
+review), and asked by id "bank.<row id>". Offline (no model) nothing is written and the check falls back to the
+hand-written questions.
 """
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ SYSTEM = ("You write fair multiple-choice exam questions for a learning platform
           "Reply with JSON only, no prose.")
 
 
-def _prompt(topics: list[tuple[Concept, str, list[str]]]) -> str:
+def _prompt(topics: list[tuple[Concept, str, list[str]]], per_topic: int = PER_TOPIC) -> str:
     parts = []
     for c, tech, avoid in topics:
         block = f'- id "{c.id}": "{c.name}" ({tech}). Notes: {c.notes[:600]}'
@@ -35,7 +35,7 @@ def _prompt(topics: list[tuple[Concept, str, list[str]]]) -> str:
             block += "\n  Already asked, do not repeat or rephrase: " + " | ".join(a[:120] for a in avoid[:15])
         parts.append(block)
     return (
-        f"Write {PER_TOPIC} new questions for EACH topic below.\n" + "\n".join(parts) + "\n\n"
+        f"Write {per_topic + 1} new questions for EACH topic below.\n" + "\n".join(parts) + "\n\n"
         "Rules for every question:\n"
         "- It tests understanding of that topic only (what code prints, which code is correct, what a concept "
         "means or when to use it). Mix the kinds of question.\n"
@@ -84,11 +84,6 @@ def _item(row: BankQuestion) -> dict:
             "explanation": row.explanation}
 
 
-def ids_for(db: Session, concept_id: str) -> list[str]:
-    return [f"{PREFIX}{i}" for i in db.scalars(select(BankQuestion.id).where(BankQuestion.concept_id == concept_id)
-                                               .order_by(BankQuestion.id))]
-
-
 def get(db: Session, qid: str) -> dict:
     try:
         row = db.get(BankQuestion, int(qid[len(PREFIX):]))
@@ -99,39 +94,41 @@ def get(db: Session, qid: str) -> dict:
     return _item(row)
 
 
-def top_up(db: Session, llm, wanted: dict[str, int]) -> int:
-    """Ask the model for new questions on each topic in `wanted` (topic id -> how many unseen are missing).
-    One call for up to MAX_TOPICS_PER_CALL topics. Returns how many questions were stored."""
+def write(db: Session, llm, wanted: dict[str, int], user_id: int | None,
+          avoid: dict[str, list[str]] | None = None) -> dict[str, list[str]]:
+    """Ask the model for `wanted[topic]` new questions on each topic, for one learner, in one call (up to
+    MAX_TOPICS_PER_CALL topics). `avoid` holds the prompts this learner has already been asked, per topic.
+    Returns the new question ids per topic (empty if no model answered)."""
+    out: dict[str, list[str]] = {}
     if llm is None or not hasattr(llm, "catalog_json"):
-        return 0
+        return out
     todo = [cid for cid, n in wanted.items() if n > 0][:MAX_TOPICS_PER_CALL]
     if not todo:
-        return 0
+        return out
+    avoid = avoid or {}
     topics = []
     for cid in todo:
         c = catalog.get_concept(db, cid)
         tech = catalog.get_technology(db, c.technology_id).name
-        avoid = [q["prompt"] for q in catalog.questions_for(cid)]
-        avoid += list(db.scalars(select(BankQuestion.prompt).where(BankQuestion.concept_id == cid)))
-        topics.append((c, tech, avoid))
-    raw = llm.catalog_json(SYSTEM, _prompt(topics))
+        topics.append((c, tech, list(dict.fromkeys(avoid.get(cid, [])))[-30:]))
+    raw = llm.catalog_json(SYSTEM, _prompt(topics, max(wanted[c] for c in todo)))
     if not raw:
-        return 0
+        return out
     try:
         data = json.loads(raw[raw.find("{"): raw.rfind("}") + 1])
     except ValueError:
-        return 0
-    seen = {_norm(p) for _, _, avoid in topics for p in avoid}
-    stored = 0
+        return out
+    seen = {_norm(p) for _, _, a in topics for p in a}
     for q in data.get("questions", []) if isinstance(data, dict) else []:
         clean = _clean(q, set(todo))
-        if clean is None or _norm(clean["prompt"]) in seen:
+        if clean is None or _norm(clean["prompt"]) in seen or len(out.get(clean["topic"], [])) >= wanted[clean["topic"]]:
             continue
         seen.add(_norm(clean["prompt"]))
         options, answer = _shuffle(clean["options"], clean["answer"], clean["prompt"])
         c = catalog.get_concept(db, clean["topic"])
-        db.add(BankQuestion(concept_id=clean["topic"], prompt=clean["prompt"], options=options, answer=answer,
-                            explanation=clean["explanation"], difficulty=c.difficulty))
-        stored += 1
-    db.flush()
-    return stored
+        row = BankQuestion(concept_id=clean["topic"], user_id=user_id, prompt=clean["prompt"], options=options,
+                           answer=answer, explanation=clean["explanation"], difficulty=c.difficulty)
+        db.add(row)
+        db.flush()
+        out.setdefault(clean["topic"], []).append(f"{PREFIX}{row.id}")
+    return out
