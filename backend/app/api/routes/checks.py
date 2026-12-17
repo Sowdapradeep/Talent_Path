@@ -22,9 +22,10 @@ class StartIn(BaseModel):
 
 
 @router.post("", status_code=201)
-def start(body: StartIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+def start(body: StartIn, user: User = Depends(current_user), db: Session = Depends(get_db),
+          llm: LLMProvider = Depends(get_llm)):
     access.require(user, "learn.workspace")
-    s = topic_check.start(db, user, body.item_id, body.concept_id)
+    s = topic_check.start(db, user, body.item_id, body.concept_id, llm)
     db.commit()
     return topic_check.to_dict(db, s)
 
@@ -53,6 +54,18 @@ def answer(sid: int, body: AnswerIn, user: User = Depends(current_user), db: Ses
     out = topic_check.answer(db, user, s, body.item_id, body.choice, body.code, runner)
     db.commit()
     return out
+
+
+class RunIn(BaseModel):
+    item_id: str
+    code: str = Field(max_length=20000)
+
+
+@router.post("/{sid}/run")
+def run(sid: int, body: RunIn, user: User = Depends(current_user), db: Session = Depends(get_db),
+        runner: CodeRunner = Depends(get_runner)):
+    """Run a coding answer against the visible examples to see its output; nothing is saved."""
+    return topic_check.try_code(db, user, topic_check.get(db, user, sid), body.item_id, body.code, runner)
 
 
 class IntegrityIn(BaseModel):

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { CheckCircle2, CircleAlert, GraduationCap, HelpCircle, LifeBuoy, RotateCcw, Sparkles, ThumbsUp, Target } from "lucide-react";
+import { CheckCircle2, CircleAlert, GraduationCap, HelpCircle, LifeBuoy, Play, RotateCcw, Sparkles, ThumbsUp, Target, XCircle } from "lucide-react";
 import Editor from "@monaco-editor/react";
 import { Markdown } from "@/features/studio/Markdown";
 import { Proctor, enterFullscreen, exitFullscreen } from "@/components/Proctor";
@@ -31,8 +31,12 @@ type Result = {
 type Check = {
   id: number; status: string; title: string; item_id: number; pass_mark: number;
   questions?: Question[]; answered?: string[]; doubts?: Doubt[]; result?: Result;
+  given?: Record<string, { choice?: number; code?: string }>;
   integrity?: { total: number; counts: Record<string, number>; left_assessment?: number; flagged?: boolean };
 };
+
+type RunTest = { index: number; passed: boolean; hidden: boolean; input: string | null; expected: string | null; actual: string | null; error: string | null };
+type RunOut = { status: string; passed: number; total: number; tests: RunTest[]; stdout: string; error: string | null };
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 
@@ -62,9 +66,10 @@ function Taking({ check, onDone, onChange }: { check: Check; onDone: (c: Check) 
   const answered = new Set(check.answered ?? []);
   const firstOpen = qs.findIndex((q) => !answered.has(q.id));
   const [index, setIndex] = useState(firstOpen < 0 ? 0 : firstOpen);
-  const [choice, setChoice] = useState<number | null>(null);
-  const [code, setCode] = useState<string | null>(null);
-  const [busy, setBusy] = useState<"answer" | "help" | "finish" | null>(null);
+  // your answers so far, per question: kept while you move between questions and changeable until you finish
+  const [drafts, setDrafts] = useState<Record<string, { choice?: number; code?: string }>>(check.given ?? {});
+  const [runOut, setRunOut] = useState<RunOut | null>(null);
+  const [busy, setBusy] = useState<"answer" | "help" | "finish" | "run" | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [ask, setAsk] = useState("");
   const [confirm, setConfirm] = useState(false);
@@ -72,15 +77,21 @@ function Taking({ check, onDone, onChange }: { check: Check; onDone: (c: Check) 
   const q = qs[index];
   const done = q ? answered.has(q.id) : false;
   const coding = q?.type === "coding";
-  const source = code ?? q?.starter ?? "";
+  const draft = q ? drafts[q.id] ?? {} : {};
+  const choice = draft.choice ?? null;
+  const source = draft.code ?? q?.starter ?? "";
+  const saved = q ? check.given?.[q.id] : undefined;
+  const changed = done && (coding ? saved?.code !== source : saved?.choice !== choice);
+  const setChoice = (i: number) => q && setDrafts((d) => ({ ...d, [q.id]: { ...d[q.id], choice: i } }));
+  const setCode = (v: string) => q && setDrafts((d) => ({ ...d, [q.id]: { ...d[q.id], code: v } }));
   const doubts = check.doubts ?? [];
   const used = doubts.length > 0;
   const helped = q ? doubts.some((d) => d.item_id === q.id) : false;
   const remaining = qs.filter((x) => !answered.has(x.id)).length;
 
-  const go = (i: number) => { setIndex(i); setChoice(null); setCode(null); setAsk(""); setError(null); };
+  const go = (i: number) => { setIndex(i); setRunOut(null); setAsk(""); setError(null); };
 
-  const run = async (kind: "answer" | "help" | "finish", fn: () => Promise<void>) => {
+  const run = async (kind: "answer" | "help" | "finish" | "run", fn: () => Promise<void>) => {
     setBusy(kind); setError(null);
     try { await fn(); } catch (e) { setError(e); } finally { setBusy(null); }
   };
@@ -88,11 +99,18 @@ function Taking({ check, onDone, onChange }: { check: Check; onDone: (c: Check) 
   const submit = () => run("answer", async () => {
     if (!q) return;
     await api(`/api/checks/${check.id}/answer`, { method: "POST", json: coding ? { item_id: q.id, code: source } : { item_id: q.id, choice } });
-    const next = { ...check, answered: [...(check.answered ?? []), q.id] };
+    const next = { ...check, answered: [...new Set([...(check.answered ?? []), q.id])],
+      given: { ...check.given, [q.id]: coding ? { code: source } : { choice: choice ?? undefined } } };
     onChange(next);
     const after = qs.findIndex((x, i) => i > index && !next.answered.includes(x.id));
     const any = qs.findIndex((x) => !next.answered.includes(x.id));
     go(after >= 0 ? after : any >= 0 ? any : index);
+  });
+
+  // run the code on the visible examples only: shows the output, saves nothing, stays on this question
+  const tryCode = () => run("run", async () => {
+    if (!q) return;
+    setRunOut(await api<RunOut>(`/api/checks/${check.id}/run`, { method: "POST", json: { item_id: q.id, code: source } }));
   });
 
   const askHelp = () => run("help", async () => {
@@ -177,13 +195,13 @@ function Taking({ check, onDone, onChange }: { check: Check; onDone: (c: Check) 
               <div className="min-h-[20rem] flex-1" data-testid="check-editor">
                 <Editor height="100%" language={q.language ?? "python"} value={source}
                   onChange={(v) => setCode(v ?? "")} theme="vs-dark"
-                  options={{ readOnly: done, minimap: { enabled: false }, fontSize: 14, scrollBeyondLastLine: false, automaticLayout: true, tabSize: 4, ariaLabel: "Your code", ...phoneEditorOptions() }} />
+                  options={{ readOnly: false, minimap: { enabled: false }, fontSize: 14, scrollBeyondLastLine: false, automaticLayout: true, tabSize: 4, ariaLabel: "Your code", ...phoneEditorOptions() }} />
               </div>
             )}
             {q && !coding && (
               <div className="flex-1 space-y-2 overflow-y-auto p-4" role="radiogroup" aria-label="Answer options">
                 {q.options.map((o, i) => (
-                  <button key={i} role="radio" aria-checked={choice === i} disabled={done} onClick={() => setChoice(i)}
+                  <button key={i} role="radio" aria-checked={choice === i} onClick={() => setChoice(i)}
                     className={cn("block w-full rounded-md border px-3 py-2.5 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 disabled:opacity-60",
                       choice === i ? "border-brand-500 bg-brand-50" : "border-slate-200 hover:bg-slate-50")}>
                     <span className="mr-2 font-medium text-slate-400">{String.fromCharCode(65 + i)}.</span>
@@ -192,10 +210,20 @@ function Taking({ check, onDone, onChange }: { check: Check; onDone: (c: Check) 
                 ))}
               </div>
             )}
+            {coding && runOut && <RunPanel out={runOut} />}
             <div className="flex flex-wrap items-center gap-3 border-t border-slate-100 px-4 py-3">
-              {done ? <p className="text-sm text-slate-500">Answered. You will see the result when you finish.</p>
-                : <Button data-testid="check-submit" disabled={!q || (!coding && choice == null)} loading={busy === "answer"} onClick={submit}>{coding ? "Run and submit" : "Submit answer"}</Button>}
-              {coding && !done && <span className="text-xs text-slate-500">Runs against the examples and hidden tests. Copy and paste are off: write it yourself.</span>}
+              {coding && (
+                <Button variant="outline" data-testid="check-run" disabled={!q} loading={busy === "run"} onClick={tryCode}>
+                  <Play size={14} /> Run code
+                </Button>
+              )}
+              <Button data-testid="check-submit" disabled={!q || (!coding && choice == null) || (done && !changed)} loading={busy === "answer"} onClick={submit}>
+                {done ? (changed ? "Update answer and next" : "Answer saved") : "Submit and next"}
+              </Button>
+              <span className="text-xs text-slate-500">
+                {coding ? "Run code checks the examples only. Submit is marked on hidden tests too. Copy and paste are off."
+                  : done ? "You can change your answer until you finish." : "No marks are shown until you finish."}
+              </span>
             </div>
           </section>
 
@@ -226,6 +254,28 @@ function Taking({ check, onDone, onChange }: { check: Check; onDone: (c: Check) 
         </div>
       </div>
     </Proctor>
+  );
+}
+
+function RunPanel({ out }: { out: RunOut }) {
+  const ok = out.total > 0 && out.passed === out.total;
+  return (
+    <div className="max-h-56 space-y-2 overflow-y-auto border-t border-slate-100 bg-slate-50 px-4 py-3 text-xs" data-testid="check-run-output" role="status">
+      <div className={cn("flex items-center gap-1.5 font-semibold", ok ? "text-emerald-700" : "text-red-700")}>
+        {ok ? <CheckCircle2 size={14} /> : <XCircle size={14} />}
+        {out.status === "compile_error" ? "Your code did not compile" : out.status === "timeout" ? "Time limit exceeded"
+          : `${out.passed} of ${out.total} examples passed`}
+      </div>
+      {out.error && <pre className="whitespace-pre-wrap rounded bg-code p-2 font-mono text-code-ink">{out.error}</pre>}
+      {out.tests.map((t) => (
+        <div key={t.index} className="grid gap-2 sm:grid-cols-3">
+          <div><div className="mb-0.5 text-slate-500">Input</div><pre className="whitespace-pre-wrap rounded bg-code p-1.5 font-mono text-code-ink">{t.input}</pre></div>
+          <div><div className="mb-0.5 text-slate-500">Expected</div><pre className="whitespace-pre-wrap rounded bg-code p-1.5 font-mono text-code-ink">{t.expected}</pre></div>
+          <div><div className={cn("mb-0.5", t.passed ? "text-emerald-700" : "text-red-700")}>Your output {t.passed ? "✓" : "✗"}</div>
+            <pre className="whitespace-pre-wrap rounded bg-code p-1.5 font-mono text-code-ink">{t.actual || t.error || "(nothing printed)"}</pre></div>
+        </div>
+      ))}
+    </div>
   );
 }
 

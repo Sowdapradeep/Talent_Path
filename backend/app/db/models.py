@@ -464,3 +464,20 @@ class ContentChunk(Base):
     embedder: Mapped[str] = mapped_column(String(120))
     embedding: Mapped[list] = mapped_column(JSON, default=list)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class BankQuestion(Base):
+    """A multiple-choice question on one topic written by the AI model (core/question_bank.py).
+
+    Topic checks and checkpoints ask questions the learner has not seen before; when the hand-written bank runs
+    out, the model writes more about that topic only, and they are kept here so they are reused across learners
+    and stay the same for the result review."""
+    __tablename__ = "bank_questions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    concept_id: Mapped[str] = mapped_column(String(80), index=True)
+    prompt: Mapped[str] = mapped_column(Text)
+    options: Mapped[list] = mapped_column(JSON)
+    answer: Mapped[int] = mapped_column(Integer)
+    explanation: Mapped[str] = mapped_column(Text, default="")
+    difficulty: Mapped[int] = mapped_column(Integer, default=1)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

@@ -221,7 +221,8 @@ test("student: asking the chatbot in a topic check makes it practice, with an an
   // answer every multiple-choice question; a coding task is left for the finish warning
   for (let n = 0; n < 8; n++) {
     const option = page.getByRole("radio").first();
-    if (!(await option.isVisible()) || !(await option.isEnabled())) break;
+    // stop on a coding task, or when every question is answered (the page stays on an answered one)
+    if (!(await option.isVisible()) || (await option.getAttribute("aria-checked")) === "true") break;
     await option.click();
     await page.getByTestId("check-submit").click();
     await page.waitForTimeout(300);

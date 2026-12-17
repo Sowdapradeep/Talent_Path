@@ -9,7 +9,7 @@ from datetime import timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core import assessment, catalog, help_review, mastery, policy, xapi
+from app.core import assessment, catalog, help_review, mastery, policy, question_bank, xapi
 from app.core import knowledge_graph as kg
 from app.core import roadmap as roadmaps
 from app.core.code_runner import CodeRunner, run_tests
@@ -64,22 +64,33 @@ def section_concepts(db: Session, item: RoadmapItem) -> list[str]:
     return list(dict.fromkeys(section))
 
 
-def _used(db: Session, user_id: int, item_id: int) -> set[str]:
-    """Questions this learner already saw in earlier attempts at the same item: a retake asks new ones."""
+def _used(db: Session, user_id: int) -> set[str]:
+    """Every question this learner has already been asked, in any topic check, checkpoint or the diagnostic:
+    a new check asks new ones."""
     used: set[str] = set()
     for s in db.scalars(select(AssessmentSession).where(AssessmentSession.user_id == user_id,
-                                                        AssessmentSession.kind == KIND)):
-        if s.state.get("item_id") == item_id:
-            used |= set(s.state.get("questions", []))
+                                                        AssessmentSession.kind.in_((KIND, "diagnostic")))):
+        used |= set(s.state.get("questions", [])) | set(s.state.get("asked_items", []))
     return used
 
 
 def _candidates(db: Session, concept_id: str) -> list[str]:
-    """Question ids for a topic, best first: authored, then "why do we use it", then the generated statement."""
-    out = [q["id"] for q in catalog.questions_for(concept_id)]
+    """Question ids for a topic, best first: hand-written, then AI-written on this topic, then the two built
+    from short texts ("why do we use it", the true statement), whose wrong options come from other topics."""
+    out = [q["id"] for q in catalog.questions_for(concept_id)] + question_bank.ids_for(db, concept_id)
     if catalog.why(concept_id):
         out.append(f"why.{concept_id}")
     return out + [f"gen.{concept_id}"]
+
+
+def _fresh_count(db: Session, concept_id: str, used: set[str]) -> int:
+    return sum(1 for q in _candidates(db, concept_id)[:-1] if q not in used and not q.startswith("why."))
+
+
+def _top_up(db: Session, llm, concepts: list[str], need: int, used: set[str]) -> None:
+    """Have the AI write more questions on topics that have fewer than `need` unseen good ones."""
+    wanted = {c: need - _fresh_count(db, c, used) for c in concepts}
+    question_bank.top_up(db, llm, wanted)
 
 
 def _pick(db: Session, concept_id: str, used: set[str], taken: list[str]) -> str | None:
@@ -95,31 +106,37 @@ def _code_tasks(concepts: list[str], used: set[str], limit: int) -> list[str]:
     return (fresh + [t for t in tasks if t in used])[:limit]
 
 
-def _questions(db: Session, item: RoadmapItem, used: set[str] = frozenset()) -> tuple[list[str], list[str]]:
+def _questions(db: Session, item: RoadmapItem, used: set[str] = frozenset(), llm=None) -> tuple[list[str], list[str]]:
     """(concepts, question ids). A section checkpoint: questions spread over the section's topics (about six),
-    plus one or two coding tasks when the stack runs in the browser. A topic: its own questions, padded with what
-    it builds on, plus a coding task. A retake prefers questions not seen before."""
+    plus one or two coding tasks when the stack runs in the browser. A topic: questions on the topic itself, plus
+    a coding task; what it builds on fills in only if there are too few. Questions the learner has seen before
+    are asked again only when nothing new can be found (the AI writes new ones when a model is available)."""
     if item.kind == "checkpoint":
         concepts = section_concepts(db, item)
         if not concepts:  # old roadmap, or the topics were covered by the diagnostic
             rows = roadmaps.items(db, db.get(Roadmap, item.roadmap_id))
             concepts = list(dict.fromkeys(r.concept_id for r in rows if r.concept_id and r.technology_id == item.technology_id))
             concepts = concepts or [c.id for c in catalog.concepts_of(db, item.technology_id)]
+        per_topic = max(1, -(-policy.CHECK_MAX_QUESTIONS // max(1, len(concepts))))
+        _top_up(db, llm, concepts[:question_bank.MAX_TOPICS_PER_CALL], per_topic, used)
         qids: list[str] = []
-        for _round in range(3):  # one per topic, then a second, until the check is full
-            for c in concepts:
-                if len(qids) >= policy.CHECK_MAX_QUESTIONS:
-                    break
-                q = _pick(db, c, used, qids)
-                if q and (_round == 0 or q not in used):
-                    qids.append(q)
+        # new questions first, spread over the topics (one per topic, then a second ...); only if the check is
+        # still not full, questions seen before, again spread over the topics
+        for allow_seen in (False, True):
+            for _round in range(3):
+                for c in concepts:
+                    if len(qids) >= policy.CHECK_MAX_QUESTIONS:
+                        break
+                    q = _pick(db, c, used, qids)
+                    if q and (allow_seen or q not in used):
+                        qids.append(q)
         return concepts, qids + _code_tasks(concepts, used, policy.CHECKPOINT_CODE_TASKS)
     c = item.concept_id
     concepts = [c]
-    # the topic's own questions, unseen ones first; a retake stays full-size by reusing seen ones last
+    _top_up(db, llm, [c], policy.CHECK_OWN_QUESTIONS, used)
     own = _candidates(db, c)
     qids = ([q for q in own if q not in used] + [q for q in own if q in used])[:policy.CHECK_OWN_QUESTIONS]
-    # few questions on this topic: add what it builds on, so the check is never a coin toss
+    # still too few on this topic: add what it builds on, so the check is never a coin toss
     g = kg.graph(db)
     for u, _, d in g.in_edges(f"concept:{c}", data=True):
         if len(qids) >= policy.CHECK_MIN_QUESTIONS:
@@ -143,7 +160,8 @@ def _public(db: Session, qid: str) -> dict:
     return assessment.public_item(_get(db, qid))
 
 
-def start(db: Session, user: User, item_id: int | None = None, concept_id: str | None = None) -> AssessmentSession:
+def start(db: Session, user: User, item_id: int | None = None, concept_id: str | None = None,
+          llm=None) -> AssessmentSession:
     if access_assessment_open(db, user):
         raise Forbidden("Finish your independent assessment first", code="assessment_mode_active")
     item = _item_for(db, user, item_id, concept_id)
@@ -156,7 +174,7 @@ def start(db: Session, user: User, item_id: int | None = None, concept_id: str |
         if current.state["item_id"] == item.id:
             return current
         raise Conflict("Finish your open topic check first", code="check_open")
-    concepts, qids = _questions(db, item, _used(db, user.id, item.id))
+    concepts, qids = _questions(db, item, _used(db, user.id), llm)
     s = AssessmentSession(user_id=user.id, technology_id=item.technology_id, kind=KIND,
                           state={"item_id": item.id, "title": item.title, "concepts": concepts, "questions": qids,
                                  "answers": {}, "doubts": []})
@@ -177,13 +195,29 @@ def _own_open(s: AssessmentSession, user: User) -> None:
         raise Conflict("This check is finished")
 
 
+def _coding(db: Session, s: AssessmentSession, qid: str) -> dict:
+    if qid not in s.state["questions"]:
+        raise Invalid("Question is not part of this check")
+    q = _get(db, qid)
+    if q["type"] != "coding":
+        raise Invalid("Only coding tasks can be run")
+    return q
+
+
+def try_code(db: Session, user: User, s: AssessmentSession, qid: str, code: str, runner: CodeRunner) -> dict:
+    """Run the code against the visible examples only, to see the output. Nothing is saved or scored."""
+    _own_open(s, user)
+    q = _coding(db, s, qid)
+    return run_tests(runner, q["problem"], code, include_hidden=False).public()
+
+
 def answer(db: Session, user: User, s: AssessmentSession, qid: str, choice: int | None, code: str | None,
            runner: CodeRunner | None) -> dict:
+    """Save (or change) the answer to one question. It can be changed until the check is finished; the score is
+    kept on the server and shown only in the result."""
     _own_open(s, user)
     if qid not in s.state["questions"]:
         raise Invalid("Question is not part of this check")
-    if qid in s.state["answers"]:
-        raise Conflict("Already answered")
     q = _get(db, qid)
     if q["type"] == "coding":
         if code is None or runner is None:
@@ -194,18 +228,29 @@ def answer(db: Session, user: User, s: AssessmentSession, qid: str, choice: int 
     else:
         if choice is None:
             raise Invalid("Choose an option")
+        if not 0 <= int(choice) < len(q["options"]):
+            raise Invalid("Choose one of the options")
         score = 1.0 if int(choice) == int(q["answer"]) else 0.0
         given = {"choice": int(choice)}
     helped = any(d["item_id"] == qid for d in help_review.doubts(s))
     s.state = {**s.state, "answers": {**s.state["answers"], qid: {**given, "score": round(score, 3), "helped": helped}}}
-    # an answer given after asking the chatbot is not evidence of mastery
-    xapi.record(db, user_id=user.id, verb="answered", source="quiz" if helped else KIND, concept_id=q["concept"],
-                score=score,
-                mode="check", detail={"check_id": s.id, "item_id": qid, "helped": helped})
-    mastery.recompute(db, user.id, q["concept"])
     db.flush()
     # no correctness feedback until the end: this is a check, not practice
     return {"answered": len(s.state["answers"]), "total": len(s.state["questions"])}
+
+
+def _record(db: Session, user: User, s: AssessmentSession) -> None:
+    """Evidence for every final answer, once, when the check is finished."""
+    concepts = set()
+    for qid, a in s.state["answers"].items():
+        q = _get(db, qid)
+        # an answer given after asking the chatbot is not evidence of mastery
+        xapi.record(db, user_id=user.id, verb="answered", source="quiz" if a["helped"] else KIND,
+                    concept_id=q["concept"], score=a["score"], mode="check",
+                    detail={"check_id": s.id, "item_id": qid, "helped": a["helped"]})
+        concepts.add(q["concept"])
+    for c in sorted(concepts):
+        mastery.recompute(db, user.id, c)
 
 
 def help_request(db: Session, user: User, s: AssessmentSession, qid: str, message: str, llm) -> dict:
@@ -218,6 +263,7 @@ def help_request(db: Session, user: User, s: AssessmentSession, qid: str, messag
 
 def finish(db: Session, user: User, s: AssessmentSession, llm) -> dict:
     _own_open(s, user)
+    _record(db, user, s)
     asked = {d["item_id"] for d in help_review.doubts(s)}
     rows = []
     for qid in s.state["questions"]:
@@ -264,7 +310,9 @@ def to_dict(db: Session, s: AssessmentSession) -> dict:
            "integrity": assessment.integrity_summary(s)}
     if s.status == "open":
         out |= {"questions": [_public(db, q) for q in s.state["questions"]],
-                "answered": list(s.state["answers"].keys()), "doubts": help_review.doubts(s)}
+                "answered": list(s.state["answers"].keys()), "doubts": help_review.doubts(s),
+                # your own saved answers (not whether they are right), so you can review and change them
+                "given": {k: {f: v[f] for f in ("choice", "code") if f in v} for k, v in s.state["answers"].items()}}
     else:
         out |= {"result": s.result}
     return out

@@ -48,8 +48,8 @@ components:
     section: "4.2"
     status: partial
     limitation: Coding items (in the diagnostic, at three levels, and in practical verification) run for the executable technologies, Python, JavaScript and Java; other technologies are assessed with option items only.
-    code: [backend/app/core/assessment.py, backend/app/data/questions.json, backend/app/data/problems.json, frontend/src/pages/DiagnosticPage.tsx, frontend/src/pages/AssessmentPage.tsx, frontend/src/components/Proctor.tsx, frontend/src/components/QuestionText.tsx, backend/app/core/topic_check.py, backend/app/core/help_review.py, backend/app/api/routes/checks.py, frontend/src/pages/CheckPage.tsx, frontend/src/lib/languages.tsx]
-    tests: [backend/tests/test_learning_journey.py, backend/tests/test_verification_flow.py, backend/tests/test_diagnostic_coding.py, backend/tests/test_proctoring.py, backend/tests/test_topic_checks.py, backend/tests/test_java.py, backend/tests/test_bughunt_logic_viva.py, backend/tests/test_bughunt_logic_catalog_ai.py, frontend/e2e/journeys.spec.ts]
+    code: [backend/app/core/assessment.py, backend/app/data/questions.json, backend/app/data/problems.json, frontend/src/pages/DiagnosticPage.tsx, frontend/src/pages/AssessmentPage.tsx, frontend/src/components/Proctor.tsx, frontend/src/components/QuestionText.tsx, backend/app/core/topic_check.py, backend/app/core/question_bank.py, backend/app/core/help_review.py, backend/app/api/routes/checks.py, frontend/src/pages/CheckPage.tsx, frontend/src/lib/languages.tsx]
+    tests: [backend/tests/test_learning_journey.py, backend/tests/test_verification_flow.py, backend/tests/test_diagnostic_coding.py, backend/tests/test_proctoring.py, backend/tests/test_topic_checks.py, backend/tests/test_question_bank.py, backend/tests/test_java.py, backend/tests/test_bughunt_logic_viva.py, backend/tests/test_bughunt_logic_catalog_ai.py, frontend/e2e/journeys.spec.ts]
   - id: C08
     name: Gap analysis
     section: "4.2"

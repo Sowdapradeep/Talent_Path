@@ -170,6 +170,9 @@ def get_item(db: Session, qid: str) -> dict:
         if p["pool"] != "diagnostic":
             raise NotFound(f"Unknown diagnostic item {qid}")
         return coding_item(p)
+    if qid.startswith("bank."):
+        from app.core import question_bank
+        return question_bank.get(db, qid)
     if qid.startswith("gen."):
         return generate_item(db, catalog.get_concept(db, qid[4:]))
     if qid.startswith("out."):
