@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ChevronRight, Copy, Download, Eye, KeyRound, Mail, Upload, UserX, UserCheck, Users, X } from "lucide-react";
+import { ChevronRight, Copy, Download, Eye, KeyRound, Mail, Search, Upload, UserX, UserCheck, Users, X } from "lucide-react";
 import { PageHeader, pageBody } from "@/components/Layout";
 import { Button } from "@/components/ui/button";
 import { Badge, Card, CardBody, CardHeader, Empty, ErrorNote, Field, Input, Select, Spinner, Textarea } from "@/components/ui/primitives";
@@ -187,6 +187,17 @@ export default function PeoplePage({ view = "invite" }: { view?: PeopleView }) {
   useEffect(() => { void load(); }, [load]);
 
   const collegeName = useMemo(() => new Map(colleges.map((c) => [c.id, c.name])), [colleges]);
+
+  // ---- search the people list: name, email, role or college; admins and managers can also pick a role ----
+  const [query, setQuery] = useState("");
+  const [roleFilter, setRoleFilter] = useState("");
+  const peopleRoles = useMemo(() => [...new Set((people ?? []).map((p) => p.role))].sort(), [people]);
+  const matching = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return (people ?? []).filter((p) => (!roleFilter || p.role === roleFilter) && (!q || [p.name, p.email, ROLE_LABEL[p.role] ?? p.role,
+      p.college_id ? collegeName.get(p.college_id) : "", ...p.manager_college_ids.map((id) => collegeName.get(id))]
+      .some((v) => String(v ?? "").toLowerCase().includes(q))));
+  }, [people, query, roleFilter, collegeName]);
 
   // ---- invite form ----
   const [email, setEmail] = useState("");
@@ -412,12 +423,32 @@ export default function PeoplePage({ view = "invite" }: { view?: PeopleView }) {
       {view === "people" && <Card>
         <CardHeader title={who === "admin" ? "People" : who === "manager" ? "Associates & mentors" : "My students"} subtitle="Select a person (or View profile) to open their profile. Create a password reset link, or remove and give back access." />
         <CardBody>
-          {people === null ? <Spinner /> : people.length === 0 ? <Empty>No one has joined yet.</Empty> : (
+          {people !== null && people.length > 0 && (
+            <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center">
+              <div className="relative flex-1 sm:max-w-sm">
+                <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden />
+                <Input type="search" className="pl-8" value={query} onChange={(e) => setQuery(e.target.value)} data-testid="people-search"
+                       placeholder={who === "mentor" ? "Search name or email" : "Search name, email or college"}
+                       aria-label={who === "mentor" ? "Search your students" : "Search people"} />
+              </div>
+              {peopleRoles.length > 1 && (
+                <Select aria-label="Filter by role" className="sm:w-44" value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)}>
+                  <option value="">All roles</option>
+                  {peopleRoles.map((r) => <option key={r} value={r}>{ROLE_LABEL[r] ?? r}</option>)}
+                </Select>
+              )}
+              <span className="text-xs text-slate-500" aria-live="polite">{matching.length} of {people.length} shown</span>
+            </div>
+          )}
+          {people === null ? <Spinner /> : people.length === 0 ? <Empty>No one has joined yet.</Empty> : matching.length === 0 ? (
+            <Empty action={<Button variant="outline" size="sm" onClick={() => { setQuery(""); setRoleFilter(""); }}>Clear search</Button>}>
+              No one matches “{query.trim() || ROLE_LABEL[roleFilter] || roleFilter}”.</Empty>
+          ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead className="text-xs uppercase text-slate-500"><tr><th className="py-2 pr-3">Name</th><th className="hidden pr-3 sm:table-cell">Role</th><th className="hidden pr-3 sm:table-cell">College</th><th className="hidden pr-3 sm:table-cell">Access</th><th className="hidden sm:table-cell" /></tr></thead>
                 <tbody className="divide-y divide-slate-100">
-                  {people.map((p) => (
+                  {matching.map((p) => (
                     <tr key={p.id} data-testid="person-row"
                       className={`cursor-pointer hover:bg-brand-50/60 ${p.disabled ? "text-slate-400" : ""}`}
                       onClick={(e) => {

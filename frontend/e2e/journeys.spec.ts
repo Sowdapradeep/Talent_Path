@@ -506,3 +506,20 @@ test("tester: view as a student, report an issue with a marked-up screenshot, se
   await expect(page.getByTestId("query-screenshot")).toBeVisible();
   await expect(page.getByText("Viewing as: Student")).toBeVisible();
 });
+
+test("manager: search the people they manage", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByTestId("demo-manager").click();
+  await expect(page.getByText("Welcome,")).toBeVisible();
+  await page.goto("/people/directory");
+  const rows = page.getByTestId("person-row");
+  await expect(rows.first()).toBeVisible();
+  const all = await rows.count();
+  await page.getByTestId("people-search").fill("ravi");
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText("Ravi");
+  await page.getByTestId("people-search").fill("nobody-matches-this");
+  await expect(page.getByText(/No one matches/)).toBeVisible();
+  await page.getByRole("button", { name: "Clear search" }).click();
+  await expect(rows).toHaveCount(all);
+});
