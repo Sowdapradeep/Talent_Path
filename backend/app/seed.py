@@ -47,6 +47,7 @@ def seed(db: Session) -> dict:
              year_of_study=2, interests=["AI"], career_goal="AI Engineer"),
     ]
     user("mentor@demo.talentpath.dev", "Prof. Kumar (synthetic mentor)", "mentor", college_id=c1.id, department="CSE")
+    user("tester@demo.talentpath.dev", "Tia (synthetic tester)", "tester")
     user("mentor2@demo.talentpath.dev", "Prof. Latha (synthetic mentor)", "mentor", college_id=c2.id,
          department="ECE")
     manager = user("manager@demo.talentpath.dev", "Meera (synthetic manager)", "manager",

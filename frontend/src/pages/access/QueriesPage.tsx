@@ -5,7 +5,7 @@ import { PageHeader, pageBody } from "@/components/Layout";
 import { Button } from "@/components/ui/button";
 import { Badge, Card, CardBody, CardHeader, Empty, ErrorNote, Field, Input, Select, Spinner, Tabs, Textarea } from "@/components/ui/primitives";
 import { useToast } from "@/components/toast";
-import { api } from "@/lib/api";
+import { api, tokenStore } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { utcDate } from "@/lib/utils";
 
@@ -13,7 +13,7 @@ type Status = "open" | "answered" | "resolved";
 type Summary = { id: number; subject: string; category: string; status: Status; created_at: string; updated_at: string;
   messages: number; user: { id: number; name: string; email: string; role: string } | null };
 type Detail = Summary & { thread: { id: number; body: string; created_at: string; from_admin: boolean;
-  author: { id: number; name: string; role: string } | null }[] };
+  author: { id: number; name: string; role: string } | null }[]; attachments: { id: number }[] };
 
 const STATUS_TONE = { open: "amber", answered: "blue", resolved: "green" } as const;
 const STATUS_TEXT = { open: "Waiting for reply", answered: "Answered", resolved: "Resolved" } as const;
@@ -22,6 +22,30 @@ const CATEGORIES = [
   { id: "assessment", label: "Assessment and viva" }, { id: "technical", label: "Something is not working" },
   { id: "other", label: "Other" },
 ];
+const LABELS: Record<string, string> = { ...Object.fromEntries(CATEGORIES.map((c) => [c.id, c.label])), bug: "Issue report (testing)" };
+const label = (id: string) => LABELS[id] ?? id;
+
+/** A screenshot needs the sign-in header, so it is fetched and shown from a local copy. */
+function Screenshot({ queryId, id }: { queryId: number; id: number }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let local = "";
+    let live = true;
+    void fetch(`/api/queries/${queryId}/attachments/${id}`, { headers: { Authorization: `Bearer ${tokenStore.get() ?? ""}` } })
+      .then((r) => (r.ok ? r.blob() : Promise.reject(new Error(String(r.status)))))
+      .then((b) => { local = URL.createObjectURL(b); if (live) setUrl(local); })
+      .catch(() => live && setFailed(true));
+    return () => { live = false; if (local) URL.revokeObjectURL(local); };
+  }, [queryId, id]);
+  if (failed) return <p className="text-sm text-slate-500">The screenshot couldn't be loaded.</p>;
+  if (!url) return <Spinner />;
+  return (
+    <a href={url} target="_blank" rel="noreferrer" className="block" title="Open the full-size screenshot">
+      <img src={url} alt="Screenshot sent with this report" className="max-h-[60vh] w-full rounded-md border border-slate-200 object-contain" data-testid="query-screenshot" />
+    </a>
+  );
+}
 const when = (iso: string) => utcDate(iso).toLocaleString();
 
 /** Admins: every query, filtered by status. Everyone else: their own queries and a form to raise one. */
@@ -101,7 +125,7 @@ export default function QueriesPage() {
                         <div className="truncate font-medium text-slate-900">{q.subject}</div>
                         <div className="text-xs text-slate-500">
                           {isAdmin && q.user ? <>{q.user.name} · <span className="capitalize">{q.user.role}</span> · </> : null}
-                          {CATEGORIES.find((c) => c.id === q.category)?.label ?? q.category} · {q.messages} message{q.messages === 1 ? "" : "s"} · {when(q.updated_at)}
+                          {label(q.category)} · {q.messages} message{q.messages === 1 ? "" : "s"} · {when(q.updated_at)}
                         </div>
                       </div>
                       <Badge tone={STATUS_TONE[q.status]}>{STATUS_TEXT[q.status]}</Badge>
@@ -149,9 +173,15 @@ export function QueryDetailPage() {
   return (
     <>
       <PageHeader title={q.subject} back="/queries"
-        subtitle={`${CATEGORIES.find((c) => c.id === q.category)?.label ?? q.category}${isAdmin && q.user ? ` · from ${q.user.name} (${q.user.role}, ${q.user.email})` : ""}`}
+        subtitle={`${label(q.category)}${isAdmin && q.user ? ` · from ${q.user.name} (${q.user.role}, ${q.user.email})` : ""}`}
         action={<Badge tone={STATUS_TONE[q.status]}>{STATUS_TEXT[q.status]}</Badge>} />
     <div className={pageBody}>
+      {q.attachments?.length > 0 && (
+        <Card>
+          <CardHeader title={q.attachments.length === 1 ? "Screenshot" : "Screenshots"} />
+          <CardBody className="space-y-3">{q.attachments.map((a) => <Screenshot key={a.id} queryId={q.id} id={a.id} />)}</CardBody>
+        </Card>
+      )}
       <Card>
         <CardBody className="space-y-3">
           {q.thread.map((m) => (

@@ -28,6 +28,8 @@ CAPABILITIES: dict[str, set[str]] = {
                            "people.message"},
     # Virtusa administrators give access: colleges, managers, mentors, associates. They do not learn here.
     "admin": {"admin.manage", "catalog.review", "people.message"},
+    # Testers switch into test accounts ("View as") and report issues; their own account does nothing else.
+    "tester": {"test.report"},
 }
 
 
@@ -60,9 +62,18 @@ def visible_students(db: Session, viewer: User) -> Select:
     return select(User).where(User.role == "student", User.college_id.in_(colleges or {-1}))
 
 
+def associates(db: Session, viewer: User) -> Select:
+    """Associates the viewer may see: real ones for real people, the tester's sample ones for a test account."""
+    from app.core import testing
+    return select(User).where(User.role == "associate", testing.scope(db, viewer, User.id))
+
+
 def can_view_user(db: Session, viewer: User, target: User) -> bool:
     if viewer.id == target.id:
         return True
+    from app.core import testing
+    if not testing.same_world(db, viewer, target):
+        return False
     if target.role == "student" and can(viewer, "college.monitor"):
         return target.college_id in granted_college_ids(db, viewer)
     if target.role == "associate" and can(viewer, "associates.monitor"):

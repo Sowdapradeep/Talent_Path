@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { api, tokenStore, UNAUTHORIZED_EVENT, type User } from "./api";
+import { api, testerTokenStore, tokenStore, UNAUTHORIZED_EVENT, type User } from "./api";
 
 interface AuthState {
   user: User | null;
@@ -8,6 +8,10 @@ interface AuthState {
   signInWith: (token: string, user: User) => void;
   logout: () => void;
   refresh: () => Promise<void>;
+  /** A tester, or a tester viewing as a test account: shows the View as switch and the Report issue button. */
+  testerMode: boolean;
+  viewAs: (role: string) => Promise<void>;
+  backToTester: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthState | null>(null);
@@ -44,21 +48,42 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = async (email: string, password: string) => {
     const res = await api<{ token: string; user: User }>("/api/auth/login", { method: "POST", json: { email, password } });
+    testerTokenStore.clear();
     tokenStore.set(res.token);
     setUser(res.user);
   };
 
   const signInWith = (token: string, u: User) => {
+    testerTokenStore.clear();
     tokenStore.set(token);
     setUser(u);
   };
 
   const logout = () => {
     tokenStore.clear();
+    testerTokenStore.clear();
     setUser(null);
   };
 
-  return <AuthContext.Provider value={{ user, loading, login, signInWith, logout, refresh }}>{children}</AuthContext.Provider>;
+  const testerMode = !!user && (user.role === "tester" || !!testerTokenStore.get());
+
+  const viewAs = async (role: string) => {
+    const res = await api<{ token: string; user: User }>("/api/testing/view-as", { method: "POST", json: { role } });
+    if (user?.role === "tester") testerTokenStore.set(tokenStore.get() ?? "");
+    tokenStore.set(res.token);
+    setUser(res.user);
+  };
+
+  const backToTester = async () => {
+    const own = testerTokenStore.get();
+    if (!own) return;
+    tokenStore.set(own);
+    testerTokenStore.clear();
+    setUser(await api<User>("/api/me"));
+  };
+
+  return <AuthContext.Provider value={{ user, loading, login, signInWith, logout, refresh, testerMode, viewAs, backToTester }}>
+    {children}</AuthContext.Provider>;
 }
 
 export function useAuth() {

@@ -16,6 +16,7 @@ const ResetPage = lazyPage(() => import("@/pages/access/ResetPage"));
 const PrivacyPage = lazyPage(() => import("@/pages/access/PrivacyPage"));
 const PeoplePage = lazyPage(() => import("@/pages/access/PeoplePage"));
 const PersonPage = lazyPage(() => import("@/pages/access/PersonPage"));
+const TestingPage = lazyPage(() => import("@/pages/TestingPage"));
 const QueriesPage = lazyPage(() => import("@/pages/access/QueriesPage"));
 const CatalogReviewPage = lazyPage(() => import("@/pages/access/CatalogReviewPage"));
 const MessagesPage = lazyPage(() => import("@/pages/access/MessagesPage"));
@@ -140,10 +141,12 @@ function Splash({ children }: { children: ReactNode }) {
   return done ? <>{children}</> : <BrandLoader />;
 }
 
-/** Administrators manage access and do not learn here, so their home is People & access. */
+/** Administrators manage access and do not learn here, so their home is People & access; a tester's is Testing. */
 function Home() {
   const { user } = useAuth();
-  return user?.role === "admin" ? <Navigate to="/people" replace /> : <DashboardPage />;
+  if (user?.role === "admin") return <Navigate to="/people" replace />;
+  if (user?.role === "tester") return <Navigate to="/testing" replace />;
+  return <DashboardPage />;
 }
 
 createRoot(document.getElementById("root")!).render(
@@ -166,6 +169,7 @@ createRoot(document.getElementById("root")!).render(
               <Route path="people/:id" element={s(<PersonPage />)} />
               <Route path="profile" element={s(<PersonPage />)} />
               <Route path="queries" element={s(<QueriesPage />)} />
+              <Route path="testing" element={s(<TestingPage />)} />
               <Route path="catalog-review" element={s(<CatalogReviewPage />)} />
               <Route path="messages" element={s(<MessagesPage />)} />
               <Route path="messages/send" element={s(<SendMessagePage />)} />

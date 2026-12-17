@@ -105,7 +105,7 @@ def compare_colleges(db: Session, manager: User) -> list[dict]:
 
 def workforce(db: Session, manager: User) -> dict:
     access.require(manager, "workforce.analytics")
-    associates = list(db.scalars(select(User).where(User.role == "associate")))
+    associates = list(db.scalars(access.associates(db, manager)))
     techs = {t.id: t.name for t in db.scalars(select(Technology))}
     supply: dict[str, Counter] = defaultdict(Counter)
     for a in associates:
@@ -131,7 +131,7 @@ def workforce(db: Session, manager: User) -> dict:
 def associate_summaries(db: Session, manager: User) -> list[dict]:
     access.require(manager, "associates.monitor")
     out = []
-    for a in db.scalars(select(User).where(User.role == "associate").order_by(User.name)):
+    for a in db.scalars(access.associates(db, manager).order_by(User.name)):
         s = student_summary(db, a)
         s.update({"employee_id": a.employee_id, "skill_cluster": a.skill_cluster, "bench_days": a.bench_days,
                   "current_project": a.current_project, "current_location": a.current_location})

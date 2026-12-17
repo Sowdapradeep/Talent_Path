@@ -1,7 +1,7 @@
 """Help desk endpoints: users raise queries and follow the conversation; administrators answer them."""
 from __future__ import annotations
 
-from fastapi import APIRouter, BackgroundTasks, Depends
+from fastapi import APIRouter, BackgroundTasks, Depends, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -50,6 +50,12 @@ def list_queries(status: str | None = None, user: User = Depends(current_user), 
 @router.get("/{query_id}")
 def get_query(query_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
     return queries.detail(db, queries.get(db, user, query_id))
+
+
+@router.get("/{query_id}/attachments/{attachment_id}")
+def get_attachment(query_id: int, attachment_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    a = queries.attachment(db, user, query_id, attachment_id)
+    return Response(a.data, media_type=a.content_type, headers={"Cache-Control": "private, max-age=3600"})
 
 
 @router.post("/{query_id}/messages")

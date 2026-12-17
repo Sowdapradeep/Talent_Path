@@ -161,7 +161,7 @@ const TITLES: Record<PeopleView, Record<Who, [string, string]>> = {
             manager: ["Associates & mentors", "Associates, and mentors of your colleges: create a password reset link, or remove and give back access."],
             mentor: ["My students", "Create a password reset link for a student, or remove and give back access."] },
 };
-const ROLE_LABEL: Record<string, string> = { mentor: "Mentor", associate: "Associate", manager: "Manager", admin: "Administrator", student: "Student" };
+const ROLE_LABEL: Record<string, string> = { mentor: "Mentor", associate: "Associate", manager: "Manager", admin: "Administrator", student: "Student", tester: "Tester" };
 
 export default function PeoplePage({ view = "invite" }: { view?: PeopleView }) {
   const { user } = useAuth();

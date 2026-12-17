@@ -17,7 +17,7 @@ from app.agents.runtime import AgentRuntime
 from app.ai.llm import LLMProvider
 from app.api import mcp, ws
 from app.api.routes import (admin, agents, assessment, auth, catalog_requests, checks, learning, manager, mentor, messages,
-                            queries,
+                            queries, testing,
                             studio)
 from app.config import settings
 from app.core.code_runner import default_runner
@@ -89,7 +89,7 @@ def create_app(session_factory: sessionmaker | None = None, llm: LLMProvider | N
         return {"status": "ok", "version": os.getenv("TALENTPATH_VERSION", "dev"), "env": settings.env, "llm": rt.llm.name, "event_bus": type(rt.bus).__name__,
                 "code_runner": settings.code_runner, "agents": list(rt.agents)}
 
-    for r in (auth.router, admin.router, queries.router, messages.router, catalog_requests.router, learning.router, studio.router, checks.router, assessment.router, mentor.router, manager.router,
+    for r in (auth.router, admin.router, queries.router, testing.router, messages.router, catalog_requests.router, learning.router, studio.router, checks.router, assessment.router, mentor.router, manager.router,
               agents.router, mcp.router, ws.router):
         app.include_router(r)
     return app

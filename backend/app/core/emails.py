@@ -30,6 +30,11 @@ ROLE_INTRO = {
               ["Add colleges and invite managers, mentors and associates.",
                "Manage access: resend invites, create password reset links and remove access when needed.",
                "Answer queries from TalentPath users in the Help desk."]),
+    "tester": ("a Tester",
+               ["Switch between the Student, Associate, Mentor and Manager views, each with its own test data.",
+                "Use every screen the way real users will, on a computer and on a phone.",
+                "Report a problem in two clicks: a screenshot is taken for you, you mark the problem on it and describe it.",
+                "Follow each report's answer and status in Help & queries."]),
 }
 
 ABOUT = ("TalentPath is Virtusa's learning platform. It finds what you already know, "
@@ -66,7 +71,7 @@ def password_reset(link: str) -> tuple[str, str]:
 
 
 ROLE_WORD = {"student": "A student", "associate": "An associate", "mentor": "A mentor", "manager": "A manager",
-             "admin": "An administrator"}
+             "admin": "An administrator", "tester": "A tester"}
 
 
 def message(role: str, subject: str, body: str, link: str) -> tuple[str, str]:

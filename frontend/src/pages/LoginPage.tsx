@@ -11,6 +11,7 @@ const DEMO = [
   { email: "mentor@demo.talentpath.dev", label: "Mentor", hint: "Own-college monitoring" },
   { email: "associate@demo.talentpath.dev", label: "Associate", hint: "20 bench days" },
   { email: "manager@demo.talentpath.dev", label: "Manager", hint: "Academic + workforce + projects" },
+  { email: "tester@demo.talentpath.dev", label: "Tester", hint: "View as any role, report issues" },
 ];
 
 const POINTS = [

@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
-  ArrowLeft, Award, BookOpenText, Inbox, Send, UserRoundSearch, Bot, BriefcaseBusiness, ClipboardCheck, House, Layers, MessageCircleQuestion, Route, WandSparkles, Bell, BookOpen, Briefcase, Building2, ChevronsLeft, ChevronsRight, GraduationCap, LifeBuoy, LogOut, Mail, Menu, Moon, Search, Sun, Target, UserPlus, Users, X, type LucideIcon,
+  ArrowLeft, Award, FlaskConical, BookOpenText, Inbox, Send, UserRoundSearch, Bot, BriefcaseBusiness, ClipboardCheck, House, Layers, MessageCircleQuestion, Route, WandSparkles, Bell, BookOpen, Briefcase, Building2, ChevronsLeft, ChevronsRight, GraduationCap, LifeBuoy, LogOut, Mail, Menu, Moon, Search, Sun, Target, UserPlus, Users, X, type LucideIcon,
 } from "lucide-react";
 import { SearchPalette, type SearchTarget } from "@/components/SearchPalette";
+import { ReportIssue } from "@/components/testing/ReportIssue";
+import { TesterBar } from "@/components/testing/TesterBar";
 import { tokenStore, type User } from "@/lib/api";
 import { useApi, useAuth } from "@/lib/auth";
 import { useTheme, type ThemeChoice } from "@/lib/theme";
@@ -98,6 +100,11 @@ function modesFor(user: User): Mode[] {
         items: [{ to: "/catalog-review", label: "AI-created items", icon: WandSparkles }] },
     ];
   }
+  if (user.role === "tester") {
+    return [{ id: "testing", label: "Testing", home: "/testing", icon: FlaskConical, prefixes: ["/testing", "/queries"],
+      items: [{ to: "/testing", label: "Choose a view", icon: FlaskConical },
+              { to: "/queries", label: "My reports", icon: MessageCircleQuestion }] }];
+  }
   if (user.role === "mentor") {
     return [personal, { id: "college", label: "College monitoring", home: "/college", icon: Building2, prefixes: ["/college", "/people", ...REACH_PREFIXES],
       items: [{ to: "/college", label: "College overview", icon: Building2, end: true },
@@ -128,13 +135,14 @@ const THEME_NEXT: Record<ThemeChoice, ThemeChoice> = { light: "dark", dark: "lig
 const THEME_ICON: Record<ThemeChoice, LucideIcon> = { light: Moon, dark: Sun };
 
 export function Layout() {
-  const { user, logout } = useAuth();
+  const { user, logout, testerMode } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const notes = useNotifications();
   const theme = useTheme();
-  const goals = useApi<any[]>(user ? "/api/goals" : null, [location.pathname]);
-  const unreadMessages = useApi<{ unread: number }>(user && user.role !== "admin" ? "/api/messages/unread" : null, [location.pathname]);
+  const learner = !!user && user.role !== "admin" && user.role !== "tester";
+  const goals = useApi<any[]>(learner ? "/api/goals" : null, [location.pathname]);
+  const unreadMessages = useApi<{ unread: number }>(learner ? "/api/messages/unread" : null, [location.pathname]);
   const unread = unreadMessages.data?.unread ?? 0;
   const [drawer, setDrawer] = useState(false);
   const [bell, setBell] = useState(false);
@@ -369,14 +377,16 @@ export function Layout() {
           {themeButton}
           {!drawer && bellButton("right-0 mt-2")}
         </header>
+        <TesterBar />
         <main id="main" className="min-h-0 flex-1 overflow-auto" tabIndex={-1}>
           <Outlet />
         </main>
       </div>
 
-      <SearchPalette open={search} onClose={() => setSearch(false)} pages={pages} learning={user.role !== "admin"} />
+      <SearchPalette open={search} onClose={() => setSearch(false)} pages={pages} learning={learner} />
+      <ReportIssue />
 
-      <div className="pointer-events-none fixed right-4 top-16 z-50 flex w-[min(24rem,calc(100vw-2rem))] flex-col gap-2 sm:bottom-4 sm:top-auto [&>*:not(:first-child)]:hidden sm:[&>*:not(:first-child)]:flex" aria-live="polite">
+      <div className={cn("pointer-events-none fixed right-4 top-16 z-50 flex w-[min(24rem,calc(100vw-2rem))] flex-col gap-2 sm:top-auto [&>*:not(:first-child)]:hidden sm:[&>*:not(:first-child)]:flex", testerMode ? "sm:bottom-20" : "sm:bottom-4")} aria-live="polite">
         {notes.toasts.map((n) => (
           <div key={n.id} className="pointer-events-auto flex items-start gap-3 rounded-lg border border-slate-200 bg-surface p-2.5 text-sm shadow-lg sm:p-3">
             <Bell size={16} className="mt-0.5 shrink-0 text-brand-600" aria-hidden />

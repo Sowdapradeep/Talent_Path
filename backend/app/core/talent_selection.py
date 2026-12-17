@@ -69,7 +69,7 @@ def rank_candidates(db: Session, manager: User, project: Project) -> list[dict]:
     access.require(manager, "project.compare")
     reqs = requirements(db, project)
     out = []
-    for u in db.scalars(select(User).where(User.role == "associate")):
+    for u in db.scalars(access.associates(db, manager)):
         verified = latest_verified(db, u.id)
         claims = claimed_levels(db, u.id)
         rows, met = [], 0
@@ -111,7 +111,7 @@ def select_candidates(db: Session, manager: User, project: Project, user_ids: li
     access.require(manager, "project.select")
     if project.manager_id != manager.id:
         raise NotFound("Project not found")
-    associates = set(db.scalars(select(User.id).where(User.role == "associate", User.id.in_(user_ids))))
+    associates = {u.id for u in db.scalars(access.associates(db, manager).where(User.id.in_(user_ids)))}
     if associates != set(user_ids):
         raise Invalid("Only associates can be selected")
     project.selected_user_ids = list(user_ids)

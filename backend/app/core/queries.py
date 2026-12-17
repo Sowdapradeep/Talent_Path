@@ -8,9 +8,9 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import Forbidden, Invalid, NotFound
-from app.db.models import SupportMessage, SupportQuery, User, utcnow
+from app.db.models import SupportAttachment, SupportMessage, SupportQuery, User, utcnow
 
-CATEGORIES = ("account", "learning", "assessment", "technical", "other")
+CATEGORIES = ("account", "learning", "assessment", "technical", "other", "bug")
 STATUSES = ("open", "answered", "resolved")
 
 
@@ -23,7 +23,14 @@ def _clean(text: str, limit: int, what: str) -> str:
     return text
 
 
+def _owner(db: Session, user: User) -> User:
+    """A tester's test accounts raise and follow queries as the tester, so all reports stay in one list."""
+    from app.core import testing
+    return testing.tester_of(db, user) or user
+
+
 def create(db: Session, user: User, subject: str, body: str, category: str = "other") -> SupportQuery:
+    user = _owner(db, user)
     if user.role == "admin":
         raise Forbidden("Administrators answer queries; they do not raise them", code="capability_denied")
     if category not in CATEGORIES:
@@ -37,6 +44,7 @@ def create(db: Session, user: User, subject: str, body: str, category: str = "ot
 
 
 def get(db: Session, viewer: User, query_id: int) -> SupportQuery:
+    viewer = _owner(db, viewer)
     q = db.get(SupportQuery, query_id)
     if q is None or not (viewer.role == "admin" or q.user_id == viewer.id):
         raise NotFound("Query not found")
@@ -44,6 +52,7 @@ def get(db: Session, viewer: User, query_id: int) -> SupportQuery:
 
 
 def list_for(db: Session, viewer: User, status: str | None = None) -> list[SupportQuery]:
+    viewer = _owner(db, viewer)
     stmt = select(SupportQuery)
     if viewer.role != "admin":
         stmt = stmt.where(SupportQuery.user_id == viewer.id)
@@ -56,6 +65,7 @@ def list_for(db: Session, viewer: User, status: str | None = None) -> list[Suppo
 
 def reply(db: Session, viewer: User, query_id: int, body: str) -> SupportQuery:
     q = get(db, viewer, query_id)
+    viewer = _owner(db, viewer)
     db.add(SupportMessage(query_id=q.id, author_id=viewer.id, body=_clean(body, 5000, "Message")))
     q.status = "answered" if viewer.role == "admin" else "open"
     q.updated_at = utcnow()
@@ -65,6 +75,7 @@ def reply(db: Session, viewer: User, query_id: int, body: str) -> SupportQuery:
 
 def set_status(db: Session, viewer: User, query_id: int, status: str) -> SupportQuery:
     q = get(db, viewer, query_id)
+    viewer = _owner(db, viewer)
     if status not in STATUSES:
         raise Invalid("Unknown status")
     if viewer.role != "admin" and status != "resolved":
@@ -91,7 +102,16 @@ def detail(db: Session, q: SupportQuery) -> dict:
         out.append({"id": m.id, "body": m.body, "created_at": m.created_at.isoformat(),
                     "author": {"id": a.id, "name": a.name, "role": a.role} if a else None,
                     "from_admin": bool(a and a.role == "admin")})
-    return {**summary(db, q), "thread": out}
+    shots = db.scalars(select(SupportAttachment.id).where(SupportAttachment.query_id == q.id).order_by(SupportAttachment.id))
+    return {**summary(db, q), "thread": out, "attachments": [{"id": a} for a in shots]}
+
+
+def attachment(db: Session, viewer: User, query_id: int, attachment_id: int) -> SupportAttachment:
+    q = get(db, viewer, query_id)
+    a = db.get(SupportAttachment, attachment_id)
+    if a is None or a.query_id != q.id:
+        raise NotFound("Attachment not found")
+    return a
 
 
 def admin_emails(db: Session) -> list[str]:

@@ -24,7 +24,7 @@ from app.db.models import (AccountStatus, College, ConsentRecord, Invite, Manage
                            utcnow)
 
 PRIVACY_VERSION = "2026-12-15.3"
-ADMIN_INVITES = {"admin", "manager", "associate", "mentor", "student"}
+ADMIN_INVITES = {"admin", "manager", "associate", "mentor", "student", "tester"}
 MANAGER_INVITES = {"associate", "mentor"}
 
 
@@ -62,6 +62,9 @@ def can_manage(db: Session, viewer: User, target: User) -> bool:
         return False
     if viewer.role == "admin":
         return True
+    from app.core import testing
+    if not testing.same_world(db, viewer, target):
+        return False  # a tester's test accounts and real people never manage each other
     if viewer.role == "manager":
         return target.role == "associate" or (target.role == "mentor" and target.college_id in _granted(db, viewer))
     return viewer.role == "mentor" and target.role == "student" and target.college_id == viewer.college_id
@@ -75,7 +78,7 @@ def _require_manage(db: Session, viewer: User, target: User) -> None:
 def invite_scope(db: Session, viewer: User) -> dict:
     """Which roles the viewer may invite, and into which colleges (for the invite form)."""
     if viewer.role == "admin":
-        roles = ["manager", "associate", "mentor", "student", "admin"]
+        roles = ["manager", "associate", "mentor", "student", "admin", "tester"]
         colleges = list(db.scalars(select(College).order_by(College.name)))
     elif viewer.role == "manager":
         ids = _granted(db, viewer)
@@ -159,7 +162,7 @@ def create_invite(db: Session, inviter: User, email: str, role: str, college_id:
     email = email.strip().lower()
     if inviter.role == "admin":
         if role not in ADMIN_INVITES:
-            raise Invalid("Choose a role: manager, associate, mentor, student or administrator")
+            raise Invalid("Choose a role: manager, associate, mentor, student, administrator or tester")
     elif inviter.role == "manager":
         if role not in MANAGER_INVITES:
             raise Forbidden("Managers invite associates and mentors", code="capability_denied")
@@ -299,6 +302,7 @@ def revoke_invite(db: Session, viewer: User, invite_id: int) -> Invite:
 # ---------- people ----------
 
 def people_for(db: Session, viewer: User) -> list[User]:
+    from app.core import testing
     if viewer.role == "admin":
         q = select(User)
     elif viewer.role == "manager":
@@ -308,7 +312,7 @@ def people_for(db: Session, viewer: User) -> list[User]:
         q = select(User).where(User.role == "student", User.college_id == (viewer.college_id or -1))
     else:
         raise Forbidden("Only administrators, managers and mentors manage people", code="capability_denied")
-    return list(db.scalars(q.order_by(User.role, User.name)))
+    return list(db.scalars(q.where(testing.scope(db, viewer, User.id)).order_by(User.role, User.name)))
 
 
 def person_out(db: Session, u: User) -> dict:

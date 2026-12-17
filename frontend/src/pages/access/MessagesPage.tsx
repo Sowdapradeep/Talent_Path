@@ -14,7 +14,7 @@ type Sent = { id: number; kind: "message" | "nudge"; subject: string; body: stri
   recipients: number; read: number; to: string[] };
 type Person = { id: number; name: string; email: string; role: string; college_id: number | null };
 
-const ROLE = { admin: "Administrator", manager: "Manager", mentor: "Mentor", associate: "Associate", student: "Student" } as Record<string, string>;
+const ROLE = { admin: "Administrator", manager: "Manager", mentor: "Mentor", associate: "Associate", student: "Student", tester: "Tester" } as Record<string, string>;
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 /** Everyone: messages from their mentor, manager or the administrators. */

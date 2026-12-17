@@ -249,7 +249,7 @@ def test_profiles_open_only_for_the_people_one_manages(client, db, as_user):
 def test_admin_invites_every_role_and_a_student_needs_a_college(client, db):
     h, _ = _admin(client, db)
     scope = client.get("/api/invites/scope", headers=h).json()
-    assert scope["roles"] == ["manager", "associate", "mentor", "student", "admin"]
+    assert scope["roles"] == ["manager", "associate", "mentor", "student", "admin", "tester"]
     college = client.post("/api/admin/colleges", json={"name": "KIT", "city": "Coimbatore"}, headers=h).json()
     assert client.post("/api/invites", json={"email": "s1@kit.example", "role": "student"}, headers=h).status_code == 422
     inv = client.post("/api/invites", json={"email": "s1@kit.example", "role": "student", "college_id": college["id"]},

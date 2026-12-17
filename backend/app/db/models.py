@@ -5,7 +5,7 @@ from __future__ import annotations
 import enum
 from datetime import date, datetime, timezone
 
-from sqlalchemy import JSON, Boolean, Date, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, Date, DateTime, Float, ForeignKey, Integer, LargeBinary, String, Text, UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -23,6 +23,7 @@ class UserRole(str, enum.Enum):
     associate = "associate"
     manager = "manager"
     admin = "admin"
+    tester = "tester"
 
 
 # ---------- organisation & identity ----------
@@ -148,6 +149,26 @@ class SupportQuery(Base):
     status: Mapped[str] = mapped_column(String(20), default="open", index=True)  # open / answered / resolved
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class SupportAttachment(Base):
+    """A screenshot attached to a query (a tester's issue report)."""
+    __tablename__ = "support_attachments"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    query_id: Mapped[int] = mapped_column(ForeignKey("support_queries.id"), index=True)
+    content_type: Mapped[str] = mapped_column(String(40))
+    data: Mapped[bytes] = mapped_column(LargeBinary)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class TesterPersona(Base):
+    """A test account that belongs to a tester: a 'View as' account (kind persona, one per role) or a sample
+    person (kind sample). All of them live in the tester's own test college, apart from real people."""
+    __tablename__ = "tester_personas"
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    tester_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    role: Mapped[str] = mapped_column(String(20))
+    kind: Mapped[str] = mapped_column(String(10), default="persona")
 
 
 class SupportMessage(Base):

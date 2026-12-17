@@ -473,3 +473,36 @@ test("mentor messages a student, who reads it in Messages; follow-up lists who n
   await expect(student.getByText("Please finish the Python checkpoint by Friday.")).toBeVisible();
   await ctx.close();
 });
+
+test("tester: view as a student, report an issue with a marked-up screenshot, see it in Help & queries", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByTestId("demo-tester").click();
+  await expect(page.getByRole("heading", { name: "Testing" })).toBeVisible();
+  await page.getByTestId("view-student").click();
+  await expect(page.getByText("Welcome,")).toBeVisible();
+  await expect(page.getByTestId("view-as")).toHaveValue("student");
+
+  await page.getByTestId("report-issue").click();
+  const canvas = page.getByTestId("report-canvas");
+  await expect(canvas).toBeVisible();
+  // draw a box on the screenshot
+  const box = (await canvas.boundingBox())!;
+  await page.mouse.move(box.x + 20, box.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 120, box.y + 80, { steps: 5 });
+  await page.mouse.up();
+  await expect(page.getByRole("button", { name: "Undo" })).toBeEnabled();
+  await page.getByTestId("report-title").fill("Overview card text is cut off");
+  await page.getByTestId("report-description").fill("On the overview, the roadmap card's text is cut off at the right.");
+  await page.getByTestId("report-send").click();
+  await expect(page.getByText("Your report is in Help & queries")).toBeVisible();
+
+  // back to the tester account: the report is listed with its screenshot
+  await page.getByTestId("view-as").selectOption("");
+  await expect(page.getByRole("heading", { name: "Testing" })).toBeVisible();
+  await page.getByRole("link", { name: "My reports" }).first().click();
+  await page.getByText("Overview card text is cut off").click();
+  await expect(page.getByText("Issue report (testing)")).toBeVisible();
+  await expect(page.getByTestId("query-screenshot")).toBeVisible();
+  await expect(page.getByText("Viewing as: Student")).toBeVisible();
+});
