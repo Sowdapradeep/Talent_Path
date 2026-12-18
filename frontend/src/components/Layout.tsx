@@ -5,7 +5,7 @@ import {
 } from "lucide-react";
 import { SearchPalette, type SearchTarget } from "@/components/SearchPalette";
 import { ReportIssue } from "@/components/testing/ReportIssue";
-import { TesterBar } from "@/components/testing/TesterBar";
+import { BackToTester } from "@/components/testing/TesterBar";
 import { tokenStore, type User } from "@/lib/api";
 import { useApi, useAuth } from "@/lib/auth";
 import { useTheme, type ThemeChoice } from "@/lib/theme";
@@ -232,7 +232,10 @@ export function Layout() {
   );
 
   const userBlock = (compact: boolean) => (
+    <>
+    {!compact && <div className="px-2 pb-1"><BackToTester /></div>}
     <div className={cn("flex items-center gap-2.5 border-t border-slate-100 px-2 pt-3", compact && "flex-col px-0")}>
+      {compact && <BackToTester compact />}
       <Link to="/profile" onClick={() => setDrawer(false)} title="My profile" data-testid="my-profile"
         className={cn("flex min-w-0 items-center gap-2.5 rounded-md p-1 -m-1 hover:bg-slate-100", compact ? "justify-center" : "flex-1")}>
         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-semibold text-slate-600">{compact && <span className="sr-only">My profile: </span>}{initials(user.name)}</div>
@@ -248,6 +251,7 @@ export function Layout() {
         <LogOut size={16} />
       </button>
     </div>
+    </>
   );
 
   const inStudio = /^\/studio\/./.test(path);
@@ -378,7 +382,6 @@ export function Layout() {
           {themeButton}
           {!drawer && bellButton("right-0 mt-2")}
         </header>
-        <TesterBar />
         <main id="main" className="min-h-0 flex-1 overflow-auto" tabIndex={-1}>
           <Outlet />
         </main>

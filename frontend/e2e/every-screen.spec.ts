@@ -56,6 +56,8 @@ async function signIn(page: Page, role: string) {
 }
 
 async function sidebarLinks(page: Page): Promise<string[]> {
+  await expect(page.locator("aside nav a[href]").first()).toBeVisible(); // the sidebar has drawn
+  await page.waitForLoadState("networkidle", { timeout: 4000 }).catch(() => undefined);
   const hrefs = await page.locator("aside nav a[href]").evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""));
   return [...new Set(["/", "/profile", ...hrefs.filter((h) => h.startsWith("/"))])];
 }

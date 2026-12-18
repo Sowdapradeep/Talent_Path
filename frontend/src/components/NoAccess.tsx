@@ -21,6 +21,13 @@ export function NoAccess({ title = "No access" }: { title?: string }) {
 
 /** Shows the screen only to the given roles; everyone else gets the plain "no access" message instead of a
  * half-working page with a server error. The server refuses these actions anyway. */
+/** The Testing page: for testers, also while they view as a test account. */
+export function TesterGate({ children }: { children: ReactNode }) {
+  const { user, testerMode } = useAuth();
+  if (!user || !(testerMode || user.role === "tester")) return <NoAccess title="Testing" />;
+  return <>{children}</>;
+}
+
 export function RoleGate({ roles, title, children }: { roles: string[]; title: string; children: ReactNode }) {
   const { user } = useAuth();
   if (!user || !roles.includes(user.role)) return <NoAccess title={title} />;

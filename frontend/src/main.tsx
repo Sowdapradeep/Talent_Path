@@ -1,5 +1,5 @@
 import { Component, lazy, StrictMode, Suspense, useEffect, useState, type ComponentType, type ReactNode } from "react";
-import { RoleGate } from "@/components/NoAccess";
+import { RoleGate, TesterGate } from "@/components/NoAccess";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import "./index.css";
@@ -170,7 +170,6 @@ const MONITORS = ["mentor", "manager"];
 const MANAGERS = ["manager"];
 const SENDERS = ["mentor", "manager", "admin"];
 const ADMINS = ["admin"];
-const TESTERS = ["tester"];
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
@@ -192,7 +191,7 @@ createRoot(document.getElementById("root")!).render(
               <Route path="people/:id" element={s(<PersonPage />)} />
               <Route path="profile" element={s(<PersonPage />)} />
               <Route path="queries" element={s(<QueriesPage />)} />
-              <Route path="testing" element={s(<RoleGate roles={TESTERS} title="Testing"><TestingPage /></RoleGate>)} />
+              <Route path="testing" element={s(<TesterGate><TestingPage /></TesterGate>)} />
               <Route path="catalog-review" element={s(<RoleGate roles={ADMINS} title="AI-created items"><CatalogReviewPage /></RoleGate>)} />
               <Route path="messages" element={s(<MessagesPage />)} />
               <Route path="messages/send" element={s(<RoleGate roles={SENDERS} title="Send a message"><SendMessagePage /></RoleGate>)} />

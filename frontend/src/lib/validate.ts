@@ -9,6 +9,11 @@ const COLLEGE_PUNCT = new Set([" ", ".", ",", "&", "'", "(", ")", "-", "\u2019",
 export const tidy = (v: string) => v.trim().split(/\s+/).filter(Boolean).join(" ");
 const letters = (v: string) => [...v].filter((c) => LETTER.test(c)).length;
 
+/** What a name box keeps while typing or pasting: letters in any language, spaces and . ' - only.
+ * Numbers and symbols simply don't appear. */
+export const nameChars = (value: string) => [...value].filter((c) => LETTER_OR_MARK.test(c) || NAME_PUNCT.has(c)).join("");
+export const NAME_HINT = "Letters, spaces and . ' - only";
+
 export function personName(value: string): string | null {
   const v = tidy(value);
   if (letters(v) < 2) return "Enter your name (at least 2 letters)";

@@ -263,8 +263,11 @@ test("mentor invites a student who accepts the privacy notice and joins", async 
   await student.goto(new URL(link).pathname);
   await expect(student.getByRole("heading", { name: "Set up your account" })).toBeVisible();
   // wrong input shows an error under the field as you type, and the button stays off
+  // numbers and symbols never appear in a name box
   await student.getByLabel("Full name").fill("Student123");
-  await expect(student.getByRole("alert").filter({ hasText: "Use letters only in a name" })).toBeVisible();
+  await expect(student.getByLabel("Full name")).toHaveValue("Student");
+  await student.getByLabel("Full name").fill("R");
+  await expect(student.getByRole("alert").filter({ hasText: "at least 2 letters" })).toBeVisible();
   await student.getByLabel("Password", { exact: true }).fill("aaaaaaaa");
   await expect(student.getByRole("alert").filter({ hasText: "one letter and one number" })).toBeVisible();
   await student.getByTestId("consent").check();
@@ -495,7 +498,8 @@ test("tester: view as a student, report an issue with a marked-up screenshot, se
   await expect(page.getByRole("heading", { name: "Testing" })).toBeVisible();
   await page.getByTestId("view-student").click();
   await expect(page.getByText("Welcome,")).toBeVisible();
-  await expect(page.getByTestId("view-as")).toHaveValue("student");
+  await expect(page.getByTestId("back-to-tester")).toBeVisible();
+  await expect(page.getByText("Test data only")).toHaveCount(0); // the old testing bar is gone
 
   await page.getByTestId("report-issue").click();
   const canvas = page.getByTestId("report-canvas");
@@ -513,7 +517,7 @@ test("tester: view as a student, report an issue with a marked-up screenshot, se
   await expect(page.getByText("Your report is in Help & queries")).toBeVisible();
 
   // back to the tester account: the report is listed with its screenshot
-  await page.getByTestId("view-as").selectOption("");
+  await page.getByTestId("back-to-tester").click();
   await expect(page.getByRole("heading", { name: "Testing" })).toBeVisible();
   await page.getByRole("link", { name: "My reports" }).first().click();
   await page.getByText("Overview card text is cut off").click();

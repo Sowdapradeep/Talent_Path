@@ -128,11 +128,14 @@ test("Accept invite (new account)", async ({ page }) => {
   const confirm = page.getByLabel("Confirm password");
   const create = page.getByRole("button", { name: "Create account" });
   const nameCase = async (id: string, category: string, scenario: string, value: string, shouldRefuse: boolean) =>
-    tc(page, { id, category, screen: S, scenario, data: JSON.stringify(value), expected: shouldRefuse ? "Error shown under the field" : "Accepted (no error)" }, async () => {
+    tc(page, { id, category, screen: S, scenario, data: JSON.stringify(value), expected: shouldRefuse ? "Numbers and symbols don't appear in the box; an error if fewer than 2 letters are left" : "Accepted as typed (no error)" }, async () => {
       await name.fill(value);
+      const kept = await name.inputValue();
       const err = await alerts(page);
-      const refused = !!err || (value.trim() === "" && await invalid(name));
-      return { pass: refused === shouldRefuse, actual: err ? `Error: ${err}` : refused ? "Blocked: required" : "No error" };
+      const dropped = kept !== value;
+      const refused = dropped || !!err || (value.trim() === "" && await invalid(name));
+      const actual = `Box shows ${JSON.stringify(kept)}${err ? `; error: ${err}` : value.trim() === "" && refused ? "; blocked: required" : "; no error"}`;
+      return { pass: refused === shouldRefuse, actual };
     });
   await nameCase("TC-NAME-01", "1 Input / 2 Name", "Empty name", "", true);
   await nameCase("TC-NAME-02", "1 Input / 2 Name", "Only spaces", "     ", true);
@@ -151,8 +154,8 @@ test("Accept invite (new account)", async ({ page }) => {
     const len = (await name.inputValue()).length;
     return { pass: len <= 200, actual: `Field holds ${len} characters` };
   });
-  await tc(page, { id: "TC-NAME-14", category: "12 Error message", screen: S, scenario: "Error disappears after correction", data: "Ravi123 → Ravi Kumar", expected: "Error goes away" }, async () => {
-    await name.fill("Ravi123");
+  await tc(page, { id: "TC-NAME-14", category: "12 Error message", screen: S, scenario: "Error disappears after correction", data: "R → Ravi Kumar", expected: "Error goes away" }, async () => {
+    await name.fill("R");
     const before = await alerts(page);
     await name.fill("Ravi Kumar");
     const after = await alerts(page);
@@ -365,7 +368,13 @@ test("Edit profile and About you", async ({ page }) => {
       await field(label).fill(original);
       return { pass: (!!err && off) === refuse, actual: err ? `Error: ${err}; Save ${off ? "disabled" : "enabled"}` : `No error; Save ${off ? "disabled" : "enabled"}` };
     });
-  await textCase("TC-PROFILE-01", "Full name", "letters and numbers", "Asha123", true);
+  await tc(page, { id: "TC-PROFILE-01", category: "1 Input", screen: S, scenario: "Full name: letters and numbers", data: "\"Asha123\"", expected: "The numbers don't appear in the box" }, async () => {
+    const original = await field("Full name").inputValue();
+    await field("Full name").fill("Asha123");
+    const kept = await field("Full name").inputValue();
+    await field("Full name").fill(original);
+    return { pass: kept === "Asha", actual: `Box shows ${JSON.stringify(kept)}` };
+  });
   await textCase("TC-PROFILE-02", "Department", "dots only", "....", true);
   await textCase("TC-PROFILE-03", "Department", "HTML tags", "<b>CSE</b>", true);
   await textCase("TC-PROFILE-04", "Current location", "numbers only", "600001", true);

@@ -94,7 +94,7 @@ function EditProfile({ person, about, onSaved, onCancel }: { person: any; about:
       <CardHeader title="Edit profile" subtitle="Your email, role and college are set by your administrator; ask them to change those." />
       <CardBody>
         <form className="grid gap-4 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); void save(); }} data-testid="edit-profile-form">
-          <Field label="Full name" error={errs.name}>{(id) => <Input id={id} required minLength={2} maxLength={200} value={f.name} onChange={set("name")} />}</Field>
+          <Field label="Full name" hint={v.NAME_HINT} error={errs.name}>{(id) => <Input id={id} required minLength={2} maxLength={200} value={f.name} onChange={(e) => setF((x) => ({ ...x, name: v.nameChars(e.target.value) }))} />}</Field>
           {(role === "student" || role === "mentor") && (
             <Field label="Department" error={errs.department}>{(id) => <Input id={id} maxLength={100} value={f.department} onChange={set("department")} placeholder="e.g. CSE" />}</Field>
           )}

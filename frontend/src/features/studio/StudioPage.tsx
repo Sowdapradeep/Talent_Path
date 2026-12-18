@@ -664,9 +664,9 @@ function LearningPanel({ ctx, problem, intervention, locked, onChoose, onQuiz, o
     setRound(makeRound(ctx.quiz, new Set(round.map((q) => q.item.id))));
     setQuizIndex(0); setQuizScore(0); setQuizChoice(null); setQuizResult(null);
   };
-  // a new coach suggestion opens the Learn tab, but never in the middle of a quiz: it waits for the result
-  const quizActive = tab === "quiz" && !quizDone && (quizIndex > 0 || !!quizResult);
-  useEffect(() => { if (intervention && !quizActive) setTab("learn"); }, [intervention?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // a new coach suggestion opens the Learn tab, but never while the learner is on the Quiz tab: during a quiz it
+  // would interrupt, and on the results it would hide them; the results show an "Open it in Learn" link instead
+  useEffect(() => { if (intervention && tab !== "quiz") setTab("learn"); }, [intervention?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const answer = async () => {
     if (quizChoice == null) return;
     setChecking(true);

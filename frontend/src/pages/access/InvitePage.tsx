@@ -80,7 +80,7 @@ export default function InvitePage() {
       subtitle={<>You were invited as a <b>{role}</b>{info.college ? <> at <b>{info.college}</b></> : null}.</>}>
       <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
         <Field label="Email">{(id) => <Input id={id} value={info.email} disabled />}</Field>
-        <Field label="Full name" error={errs.name}>{(id) => <Input id={id} required minLength={2} maxLength={200} autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} />}</Field>
+        <Field label="Full name" hint={v.NAME_HINT} error={errs.name}>{(id) => <Input id={id} required minLength={2} maxLength={200} autoComplete="name" value={name} onChange={(e) => setName(v.nameChars(e.target.value))} />}</Field>
         {(info.role === "student" || info.role === "mentor") && (
           <Field label="Department" error={errs.department}>{(id) => <Input id={id} maxLength={100} value={department} onChange={(e) => setDepartment(e.target.value)} placeholder="For example CSE" />}</Field>
         )}
