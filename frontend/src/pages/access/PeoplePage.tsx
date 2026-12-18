@@ -8,6 +8,7 @@ import { useToast } from "@/components/toast";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import * as v from "@/lib/validate";
+import { NoAccess } from "@/components/NoAccess";
 
 type College = { id: number; name: string; city: string; is_synthetic: boolean };
 type Invite = { id: number; email: string; role: string; college_id: number | null; manager_college_ids: number[];
@@ -164,7 +165,14 @@ const TITLES: Record<PeopleView, Record<Who, [string, string]>> = {
 };
 const ROLE_LABEL: Record<string, string> = { mentor: "Mentor", associate: "Associate", manager: "Manager", admin: "Administrator", student: "Student", tester: "Tester" };
 
+/** Inviting and managing people is for administrators, managers and mentors; anyone else gets a plain "no access". */
 export default function PeoplePage({ view = "invite" }: { view?: PeopleView }) {
+  const { user } = useAuth();
+  if (!user || !["admin", "manager", "mentor"].includes(user.role)) return <NoAccess title="People" />;
+  return <PeopleManager view={view} />;
+}
+
+function PeopleManager({ view }: { view: PeopleView }) {
   const { user } = useAuth();
   const toast = useToast();
   const isAdmin = user?.role === "admin";

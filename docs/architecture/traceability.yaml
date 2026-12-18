@@ -10,7 +10,7 @@ components:
     name: Web client
     section: "4.2"
     status: implemented
-    code: [frontend/src/main.tsx, frontend/src/components/Layout.tsx, frontend/src/components/toast.tsx, frontend/src/components/charts.tsx, frontend/src/components/ui/primitives.tsx, frontend/src/pages/, frontend/src/lib/api.ts, frontend/src/lib/validate.ts, frontend/src/lib/topics.ts, frontend/src/lib/theme.ts, frontend/src/components/SearchPalette.tsx, frontend/src/pages/ActivityPage.tsx, frontend/src/components/BrandLoader.tsx, frontend/public/loader.css, frontend/index.html]
+    code: [frontend/src/main.tsx, frontend/src/components/Layout.tsx, frontend/src/components/toast.tsx, frontend/src/components/charts.tsx, frontend/src/components/ui/primitives.tsx, frontend/src/pages/, frontend/src/lib/api.ts, frontend/src/lib/validate.ts, frontend/src/lib/topics.ts, frontend/src/lib/theme.ts, frontend/src/components/SearchPalette.tsx, frontend/src/pages/ActivityPage.tsx, frontend/src/components/BrandLoader.tsx, frontend/src/components/NoAccess.tsx, frontend/public/loader.css, frontend/index.html]
     tests: [frontend/e2e/journeys.spec.ts]
   - id: C02
     name: REST API
@@ -23,7 +23,7 @@ components:
     section: "5.3"
     status: implemented
     code: [backend/app/core/access.py, backend/app/core/validation.py, backend/app/api/security.py, backend/app/core/accounts.py, backend/app/api/routes/admin.py, backend/app/api/ratelimit.py, backend/app/core/mailer.py, backend/app/core/emails.py, backend/app/core/people_profile.py, backend/app/admin_cli.py, backend/app/core/queries.py, backend/app/api/routes/queries.py, backend/app/core/testing.py, backend/app/api/routes/testing.py, frontend/src/components/testing/, frontend/src/pages/TestingPage.tsx, backend/app/core/messages.py, backend/app/api/routes/messages.py, frontend/src/pages/access/]
-    tests: [backend/tests/test_access_policy.py, backend/tests/test_topic_checks.py, backend/tests/test_accounts.py, backend/tests/test_queries.py, backend/tests/test_testing.py, backend/tests/test_messages.py, backend/tests/test_bughunt_api_access.py, backend/tests/test_bughunt_api_input.py, backend/tests/test_input_rules.py, frontend/e2e/journeys.spec.ts]
+    tests: [backend/tests/test_access_policy.py, backend/tests/test_topic_checks.py, backend/tests/test_accounts.py, backend/tests/test_queries.py, backend/tests/test_testing.py, backend/tests/test_messages.py, backend/tests/test_bughunt_api_access.py, backend/tests/test_bughunt_api_input.py, backend/tests/test_input_rules.py, backend/tests/test_every_endpoint.py, frontend/e2e/journeys.spec.ts, frontend/e2e/every-screen.spec.ts]
   - id: C04
     name: Catalog & knowledge graph
     section: "4.2"
