@@ -123,10 +123,12 @@ def test_failed_sign_ins_are_limited_per_email(client):
                                                 "password": "talentpath123"}).status_code == 200
 
 
-def test_forgot_password_does_not_reveal_accounts(client):
-    a = client.post("/api/auth/forgot", json={"email": "student@demo.talentpath.dev"})
+def test_forgot_password_tells_you_when_an_email_is_not_registered(client):
+    a = client.post("/api/auth/forgot", json={"email": "Student@Demo.TalentPath.dev"})
+    assert a.status_code == 202, a.text
     b = client.post("/api/auth/forgot", json={"email": "nobody@nowhere.example"})
-    assert a.status_code == b.status_code == 202 and a.json() == b.json()
+    assert b.status_code == 404 and b.json()["error"] == "email_not_registered"
+    assert "registered with" in b.json()["message"]
 
 
 def test_invite_only_mode_refuses_self_registration(client, monkeypatch):

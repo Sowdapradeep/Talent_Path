@@ -537,3 +537,11 @@ test("manager: search the people they manage", async ({ page }) => {
   await page.getByRole("button", { name: "Clear search" }).click();
   await expect(rows).toHaveCount(all);
 });
+
+test("forgot password tells you when an email isn't registered", async ({ page }) => {
+  await page.goto("/forgot");
+  await page.getByLabel("Email").fill("nobody.here@nowhere.example");
+  await page.getByRole("button", { name: "Send reset link" }).click();
+  await expect(page.getByText("No TalentPath account uses this email")).toBeVisible();
+  await expect(page.getByLabel("Email")).toHaveValue("nobody.here@nowhere.example"); // the form stays, to correct it
+});

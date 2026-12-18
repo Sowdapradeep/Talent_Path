@@ -15,7 +15,7 @@ from app.api.security import Unauthorized, create_token, hash_password, verify_p
 from app.config import settings
 from app.core import accounts, emails, mailer, profiling
 from app.core.validation import EmployeeId, Interest, NewPassword, PersonName, Place, password_not_email, place
-from app.core.errors import Conflict, Forbidden, Invalid
+from app.core.errors import Conflict, Forbidden, Invalid, NotFound
 from app.db.models import College, SkillClaim, User
 
 router = APIRouter(prefix="/api", tags=["auth & profile"])
@@ -147,16 +147,22 @@ class ForgotIn(BaseModel):
 @router.post("/auth/forgot", status_code=202)
 def forgot(body: ForgotIn, request: Request, background: BackgroundTasks, db: Session = Depends(get_db),
            limiter: RateLimiter = Depends(get_limiter)):
-    """Emails a reset link when the address has an account. The answer is the same either way."""
+    """Emails a reset link. An address with no account is told so, so the user can try the one they registered with
+    (a product decision: it lets anyone check whether an email is registered; the rate limit slows that down)."""
     key = f"forgot:ip:{client_ip(request)}"
     limiter.check(key, 5)
     limiter.hit(key)
     email = body.email.strip().lower()
     u = db.scalar(select(User).where(func.lower(User.email) == email).order_by(User.id))
-    if u is not None and settings.email_enabled and not accounts.is_disabled(db, u.id):
+    if u is None:
+        raise NotFound("No TalentPath account uses this email. Enter the email address you registered with.",
+                       code="email_not_registered")
+    if accounts.is_disabled(db, u.id):
+        raise Forbidden("This account's access has been removed. Contact your mentor or administrator.",
+                        code="account_disabled")
+    if settings.email_enabled:
         raw = accounts.create_reset(db, u)
         db.commit()
-        # sent after the reply: waiting for the mail server only for real accounts would reveal them by timing
         background.add_task(mailer.send, u.email, *emails.password_reset(accounts.reset_link(raw)))
     return {"email_enabled": settings.email_enabled}
 
