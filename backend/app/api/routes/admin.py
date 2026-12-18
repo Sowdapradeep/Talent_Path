@@ -14,14 +14,15 @@ from app.api.security import create_token
 from app.config import settings
 from app.core import accounts, emails, mailer, people_profile
 from app.core.errors import NotFound
+from app.core.validation import CollegeName, EmployeeId, NewPassword, PersonName, place
 from app.db.models import College, User
 
 router = APIRouter(prefix="/api", tags=["access management"])
 
 
 class CollegeIn(BaseModel):
-    name: str = Field(min_length=2, max_length=200)
-    city: str = Field(default="", max_length=100)
+    name: CollegeName
+    city: place(100) = ""
 
 
 @router.post("/admin/colleges", status_code=201)
@@ -35,7 +36,7 @@ class InviteIn(BaseModel):
     email: EmailStr
     role: str = Field(pattern="^(admin|manager|mentor|associate|student|tester)$")
     college_id: int | None = None
-    manager_college_ids: list[int] = Field(default_factory=list)
+    manager_college_ids: list[int] = Field(default_factory=list, max_length=50)
 
     _email_len = field_validator("email")(_email_fits)
 
@@ -54,7 +55,7 @@ class BulkInviteIn(BaseModel):
     emails: str = Field(max_length=20000, description="Pasted emails or the text of a CSV file")
     role: str = Field(pattern="^(admin|manager|mentor|associate|student|tester)$")
     college_id: int | None = None
-    manager_college_ids: list[int] = Field(default_factory=list)
+    manager_college_ids: list[int] = Field(default_factory=list, max_length=50)
 
 
 def _send_invite_emails(items: list[tuple[str, str, str | None, str]]) -> None:
@@ -114,12 +115,12 @@ def invite_details(token: str, request: Request, db: Session = Depends(get_db),
 
 
 class AcceptIn(BaseModel):
-    name: str = Field(min_length=2, max_length=200)
-    password: str = Field(min_length=8, max_length=128)
+    name: PersonName
+    password: NewPassword
     consent: bool
-    department: str | None = Field(default=None, max_length=100)
+    department: place(100) | None = None
     year_of_study: int | None = Field(default=None, ge=1, le=6)
-    employee_id: str | None = Field(default=None, max_length=50)
+    employee_id: EmployeeId | None = None
 
 
 @router.post("/invites/token/{token}/accept", status_code=201)
@@ -173,7 +174,7 @@ def set_access(user_id: int, body: AccessIn, user: User = Depends(current_user),
 
 
 class GrantsIn(BaseModel):
-    college_ids: list[int]
+    college_ids: list[int] = Field(max_length=50)
 
 
 @router.put("/people/{user_id}/colleges")

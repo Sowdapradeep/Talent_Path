@@ -27,6 +27,36 @@ from app.db.session import SessionLocal, create_schema, engine
 
 log = logging.getLogger("talentpath")
 
+FIELD_LABELS = {"name": "Name", "password": "Password", "email": "Email", "city": "City", "department": "Department",
+                "employee_id": "Employee ID", "subject": "Subject", "body": "Message", "title": "Title",
+                "description": "Description", "location": "Location", "career_goal": "Career goal",
+                "skill_cluster": "Skill cluster", "current_project": "Current project", "feedback": "Feedback",
+                "wish": "Name", "note": "Note", "start_date": "Start date", "current_location": "Current location",
+                "permanent_location": "Permanent location", "interests": "Interests", "screenshot": "Screenshot"}
+
+
+def friendly_message(errors) -> str:
+    """The first problem in words a user can act on, instead of a generic "validation failed"."""
+    if not errors:
+        return "Request validation failed"
+    e = errors[0]
+    field = next((str(x) for x in reversed(e.get("loc", ())) if isinstance(x, str) and x != "body"), "")
+    label = FIELD_LABELS.get(field, field.replace("_", " ").capitalize() or "A field")
+    msg, ctx = e.get("msg", ""), e.get("ctx") or {}
+    kind = e.get("type", "")
+    if kind == "value_error":  # one of our own rules: its message already says what to do
+        msg = msg.removeprefix("Value error, ")
+        return f"{label}{msg[4:]}" if msg.startswith("This ") and field else msg
+    if kind == "string_too_short":
+        return f"{label} is too short (at least {ctx.get('min_length')} characters)"
+    if kind == "string_too_long":
+        return f"{label} is too long (at most {ctx.get('max_length')} characters)"
+    if kind == "too_long":
+        return f"{label}: too many items (at most {ctx.get('max_length')})"
+    if kind == "missing":
+        return f"{label} is required"
+    return f"{label}: {msg}" if msg else "Request validation failed"
+
 
 def create_app(session_factory: sessionmaker | None = None, llm: LLMProvider | None = None,
                runner_factory=None, seed_demo: bool | None = None, bus=None) -> FastAPI:
@@ -77,7 +107,7 @@ def create_app(session_factory: sessionmaker | None = None, llm: LLMProvider | N
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request: Request, exc: RequestValidationError):
-        return JSONResponse(status_code=422, content={"error": "invalid", "message": "Request validation failed",
+        return JSONResponse(status_code=422, content={"error": "invalid", "message": friendly_message(exc.errors()),
                                                       # a validator's own error (ctx) is an exception object
                                                       "details": jsonable_encoder(exc.errors(),
                                                                                   custom_encoder={Exception: str}),

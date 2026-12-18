@@ -1,10 +1,10 @@
 """Manager modes: academic analysis, associate analysis, project talent selection."""
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -12,6 +12,7 @@ from app.agents.runtime import AgentRuntime
 from app.api.deps import current_user, get_db, get_runtime
 from app.core import access, analytics, profiling, talent_selection
 from app.core.errors import Invalid, NotFound
+from app.core.validation import line, place
 from app.db.models import CareerRole, College, Project, User
 
 router = APIRouter(prefix="/api/manager", tags=["manager"])
@@ -55,13 +56,27 @@ class RequirementIn(BaseModel):
 
 
 class ProjectIn(BaseModel):
-    name: str = Field(min_length=2, max_length=200)
+    name: line(200, 2)
     role_id: str | None = None
     start_date: date
     duration_weeks: int = Field(ge=1, le=260)
-    location: str = Field(min_length=1, max_length=100)
+    location: place(100)
     headcount: int = Field(ge=1, le=100)
-    requirements: list[RequirementIn]
+    requirements: list[RequirementIn] = Field(max_length=20)
+
+    @field_validator("start_date")
+    @classmethod
+    def _not_long_ago(cls, v: date) -> date:
+        if v < date.today() - timedelta(days=30):
+            raise ValueError("The start date can't be more than 30 days in the past")
+        return v
+
+    @field_validator("location")
+    @classmethod
+    def _location_given(cls, v: str) -> str:
+        if not v:
+            raise ValueError("Enter the project location")
+        return v
 
 
 def project_out(db: Session, p: Project) -> dict:
@@ -110,7 +125,7 @@ def candidates(pid: int, user: User = Depends(current_user), db: Session = Depen
 
 
 class SelectIn(BaseModel):
-    user_ids: list[int]
+    user_ids: list[int] = Field(max_length=100)
 
 
 @router.post("/projects/{pid}/select")

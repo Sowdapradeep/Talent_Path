@@ -7,6 +7,7 @@ import { useToast } from "@/components/toast";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
+import * as v from "@/lib/validate";
 
 type Tool = "box" | "arrow" | "pen";
 type Shape = { tool: Tool; points: [number, number][] };
@@ -220,7 +221,11 @@ export function ReportIssue() {
     return small.toDataURL("image/jpeg", 0.7);
   };
 
+  const titleErr = v.shown(title, v.required(title, 3, "This"));
+  const descErr = v.shown(description, v.required(description, 3, "This"));
+
   const send = async () => {
+    if (titleErr || descErr) return;
     setBusy(true);
     try {
       await api("/api/testing/reports", { method: "POST", json: {
@@ -268,11 +273,11 @@ export function ReportIssue() {
                 {image && <Button type="button" size="sm" variant="ghost" onClick={() => { setImage(null); setShapes([]); }} disabled={busy}>
                   <Trash2 size={14} aria-hidden /> Remove screenshot</Button>}
               </div>
-              <Field label="What's wrong, in a few words">{(id) => (
+              <Field label="What's wrong, in a few words" error={titleErr}>{(id) => (
                 <Input id={id} required minLength={3} maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)}
                        placeholder="For example: Run button does nothing" data-testid="report-title" autoFocus />
               )}</Field>
-              <Field label="What happened" hint="What you did, what you expected, and what happened instead.">{(id) => (
+              <Field label="What happened" hint="What you did, what you expected, and what happened instead." error={descErr}>{(id) => (
                 <Textarea id={id} required minLength={3} maxLength={5000} rows={4} value={description} onChange={(e) => setDescription(e.target.value)}
                           data-testid="report-description" />
               )}</Field>
@@ -280,7 +285,7 @@ export function ReportIssue() {
                 ({user.role === "tester" ? "Tester" : user.role}) and your browser and screen size.</p>
               <div className={cn("flex flex-wrap justify-end gap-2")}>
                 <Button type="button" variant="ghost" onClick={close} disabled={busy}>Cancel</Button>
-                <Button loading={busy} data-testid="report-send">Send report</Button>
+                <Button loading={busy} disabled={Boolean(titleErr || descErr)} data-testid="report-send">Send report</Button>
               </div>
             </form>
           </div>

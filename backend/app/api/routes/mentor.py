@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import current_user, get_db
 from app.core import access, analytics, catalog, profiling
 from app.core.errors import NotFound
+from app.core.validation import text
 from app.db.models import Escalation, User
 
 router = APIRouter(prefix="/api/college", tags=["college monitoring"])
@@ -52,7 +53,7 @@ def escalations(user: User = Depends(current_user), db: Session = Depends(get_db
 
 
 class FeedbackIn(BaseModel):
-    feedback: str = Field(min_length=1, max_length=4000)
+    feedback: text(4000)
     resolve: bool = True
 
 

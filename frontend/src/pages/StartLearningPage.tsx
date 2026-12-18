@@ -9,6 +9,7 @@ import { Badge, Card, CardBody, CardHeader, ErrorNote, Input, LoadState, Skeleto
 import { api } from "@/lib/api";
 import { useApi, useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
+import * as v from "@/lib/validate";
 
 type Option = "role" | "technology" | "recommendation";
 type StartBody = { entry_option: Option; role_id?: string; technology_ids?: string[]; knows_it?: boolean };
@@ -348,8 +349,9 @@ function CreateWithAI({ kind, initial, onCreated }: { kind: "technology" | "role
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   useEffect(() => { if (initial) setWish(initial); }, [initial]);
+  const wishErr = v.shown(wish, v.wish(wish));
   const submit = async () => {
-    if (wish.trim().length < 2) return;
+    if (wishErr || !wish.trim()) return;
     setBusy(true);
     setError(null);
     try {
@@ -374,8 +376,9 @@ function CreateWithAI({ kind, initial, onCreated }: { kind: "technology" | "role
       <form className="mt-3 flex flex-col gap-2 sm:flex-row" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
         <Input aria-label={`New ${what}`} value={wish} maxLength={120} disabled={busy}
           placeholder={kind === "technology" ? "e.g. Svelte, Rust, Snowflake" : "e.g. Site Reliability Engineer"} onChange={(e) => setWish(e.target.value)} />
-        <Button type="submit" loading={busy} disabled={wish.trim().length < 2} className="shrink-0"><WandSparkles size={15} aria-hidden /> {busy ? "Creating…" : "Create with AI"}</Button>
+        <Button type="submit" loading={busy} disabled={Boolean(wishErr) || !wish.trim()} className="shrink-0"><WandSparkles size={15} aria-hidden /> {busy ? "Creating…" : "Create with AI"}</Button>
       </form>
+      {wishErr && <p role="alert" className="mt-2 text-xs font-medium text-red-600 dark:text-red-400">{wishErr}</p>}
       {busy && <p className="mt-2 text-xs text-slate-500">The AI is writing it. This can take up to a minute.</p>}
       <ErrorNote error={error} />
     </div>

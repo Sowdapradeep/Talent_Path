@@ -1,12 +1,15 @@
 """AI-created technology stacks and career roles: learners ask, administrators review."""
 from __future__ import annotations
 
+from typing import Annotated
+
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.api.deps import current_user, get_db
 from app.core import access, catalog_ai
+from app.core.validation import wish_text
 from app.db.models import User
 
 router = APIRouter(prefix="/api/catalog", tags=["catalog"])
@@ -14,12 +17,12 @@ router = APIRouter(prefix="/api/catalog", tags=["catalog"])
 
 class WishIn(BaseModel):
     kind: str = Field(pattern="^(technology|role)$")
-    wish: str = Field(min_length=2, max_length=120)
+    wish: Annotated[str, Field(min_length=2, max_length=120), AfterValidator(wish_text)]
 
 
 class ReviewIn(BaseModel):
     approve: bool
-    note: str = Field(default="", max_length=300)
+    note: Annotated[str, Field(max_length=300), AfterValidator(lambda v: v.strip())] = ""
 
 
 @router.post("/requests")

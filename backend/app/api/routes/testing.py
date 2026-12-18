@@ -11,6 +11,7 @@ from app.api.security import create_token
 from app.config import settings
 from app.core import emails, mailer, queries, testing
 from app.core.errors import Forbidden
+from app.core.validation import line, text
 from app.db.models import User
 
 router = APIRouter(prefix="/api/testing", tags=["testing"])
@@ -21,11 +22,11 @@ class ViewAsIn(BaseModel):
 
 
 class ReportIn(BaseModel):
-    title: str = Field(min_length=3, max_length=200)
-    description: str = Field(min_length=3, max_length=5000)
+    title: line(200, 3)
+    description: text(5000, 3)
     page: str = Field(default="", max_length=300)
     device: str = Field(default="", max_length=300)
-    screenshot: str | None = Field(default=None, max_length=6_000_000)
+    screenshot: str | None = Field(default=None, max_length=5_600_000)  # 4 MB image as base64 text
 
 
 @router.get("/views")

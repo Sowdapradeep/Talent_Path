@@ -90,16 +90,16 @@ def test_reset_link_and_removing_access(client, db, as_user):
     target = db.scalar(select(User).where(User.email == "associate@demo.talentpath.dev"))
     link = client.post(f"/api/people/{target.id}/reset-link", headers=h).json()["link"]
     token = link.rsplit("/", 1)[1]
-    r = client.post("/api/auth/reset", json={"token": token, "password": "brand-new-pass"})
+    r = client.post("/api/auth/reset", json={"token": token, "password": "brand-new-pass1"})
     assert r.status_code == 200
-    assert client.post("/api/auth/reset", json={"token": token, "password": "again-again"}).status_code == 404
-    ok = client.post("/api/auth/login", json={"email": "associate@demo.talentpath.dev", "password": "brand-new-pass"})
+    assert client.post("/api/auth/reset", json={"token": token, "password": "again-again1"}).status_code == 404
+    ok = client.post("/api/auth/login", json={"email": "associate@demo.talentpath.dev", "password": "brand-new-pass1"})
     assert ok.status_code == 200
     th = {"Authorization": f"Bearer {ok.json()['token']}"}
 
     assert client.put(f"/api/people/{target.id}/access", json={"disabled": True}, headers=h).json()["disabled"]
     assert client.get("/api/me", headers=th).status_code == 401
-    r = client.post("/api/auth/login", json={"email": "associate@demo.talentpath.dev", "password": "brand-new-pass"})
+    r = client.post("/api/auth/login", json={"email": "associate@demo.talentpath.dev", "password": "brand-new-pass1"})
     assert r.status_code == 401
     client.put(f"/api/people/{target.id}/access", json={"disabled": False}, headers=h)
     assert client.get("/api/me", headers=th).status_code == 200
@@ -131,7 +131,7 @@ def test_forgot_password_does_not_reveal_accounts(client):
 
 def test_invite_only_mode_refuses_self_registration(client, monkeypatch):
     monkeypatch.setattr(auth_routes, "settings", dataclasses.replace(auth_routes.settings, open_signup=False))
-    r = client.post("/api/auth/register", json={"email": "self@x.example", "name": "Self", "password": "12345678",
+    r = client.post("/api/auth/register", json={"email": "self@x.example", "name": "Self", "password": "pass1234",
                                                 "role": "associate"})
     assert r.status_code == 403 and r.json()["error"] == "invite_only"
     assert client.get("/api/public-config").json()["open_signup"] is False

@@ -69,7 +69,7 @@ def test_old_sessions_end_when_the_password_is_reset(client, db, as_user):
     assert client.get("/api/me", headers=old).status_code == 200
     raw = accounts.create_reset(db, db.scalar(select(User).where(User.email == "associate@demo.talentpath.dev")))
     db.commit()
-    r = client.post("/api/auth/reset", json={"token": raw, "password": "brand-new-pass"})
+    r = client.post("/api/auth/reset", json={"token": raw, "password": "brand-new-pass1"})
     assert r.status_code == 200
     assert client.get("/api/me", headers=old).status_code == 401
     assert client.get("/api/me", headers={"Authorization": f"Bearer {r.json()['token']}"}).status_code == 200
@@ -84,12 +84,12 @@ def test_requesting_a_reset_does_not_end_sessions(client, db, as_user):
 
 def test_register_refuses_an_email_that_differs_only_in_case(client):
     r = client.post("/api/auth/register", json={"email": "Student@Demo.Talentpath.dev", "name": "Dup",
-                                                "password": "12345678", "role": "associate"})
+                                                "password": "pass1234", "role": "associate"})
     assert r.status_code == 409, r.text
-    r = client.post("/api/auth/register", json={"email": "New.Person@X.example", "name": "New", "password": "12345678",
+    r = client.post("/api/auth/register", json={"email": "New.Person@X.example", "name": "New", "password": "pass1234",
                                                 "role": "associate"})
     assert r.status_code == 201 and r.json()["user"]["email"] == "new.person@x.example"
-    assert client.post("/api/auth/login", json={"email": "NEW.person@x.example", "password": "12345678"}).status_code == 200
+    assert client.post("/api/auth/login", json={"email": "NEW.person@x.example", "password": "pass1234"}).status_code == 200
 
 
 def test_invite_refuses_an_existing_account_with_different_case(client, db):

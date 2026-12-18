@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 from app.api.security import hash_password
 from app.config import settings
 from app.core.errors import Conflict, Forbidden, Invalid, NotFound
+from app.core import validation
 from app.db.models import (AccountStatus, College, ConsentRecord, Invite, ManagerCollegeGrant, PasswordReset, User,
                            utcnow)
 
@@ -259,6 +260,7 @@ def accept_invite(db: Session, raw: str, name: str, password: str, consent: bool
     inv = _open_invite(db, raw)
     if db.scalar(select(User).where(func.lower(User.email) == inv.email.lower())):
         raise Conflict("This email already has an account")
+    _not_email(password, inv.email)
     u = User(email=inv.email, name=" ".join(name.split()), password_hash=hash_password(password), role=inv.role,
              college_id=inv.college_id, department=department if inv.role in ("student", "mentor") else None,
              year_of_study=year_of_study if inv.role == "student" else None,
@@ -341,6 +343,13 @@ def reset_for(db: Session, viewer: User, target: User) -> str:
     return create_reset(db, target)
 
 
+def _not_email(password: str, email: str) -> None:
+    try:
+        validation.password_not_email(password, email)
+    except ValueError as e:
+        raise Invalid(str(e)) from None
+
+
 def reset_password(db: Session, raw: str, password: str) -> User:
     row = db.scalar(select(PasswordReset).where(PasswordReset.token_hash == _hash(raw)))
     if row is None or row.used_at is not None or row.expires_at < utcnow():
@@ -349,6 +358,7 @@ def reset_password(db: Session, raw: str, password: str) -> User:
     user = db.get(User, row.user_id)
     if user is None or is_disabled(db, user.id):
         raise NotFound("This reset link is not valid.", code="reset_invalid")
+    _not_email(password, user.email)
     user.password_hash = hash_password(password)
     row.used_at = utcnow()
     db.flush()

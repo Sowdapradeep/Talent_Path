@@ -14,6 +14,7 @@ from app.api.ratelimit import RateLimiter, client_ip, get_limiter
 from app.api.security import Unauthorized, create_token, hash_password, verify_password
 from app.config import settings
 from app.core import accounts, emails, mailer, profiling
+from app.core.validation import EmployeeId, Interest, NewPassword, PersonName, Place, password_not_email, place
 from app.core.errors import Conflict, Forbidden, Invalid
 from app.db.models import College, SkillClaim, User
 
@@ -31,38 +32,38 @@ def _email_fits(v: str) -> str:
 
 class RegisterIn(BaseModel):
     email: EmailStr
-    name: str = Field(min_length=2, max_length=200)
-    password: str = Field(min_length=8, max_length=128)
+    name: PersonName
+    password: NewPassword
     role: str = Field(pattern="^(student|associate)$", description="Mentor and manager accounts are provisioned")
     college_id: int | None = None
-    department: str | None = Field(default=None, max_length=100)
+    department: place(100) | None = None
     year_of_study: int | None = Field(default=None, ge=1, le=6)
-    employee_id: str | None = Field(default=None, max_length=50)
+    employee_id: EmployeeId | None = None
 
     _email_len = field_validator("email")(_email_fits)
 
 
 class LoginIn(BaseModel):
     email: EmailStr
-    password: str
+    password: str = Field(max_length=128)
 
 
 class ProfileIn(BaseModel):
-    name: str | None = Field(default=None, min_length=2, max_length=200)
-    department: str | None = Field(default=None, max_length=100)
+    name: PersonName | None = None
+    department: place(100) | None = None
     year_of_study: int | None = Field(default=None, ge=1, le=6)
-    interests: list[str] | None = Field(default=None, max_length=20)
-    career_goal: str | None = Field(default=None, max_length=300)
+    interests: list[Interest] | None = Field(default=None, max_length=20)
+    career_goal: place(300) | None = None
     daily_learning_hours: float | None = Field(default=None, ge=1, le=24)
     experience_years: float | None = Field(default=None, ge=0, le=60)
-    skill_cluster: str | None = Field(default=None, max_length=200)
+    skill_cluster: Place | None = None
     bench_days: int | None = Field(default=None, ge=0, le=365)
-    current_project: str | None = Field(default=None, max_length=200)
+    current_project: Place | None = None
     project_start_date: date | None = None
     project_end_date: date | None = None
-    permanent_location: str | None = Field(default=None, max_length=200)
-    current_location: str | None = Field(default=None, max_length=200)
-    certifications: list[str] | None = Field(default=None, max_length=30)
+    permanent_location: Place | None = None
+    current_location: Place | None = None
+    certifications: list[Interest] | None = Field(default=None, max_length=30)
 
 
 class ClaimIn(BaseModel):
@@ -103,6 +104,10 @@ def register(body: RegisterIn, db: Session = Depends(get_db)):
     email = body.email.strip().lower()
     if db.scalar(select(User).where(func.lower(User.email) == email)):
         raise Conflict("Email already registered")
+    try:
+        password_not_email(body.password, email)
+    except ValueError as e:
+        raise Invalid(str(e)) from None
     if body.role == "student":
         if not body.college_id or db.get(College, body.college_id) is None:
             raise Invalid("Students must choose their college")
@@ -158,7 +163,7 @@ def forgot(body: ForgotIn, request: Request, background: BackgroundTasks, db: Se
 
 class ResetIn(BaseModel):
     token: str = Field(min_length=20, max_length=200)
-    password: str = Field(min_length=8, max_length=128)
+    password: NewPassword
 
 
 @router.post("/auth/reset")

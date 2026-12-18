@@ -8,7 +8,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 
 def test_register_checks_lengths_and_year(client):
-    base = {"name": "Some One", "password": "12345678", "role": "associate"}
+    base = {"name": "Some One", "password": "pass1234", "role": "associate"}
     long_email = "a" * 190 + "@example.com"  # a valid address, longer than the 200-character column
     for extra in ({"email": long_email}, {"email": "x1@x.example", "department": "d" * 101},
                   {"email": "x2@x.example", "employee_id": "e" * 51},

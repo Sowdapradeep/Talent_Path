@@ -64,13 +64,15 @@ export function Select({ className, ...p }: SelectHTMLAttributes<HTMLSelectEleme
 }
 
 /** A labelled form control: the label is tied to the control for screen readers. */
-export function Field({ label, hint, className, children }: { label: ReactNode; hint?: ReactNode; className?: string; children: (id: string) => ReactNode }) {
+export function Field({ label, hint, error, className, children }: { label: ReactNode; hint?: ReactNode; error?: string | null; className?: string; children: (id: string) => ReactNode }) {
   const id = useId();
   return (
-    <div className={cn("space-y-1", className)}>
+    <div className={cn("space-y-1", className)} data-invalid={error ? "true" : undefined}>
       <label htmlFor={id} className="block text-sm font-medium text-slate-700">{label}</label>
       {children(id)}
-      {hint && <p className="text-xs text-slate-500">{hint}</p>}
+      {error
+        ? <p id={`${id}-error`} role="alert" className="text-xs font-medium text-red-600 dark:text-red-400">{error}</p>
+        : hint && <p className="text-xs text-slate-500">{hint}</p>}
     </div>
   );
 }

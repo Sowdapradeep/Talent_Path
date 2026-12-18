@@ -156,7 +156,7 @@ function EscalationRow({ e, onDone }: { e: any; onDone: () => void }) {
       {e.feedback && <div className="mt-1 text-xs">Your feedback: {e.feedback}</div>}
       {e.status === "open" && (
         <form className="mt-2 flex flex-col gap-2 sm:flex-row" onSubmit={(ev) => { ev.preventDefault(); if (text.trim()) void send(); }}>
-          <Input aria-label={`Feedback for ${e.student}`} placeholder="Technical feedback / guidance for the student" value={text} onChange={(ev) => setText(ev.target.value)} />
+          <Input aria-label={`Feedback for ${e.student}`} maxLength={4000} placeholder="Technical feedback / guidance for the student" value={text} onChange={(ev) => setText(ev.target.value)} />
           <Button size="sm" className="h-9" disabled={!text.trim()} loading={sending}>Send & resolve</Button>
         </form>
       )}

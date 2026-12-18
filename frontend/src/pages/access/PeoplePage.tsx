@@ -7,6 +7,7 @@ import { Badge, Card, CardBody, CardHeader, Empty, ErrorNote, Field, Input, Sele
 import { useToast } from "@/components/toast";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import * as v from "@/lib/validate";
 
 type College = { id: number; name: string; city: string; is_synthetic: boolean };
 type Invite = { id: number; email: string; role: string; college_id: number | null; manager_college_ids: number[];
@@ -222,7 +223,11 @@ export default function PeoplePage({ view = "invite" }: { view?: PeopleView }) {
     setBulkText((t) => (t.trim() ? t.trim() + "\n" : "") + text);
   };
 
+  const newCollegeErr = collegeId === "new" ? v.shown(newCollege, v.collegeName(newCollege)) : null;
+  const newCityErr = collegeId === "new" ? v.place(newCity) : null;
+
   const sendInvite = async () => {
+    if (newCollegeErr || newCityErr) return;
     setInviteBusy(true);
     setInviteError(null);
     try {
@@ -262,7 +267,11 @@ export default function PeoplePage({ view = "invite" }: { view?: PeopleView }) {
   const [collegeNameInput, setCollegeNameInput] = useState("");
   const [city, setCity] = useState("");
   const [collegeBusy, setCollegeBusy] = useState(false);
+  const collegeErr = v.shown(collegeNameInput, v.collegeName(collegeNameInput));
+  const cityErr = v.place(city);
+
   const addCollege = async () => {
+    if (collegeErr || cityErr) return;
     if (collegeBusy) return; // a second click while saving would add the college twice
     setCollegeBusy(true);
     try {
@@ -356,8 +365,8 @@ export default function PeoplePage({ view = "invite" }: { view?: PeopleView }) {
               )}
               {who !== "mentor" && needsCollege && collegeId === "new" && (
                 <div className="grid gap-2 rounded-md border border-dashed border-brand-300 p-3 sm:grid-cols-[1fr_10rem]">
-                  <Field label="New college name">{(id) => <Input id={id} required minLength={2} value={newCollege} onChange={(e) => setNewCollege(e.target.value)} data-testid="new-college-name" />}</Field>
-                  <Field label="City">{(id) => <Input id={id} value={newCity} onChange={(e) => setNewCity(e.target.value)} data-testid="new-college-city" />}</Field>
+                  <Field label="New college name" error={newCollegeErr}>{(id) => <Input id={id} required minLength={2} maxLength={200} value={newCollege} onChange={(e) => setNewCollege(e.target.value)} data-testid="new-college-name" />}</Field>
+                  <Field label="City" error={newCityErr}>{(id) => <Input id={id} maxLength={100} value={newCity} onChange={(e) => setNewCity(e.target.value)} data-testid="new-college-city" />}</Field>
                   <p className="text-xs text-slate-500 sm:col-span-2">The college is saved when you send the invite{who === "manager" ? ", and it is added to the colleges you are responsible for" : ""}.</p>
                 </div>
               )}
@@ -367,7 +376,7 @@ export default function PeoplePage({ view = "invite" }: { view?: PeopleView }) {
                 )}</Field>
               )}
               <ErrorNote error={inviteError} />
-              <Button loading={inviteBusy} data-testid="send-invite"><Mail size={14} aria-hidden /> {many ? `Send ${bulkCount || ""} invites`.replace("  ", " ") : "Send invite"}</Button>
+              <Button loading={inviteBusy} disabled={Boolean(newCollegeErr || newCityErr)} data-testid="send-invite"><Mail size={14} aria-hidden /> {many ? `Send ${bulkCount || ""} invites`.replace("  ", " ") : "Send invite"}</Button>
             </form>
           </CardBody>
         </Card>
@@ -377,9 +386,9 @@ export default function PeoplePage({ view = "invite" }: { view?: PeopleView }) {
             <CardHeader title="Colleges" subtitle="Students and mentors belong to a college." />
             <CardBody className="space-y-4">
               <form className="grid gap-2 sm:grid-cols-[1fr_10rem_auto] sm:items-end" onSubmit={(e) => { e.preventDefault(); void addCollege(); }}>
-                <Field label="College name">{(id) => <Input id={id} required minLength={2} value={collegeNameInput} onChange={(e) => setCollegeNameInput(e.target.value)} data-testid="college-name" />}</Field>
-                <Field label="City">{(id) => <Input id={id} value={city} onChange={(e) => setCity(e.target.value)} />}</Field>
-                <Button variant="outline" loading={collegeBusy} data-testid="add-college">Add</Button>
+                <Field label="College name" error={collegeErr}>{(id) => <Input id={id} required minLength={2} maxLength={200} value={collegeNameInput} onChange={(e) => setCollegeNameInput(e.target.value)} data-testid="college-name" />}</Field>
+                <Field label="City" error={cityErr}>{(id) => <Input id={id} maxLength={100} value={city} onChange={(e) => setCity(e.target.value)} />}</Field>
+                <Button variant="outline" loading={collegeBusy} disabled={Boolean(collegeErr || cityErr)} data-testid="add-college">Add</Button>
               </form>
               {colleges.length === 0 ? <p className="text-sm text-slate-500">No colleges yet.</p> : (
                 <ul className="divide-y divide-slate-100 text-sm">

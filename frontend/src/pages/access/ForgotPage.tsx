@@ -29,7 +29,10 @@ export default function ForgotPage() {
       {sent ? (
         <div className="space-y-3 text-sm text-slate-700" role="status">
           {sent.email_enabled
-            ? <p>If <b>{email}</b> has an account, we have emailed a link to choose a new password. It works for one hour.</p>
+            ? <>
+                <p><b>Request received.</b> If <b>{email}</b> is registered with TalentPath, a link to choose a new password will arrive within a few minutes. It works for one hour.</p>
+                <p>If you don't receive it, this email may not be registered: check the spelling, and look in your spam folder.</p>
+              </>
             : <p>Password reset by email is not switched on yet.</p>}
           <p>If no email arrives, ask your mentor (students) or your TalentPath administrator for a reset link.</p>
         </div>

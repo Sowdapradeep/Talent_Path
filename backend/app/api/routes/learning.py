@@ -55,7 +55,7 @@ def recommendations(user: User = Depends(current_user), db: Session = Depends(ge
 class GoalIn(BaseModel):
     entry_option: str = Field(pattern="^(role|technology|recommendation)$")
     role_id: str | None = None
-    technology_ids: list[str] = []
+    technology_ids: list[str] = Field(default_factory=list, max_length=10)
     # "I already know it": a diagnostic first, so known topics are skipped. "I'm new to it": no diagnostic, the
     # roadmap starts from the fundamentals.
     knows_it: bool = True

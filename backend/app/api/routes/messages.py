@@ -17,7 +17,7 @@ router = APIRouter(prefix="/api/messages", tags=["messages"])
 class SendIn(BaseModel):
     subject: str = Field(min_length=1, max_length=messages.SUBJECT_MAX)
     body: str = Field(min_length=1, max_length=messages.BODY_MAX)
-    user_ids: list[int] | None = None  # None: everyone you manage
+    user_ids: list[int] | None = Field(default=None, max_length=1000)  # None: everyone you manage
     email: bool = True
 
 

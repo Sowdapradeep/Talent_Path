@@ -77,7 +77,7 @@ export default function LoginPage() {
           <p className="mt-1 text-sm text-slate-500">Welcome back. Sign in to continue learning.</p>
           <form className="mt-6 space-y-4" onSubmit={(e) => { e.preventDefault(); void submit(email, password, "form"); }}>
             <Field label="Email">{(id) => <Input id={id} type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />}</Field>
-            <Field label="Password">{(id) => <PasswordInput id={id} autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />}</Field>
+            <Field label="Password">{(id) => <PasswordInput id={id} autoComplete="current-password" required maxLength={128} value={password} onChange={(e) => setPassword(e.target.value)} />}</Field>
             <ErrorNote error={error} />
             <Button className="w-full" loading={busy === "form"} disabled={!!busy}>Sign in</Button>
           </form>

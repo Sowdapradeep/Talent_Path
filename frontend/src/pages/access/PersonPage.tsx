@@ -9,6 +9,7 @@ import { useToast } from "@/components/toast";
 import { api } from "@/lib/api";
 import { useApi, useAuth } from "@/lib/auth";
 import { utcDate } from "@/lib/utils";
+import * as v from "@/lib/validate";
 
 const ABOUT_LABELS: Record<string, string> = {
   department: "Department", year_of_study: "Year of study", employee_id: "Employee ID", experience_years: "Experience (years)",
@@ -52,10 +53,23 @@ function EditProfile({ person, about, onSaved, onCancel }: { person: any; about:
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [k]: e.target.value }));
+  const listError = (text: string, max: number) => {
+    const items = split(text);
+    if (items.length > max) return `At most ${max} entries`;
+    return items.some((x) => x.length > 80) ? "Each entry can be at most 80 characters" : null;
+  };
+  const errs: Record<string, string | null> = {
+    name: f.name !== (person.name ?? "") ? v.personName(f.name) : null, department: v.place(f.department), skill_cluster: v.place(f.skill_cluster),
+    current_project: v.place(f.current_project), current_location: v.place(f.current_location),
+    permanent_location: v.place(f.permanent_location), career_goal: v.place(f.career_goal),
+    interests: listError(f.interests, 20), certifications: listError(f.certifications, 30),
+  };
+  const invalid = Object.values(errs).some(Boolean);
   const save = async () => {
+    if (invalid) return;
     setBusy(true); setError(null);
     const body: Record<string, unknown> = {
-      name: f.name, career_goal: f.career_goal, interests: split(f.interests), certifications: split(f.certifications),
+      ...(f.name !== (person.name ?? "") ? { name: f.name } : {}), career_goal: f.career_goal, interests: split(f.interests), certifications: split(f.certifications),
       current_location: f.current_location, permanent_location: f.permanent_location,
     };
     if (role === "student" || role === "mentor") body.department = f.department;
@@ -76,9 +90,9 @@ function EditProfile({ person, about, onSaved, onCancel }: { person: any; about:
       <CardHeader title="Edit profile" subtitle="Your email, role and college are set by your administrator; ask them to change those." />
       <CardBody>
         <form className="grid gap-4 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); void save(); }} data-testid="edit-profile-form">
-          <Field label="Full name">{(id) => <Input id={id} required minLength={2} maxLength={200} value={f.name} onChange={set("name")} />}</Field>
+          <Field label="Full name" error={errs.name}>{(id) => <Input id={id} required minLength={2} maxLength={200} value={f.name} onChange={set("name")} />}</Field>
           {(role === "student" || role === "mentor") && (
-            <Field label="Department">{(id) => <Input id={id} maxLength={100} value={f.department} onChange={set("department")} placeholder="e.g. CSE" />}</Field>
+            <Field label="Department" error={errs.department}>{(id) => <Input id={id} maxLength={100} value={f.department} onChange={set("department")} placeholder="e.g. CSE" />}</Field>
           )}
           {role === "student" && (
             <Field label="Year of study">{(id) => (
@@ -90,21 +104,21 @@ function EditProfile({ person, about, onSaved, onCancel }: { person: any; about:
           {role === "associate" && (
             <>
               <Field label="Experience (years)">{(id) => <Input id={id} type="number" min={0} max={60} step={0.5} value={f.experience_years} onChange={set("experience_years")} />}</Field>
-              <Field label="Skill cluster">{(id) => <Input id={id} maxLength={200} value={f.skill_cluster} onChange={set("skill_cluster")} placeholder="e.g. Java full stack" />}</Field>
-              <Field label="Current project">{(id) => <Input id={id} maxLength={200} value={f.current_project} onChange={set("current_project")} />}</Field>
+              <Field label="Skill cluster" error={errs.skill_cluster}>{(id) => <Input id={id} maxLength={200} value={f.skill_cluster} onChange={set("skill_cluster")} placeholder="e.g. Java full stack" />}</Field>
+              <Field label="Current project" error={errs.current_project}>{(id) => <Input id={id} maxLength={200} value={f.current_project} onChange={set("current_project")} />}</Field>
             </>
           )}
-          <Field label="Current location">{(id) => <Input id={id} maxLength={200} value={f.current_location} onChange={set("current_location")} />}</Field>
-          <Field label="Permanent location">{(id) => <Input id={id} maxLength={200} value={f.permanent_location} onChange={set("permanent_location")} />}</Field>
+          <Field label="Current location" error={errs.current_location}>{(id) => <Input id={id} maxLength={200} value={f.current_location} onChange={set("current_location")} />}</Field>
+          <Field label="Permanent location" error={errs.permanent_location}>{(id) => <Input id={id} maxLength={200} value={f.permanent_location} onChange={set("permanent_location")} />}</Field>
           <div className="sm:col-span-2">
-            <Field label="Career goal">{(id) => <Input id={id} maxLength={300} value={f.career_goal} onChange={set("career_goal")} placeholder="e.g. Become a backend developer" />}</Field>
+            <Field label="Career goal" error={errs.career_goal}>{(id) => <Input id={id} maxLength={300} value={f.career_goal} onChange={set("career_goal")} placeholder="e.g. Become a backend developer" />}</Field>
           </div>
-          <Field label="Interests" hint="Separate with commas">{(id) => <Input id={id} value={f.interests} onChange={set("interests")} placeholder="e.g. web apps, data" />}</Field>
-          <Field label="Certifications" hint="Separate with commas">{(id) => <Input id={id} value={f.certifications} onChange={set("certifications")} placeholder="e.g. AWS Cloud Practitioner" />}</Field>
+          <Field label="Interests" hint="Separate with commas" error={errs.interests}>{(id) => <Input id={id} value={f.interests} onChange={set("interests")} placeholder="e.g. web apps, data" />}</Field>
+          <Field label="Certifications" hint="Separate with commas" error={errs.certifications}>{(id) => <Input id={id} value={f.certifications} onChange={set("certifications")} placeholder="e.g. AWS Cloud Practitioner" />}</Field>
           <div className="sm:col-span-2 space-y-3">
             <ErrorNote error={error} />
             <div className="flex gap-2">
-              <Button loading={busy} data-testid="save-profile">Save changes</Button>
+              <Button loading={busy} disabled={invalid} data-testid="save-profile">Save changes</Button>
               <Button type="button" variant="ghost" onClick={onCancel}>Cancel</Button>
             </div>
           </div>

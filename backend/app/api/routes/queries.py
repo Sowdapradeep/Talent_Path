@@ -8,19 +8,20 @@ from sqlalchemy.orm import Session
 from app.api.deps import current_user, get_db
 from app.config import settings
 from app.core import emails, mailer, queries
+from app.core.validation import line, text
 from app.db.models import User
 
 router = APIRouter(prefix="/api/queries", tags=["help desk"])
 
 
 class QueryIn(BaseModel):
-    subject: str = Field(min_length=3, max_length=200)
-    body: str = Field(min_length=3, max_length=5000)
+    subject: line(200, 3)
+    body: text(5000, 3)
     category: str = "other"
 
 
 class MessageIn(BaseModel):
-    body: str = Field(min_length=1, max_length=5000)
+    body: text(5000)
 
 
 class StatusIn(BaseModel):

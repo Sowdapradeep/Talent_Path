@@ -261,15 +261,24 @@ test("mentor invites a student who accepts the privacy notice and joins", async 
   const student = await ctx.newPage();
   await student.goto(new URL(link).pathname);
   await expect(student.getByRole("heading", { name: "Set up your account" })).toBeVisible();
+  // wrong input shows an error under the field as you type, and the button stays off
+  await student.getByLabel("Full name").fill("Student123");
+  await expect(student.getByRole("alert").filter({ hasText: "Use letters only in a name" })).toBeVisible();
+  await student.getByLabel("Password", { exact: true }).fill("aaaaaaaa");
+  await expect(student.getByRole("alert").filter({ hasText: "one letter and one number" })).toBeVisible();
+  await student.getByTestId("consent").check();
+  await expect(student.getByRole("button", { name: "Create account" })).toBeDisabled();
+  await student.getByTestId("consent").uncheck();
   await student.getByLabel("Full name").fill("New Student");
-  await student.getByLabel("Password", { exact: true }).fill("new-student-pass");
+  await expect(student.getByRole("alert").filter({ hasText: "Use letters only" })).toHaveCount(0);
+  await student.getByLabel("Password", { exact: true }).fill("new-student-pass1");
   // the eye button shows and hides what was typed
   await expect(student.getByLabel("Password", { exact: true })).toHaveAttribute("type", "password");
   await student.getByRole("button", { name: "Show password" }).first().click();
   await expect(student.getByLabel("Password", { exact: true })).toHaveAttribute("type", "text");
   await student.getByRole("button", { name: "Hide password" }).click();
   await expect(student.getByLabel("Password", { exact: true })).toHaveAttribute("type", "password");
-  await student.getByLabel("Confirm password").fill("new-student-pass");
+  await student.getByLabel("Confirm password").fill("new-student-pass1");
   await expect(student.getByRole("button", { name: "Create account" })).toBeDisabled();
   await student.getByTestId("consent").check();
   await student.getByRole("button", { name: "Create account" }).click();

@@ -8,6 +8,7 @@ import { useToast } from "@/components/toast";
 import { api, tokenStore } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { utcDate } from "@/lib/utils";
+import * as v from "@/lib/validate";
 
 type Status = "open" | "answered" | "resolved";
 type Summary = { id: number; subject: string; category: string; status: Status; created_at: string; updated_at: string;
@@ -73,7 +74,11 @@ export default function QueriesPage() {
   const [body, setBody] = useState("");
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState<unknown>(null);
+  const subjectErr = v.shown(subject, v.required(subject, 3, "Subject"));
+  const bodyErr = v.shown(body, v.required(body, 3, "Your question"));
+
   const submit = async () => {
+    if (subjectErr || bodyErr) return;
     setBusy(true); setFormError(null);
     try {
       const q = await api<Detail>("/api/queries", { method: "POST", json: { subject, body, category } });
@@ -93,15 +98,15 @@ export default function QueriesPage() {
             <CardHeader title="Raise a query" />
             <CardBody>
               <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
-                <Field label="Subject">{(id) => <Input id={id} required minLength={3} maxLength={200} value={subject} onChange={(e) => setSubject(e.target.value)} data-testid="query-subject" />}</Field>
+                <Field label="Subject" error={subjectErr}>{(id) => <Input id={id} required minLength={3} maxLength={200} value={subject} onChange={(e) => setSubject(e.target.value)} data-testid="query-subject" />}</Field>
                 <Field label="Topic">{(id) => (
                   <Select id={id} value={category} onChange={(e) => setCategory(e.target.value)}>
                     {CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
                   </Select>
                 )}</Field>
-                <Field label="Your question">{(id) => <Textarea id={id} required minLength={3} maxLength={5000} rows={5} value={body} onChange={(e) => setBody(e.target.value)} data-testid="query-body" />}</Field>
+                <Field label="Your question" error={bodyErr}>{(id) => <Textarea id={id} required minLength={3} maxLength={5000} rows={5} value={body} onChange={(e) => setBody(e.target.value)} data-testid="query-body" />}</Field>
                 <ErrorNote error={formError} />
-                <Button loading={busy} data-testid="send-query"><MessageSquarePlus size={14} aria-hidden /> Send query</Button>
+                <Button loading={busy} disabled={Boolean(subjectErr || bodyErr)} data-testid="send-query"><MessageSquarePlus size={14} aria-hidden /> Send query</Button>
               </form>
             </CardBody>
           </Card>
@@ -156,7 +161,10 @@ export function QueryDetailPage() {
   }, [id]);
   useEffect(() => { void load(); }, [load]);
 
+  const replyErr = v.shown(reply, v.required(reply, 1, "Message"));
+
   const send = async () => {
+    if (replyErr) return;
     setBusy(true);
     try {
       setQ(await api<Detail>(`/api/queries/${id}/messages`, { method: "POST", json: { body: reply } }));
@@ -198,9 +206,9 @@ export function QueryDetailPage() {
       <Card>
         <CardBody className="space-y-3">
           <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); void send(); }}>
-            <Field label={isAdmin ? "Reply" : "Add a message"}>{(fid) => <Textarea id={fid} required rows={4} maxLength={5000} value={reply} onChange={(e) => setReply(e.target.value)} data-testid="query-reply" />}</Field>
+            <Field label={isAdmin ? "Reply" : "Add a message"} error={replyErr}>{(fid) => <Textarea id={fid} required rows={4} maxLength={5000} value={reply} onChange={(e) => setReply(e.target.value)} data-testid="query-reply" />}</Field>
             <div className="flex flex-wrap gap-2">
-              <Button loading={busy} data-testid="send-reply"><Send size={14} aria-hidden /> {isAdmin ? "Send reply" : "Send"}</Button>
+              <Button loading={busy} disabled={Boolean(replyErr)} data-testid="send-reply"><Send size={14} aria-hidden /> {isAdmin ? "Send reply" : "Send"}</Button>
               {q.status !== "resolved" && (
                 <Button type="button" variant="outline" onClick={() => void setStatus("resolved")}><CheckCircle2 size={14} aria-hidden /> Mark resolved</Button>
               )}

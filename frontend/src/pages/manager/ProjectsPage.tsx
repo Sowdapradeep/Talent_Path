@@ -7,6 +7,7 @@ import { Badge, Card, CardBody, CardHeader, Empty, ErrorNote, Field, Input, Load
 import { api } from "@/lib/api";
 import { useApi } from "@/lib/auth";
 import { cn } from "@/lib/utils";
+import * as v from "@/lib/validate";
 
 export default function ProjectsPage() {
   const projects = useApi<any[]>("/api/manager/projects");
@@ -59,7 +60,12 @@ function NewProject({ catalog, onCreated }: { catalog: any; onCreated: (id: numb
   const techs: any[] = catalog?.technologies ?? [];
   const unused = techs.find((t) => !reqs.some((r) => r.technology_id === t.id));
   const duplicate = new Set(reqs.map((r) => r.technology_id)).size !== reqs.length;
-  const valid = form.name.trim() && form.start_date && form.duration_weeks >= 1 && form.headcount >= 1 && reqs.length > 0 && !duplicate;
+  const errs = {
+    name: v.shown(form.name, v.required(form.name, 2, "Project name")),
+    location: v.required(form.location, 1, "Location") ?? v.place(form.location),
+    start_date: v.startDate(form.start_date),
+  };
+  const valid = !Object.values(errs).some(Boolean) && form.name.trim().length >= 2 && form.start_date && form.duration_weeks >= 1 && form.headcount >= 1 && reqs.length > 0 && !duplicate;
 
   const create = async () => {
     setBusy(true);
@@ -80,10 +86,10 @@ function NewProject({ catalog, onCreated }: { catalog: any; onCreated: (id: numb
       <CardHeader title="New project requirement" />
       <CardBody>
         <form className="space-y-3 text-sm" onSubmit={(e) => { e.preventDefault(); if (valid) void create(); }}>
-          <Field label="Project name">{(id) => <Input id={id} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />}</Field>
+          <Field label="Project name" error={errs.name}>{(id) => <Input id={id} maxLength={200} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />}</Field>
           <div className="grid grid-cols-2 gap-3 [&>*]:min-w-0">
-            <Field label="Start date">{(id) => <Input id={id} type="date" value={form.start_date} onChange={(e) => setForm({ ...form, start_date: e.target.value })} />}</Field>
-            <Field label="Location">{(id) => <Input id={id} value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} />}</Field>
+            <Field label="Start date" error={errs.start_date}>{(id) => <Input id={id} type="date" value={form.start_date} onChange={(e) => setForm({ ...form, start_date: e.target.value })} />}</Field>
+            <Field label="Location" error={errs.location}>{(id) => <Input id={id} maxLength={100} value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} />}</Field>
             <Field label="Weeks">{(id) => <Input id={id} type="number" min={1} value={form.duration_weeks} onChange={(e) => setForm({ ...form, duration_weeks: Number(e.target.value) })} />}</Field>
             <Field label="Headcount">{(id) => <Input id={id} type="number" min={1} value={form.headcount} onChange={(e) => setForm({ ...form, headcount: Number(e.target.value) })} />}</Field>
           </div>
@@ -104,7 +110,7 @@ function NewProject({ catalog, onCreated }: { catalog: any; onCreated: (id: numb
               </div>
             ))}
             {duplicate && <div className="text-xs text-red-600">Each technology can appear only once.</div>}
-            <Button type="button" variant="ghost" size="sm" disabled={!unused}
+            <Button type="button" variant="ghost" size="sm" disabled={!unused || reqs.length >= 20}
                     onClick={() => unused && setReqs([...reqs, { technology_id: unused.id, required_level: 2 }])}><Plus size={14} /> Add requirement</Button>
           </div>
           <ErrorNote error={error} />
