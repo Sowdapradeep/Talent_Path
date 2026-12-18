@@ -13,8 +13,9 @@ import { api } from "@/lib/api";
 import { useApi } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 import { phoneEditorOptions } from "@/lib/languages";
+import { ProblemSpec, type Spec } from "@/components/ProblemSpec";
 
-type Question = { id: string; concept: string; type: string; prompt: string; options: string[]; title?: string; language?: string; starter?: string; examples?: { input: string; output: string }[] };
+type Question = { id: string; concept: string; type: string; prompt: string; options: string[]; title?: string; language?: string; starter?: string; examples?: { input: string; output: string }[]; spec?: Spec };
 type ReviewRow = {
   id: string; concept_name: string; type: string; prompt: string; answered: boolean; score: number; helped: boolean;
   options?: string[]; your_choice?: number | null; correct_choice?: number; explanation?: string; passed?: number; total?: number;
@@ -126,7 +127,6 @@ function Taking({ check, onDone, onChange }: { check: Check; onDone: (c: Check) 
     onDone(out);
   });
 
-  const examples = q?.examples ?? [];
 
   return (
     <Proctor phase="checkpoint" reportUrl={`/api/checks/${check.id}/integrity`} integrity={check.integrity}>
@@ -234,19 +234,7 @@ function Taking({ check, onDone, onChange }: { check: Check; onDone: (c: Check) 
             {q && (
               <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
                 <div className="text-xs text-slate-500">{q.concept}</div>
-                {coding && q.title && <div className="font-semibold">{q.title}</div>}
-                <QuestionText text={q.prompt} />
-                {coding && examples.length > 0 && (
-                  <div className="space-y-2">
-                    <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">Examples</div>
-                    {examples.map((ex, i) => (
-                      <div key={i} className="grid gap-2 text-xs sm:grid-cols-2">
-                        <div><div className="mb-1 text-slate-500">Input</div><pre className="overflow-x-auto rounded bg-code p-2 font-mono text-code-ink">{ex.input}</pre></div>
-                        <div><div className="mb-1 text-slate-500">Expected output</div><pre className="overflow-x-auto rounded bg-code p-2 font-mono text-code-ink">{ex.output}</pre></div>
-                      </div>
-                    ))}
-                  </div>
-                )}
+                {coding && q.spec ? <ProblemSpec spec={q.spec} /> : <QuestionText text={q.prompt} />}
               </div>
             )}
           </section>

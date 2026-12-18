@@ -22,3 +22,4 @@ docs/architecture/export/package-lock.json
 ~$*
 
 .coverage
+frontend/qa-results/

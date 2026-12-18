@@ -10,7 +10,7 @@ from app.agents.runtime import AgentRuntime
 from app.ai import speech
 from app.ai.llm import LLMProvider
 from app.api.deps import current_user, get_db, get_llm, get_runner, get_runtime
-from app.core import access, catalog, help_review, verification
+from app.core import access, catalog, help_review, question_format, verification
 from app.core import assessment as core
 from app.core import viva as viva_core
 from app.core.code_runner import CodeRunner
@@ -34,7 +34,8 @@ def session_out(db: Session, s: AssessmentSession) -> dict:
     v = db.scalar(select(VivaSession).where(VivaSession.assessment_id == s.id))
     return {"id": s.id, "technology_id": s.technology_id, "status": s.status, "mode": "assessment",
             "ai_assistance": "chatbot_recorded", "doubts": help_review.doubts(s),
-            "problems": [catalog.public_problem(catalog.problem(pid)) for pid in s.state["problems"]],
+            "problems": [{**catalog.public_problem(p), "spec": question_format.spec(p)}
+                         for p in (catalog.problem(pid) for pid in s.state["problems"])],
             "submissions": {pid: {"id": x.id, "passed": x.passed, "total": x.total, "score": x.result["score"]}
                             for pid, x in subs.items()},
             "result": s.result or None, "viva_id": v.id if v else None,

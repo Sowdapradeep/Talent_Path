@@ -18,7 +18,7 @@ async function finishDiagnostic(page: Page) {
     } else if (await page.getByTestId("diagnostic-editor").isVisible()) {
       await expect(page.getByTestId("diagnostic-editor").locator(".monaco-editor")).toBeVisible();
       await expect(page.getByRole("region", { name: "Input format" })).toBeVisible();
-      await expect(page.getByTestId("diagnostic-example").first()).toContainText("Expected output");
+      await expect(page.getByTestId("spec-example").first()).toContainText("Explanation");
       await page.getByRole("button", { name: "Run and submit" }).click();
     } else {
       await page.locator("button.block").first().click();
@@ -132,8 +132,9 @@ test("student: proctored assessment and viva can be ended early", async ({ page 
   await expect(shell).toBeVisible();
   await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
   // each problem reads as a question: the task, how input and output work, and a worked example
-  await expect(page.getByRole("heading", { name: "Task" }).first()).toBeVisible();
-  await expect(page.getByTestId("assessment-example").first()).toContainText("Expected output");
+  await expect(page.getByRole("heading", { name: "Problem description" }).first()).toBeVisible();
+  const spec = page.getByTestId("problem-spec").first();
+  for (const part of ["Input format", "Output format", "Explanation", "Constraints", "Edge cases", "Follow-up"]) await expect(spec).toContainText(part);
 
   // paste into the editor is blocked and recorded
   await page.locator(".monaco-editor").first().click();

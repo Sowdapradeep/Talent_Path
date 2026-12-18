@@ -1,0 +1,282 @@
+// Checklist sections 13–18: buttons, navigation, screen sizes, accessibility, loading states and UI security.
+import { readdirSync, readFileSync, existsSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+import { alerts, na, overflow, save, signIn, signOut, tc } from "./lib";
+
+test.describe.configure({ mode: "serial" });
+
+test("Navigation and routing", async ({ page }) => {
+  const S = "Navigation";
+  await tc(page, { id: "TC-NAV-01", category: "14 Navigation", screen: S, scenario: "Signed-out visit to a private page", data: "/roadmap", expected: "Sent to Sign in" }, async () => {
+    await page.goto("/roadmap");
+    await expect(page).toHaveURL(/\/login/);
+    return { pass: true, actual: "Sent to Sign in" };
+  });
+  await tc(page, { id: "TC-NAV-02", category: "14 Navigation", screen: S, scenario: "After signing in, returns to the page asked for", data: "/roadmap → sign in", expected: "Lands on /roadmap" }, async () => {
+    await page.getByLabel("Email").fill("student@demo.talentpath.dev");
+    await page.getByLabel("Password", { exact: true }).fill("talentpath123");
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await page.waitForURL((u) => !u.pathname.startsWith("/login"));
+    return { pass: page.url().endsWith("/roadmap"), actual: `Landed on ${new URL(page.url()).pathname}` };
+  });
+  await tc(page, { id: "TC-NAV-03", category: "14 Navigation", screen: S, scenario: "Every sidebar link opens its page", data: "all student menu links", expected: "Each opens without an error page" }, async () => {
+    const hrefs = await page.locator("aside nav a[href]").evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""));
+    const broken: string[] = [];
+    for (const h of hrefs) {
+      await page.goto(h);
+      await page.locator("main").first().waitFor();
+      if (await page.getByText(/Something went wrong|Page not found/).count()) broken.push(h);
+    }
+    return { pass: !broken.length, actual: broken.length ? `Broken: ${broken.join(", ")}` : `${hrefs.length} links open` };
+  });
+  await tc(page, { id: "TC-NAV-04", category: "14 Navigation", screen: S, scenario: "Browser back and forward", data: "Overview → Roadmap → Studio, back, forward", expected: "Back = Roadmap, Forward = Studio" }, async () => {
+    await page.goto("/"); await page.goto("/roadmap"); await page.goto("/studio");
+    await page.goBack(); const back = new URL(page.url()).pathname;
+    await page.goForward(); const fwd = new URL(page.url()).pathname;
+    return { pass: back === "/roadmap" && fwd === "/studio", actual: `Back: ${back}; Forward: ${fwd}` };
+  });
+  await tc(page, { id: "TC-NAV-05", category: "14 Navigation", screen: S, scenario: "Unknown address", data: "/no-such-page", expected: "\"Page not found\" with a way back" }, async () => {
+    await page.goto("/no-such-page");
+    const ok = await page.getByRole("heading", { name: "Page not found" }).isVisible({ timeout: 10_000 }).catch(() => false)
+      || await page.getByRole("heading", { name: "Page not found" }).waitFor({ timeout: 10_000 }).then(() => true, () => false);
+    return { pass: ok, actual: ok ? "Shows Page not found" : "No 404 page" };
+  });
+  await tc(page, { id: "TC-NAV-06", category: "14 Navigation / 18 Security", screen: S, scenario: "Another role's page by address", data: "student opens /manager/projects and /people/directory", expected: "No access message; no data" }, async () => {
+    const out: string[] = [];
+    for (const p of ["/manager/projects", "/people/directory"]) {
+      await page.goto(p);
+      await page.locator("main").first().waitFor();
+      await page.waitForTimeout(800);
+      const blocked = (await page.getByTestId("no-access").count()) && !(await page.getByRole("button", { name: /Create|Send invite/ }).count());
+      out.push(`${p}: ${blocked ? "blocked" : "shown"}`);
+    }
+    return { pass: out.every((x) => x.endsWith("blocked")), actual: out.join("; ") };
+  });
+  await tc(page, { id: "TC-NAV-07", category: "18 Security", screen: S, scenario: "Changing the id in the address", data: "student opens another person's profile (/people/<own id + 1>)", expected: "Not shown" }, async () => {
+    const token = await page.evaluate(() => localStorage.getItem("talentpath.token") ?? "");
+    const me = await (await page.request.get("/api/me", { headers: { Authorization: `Bearer ${token}` } })).json();
+    await page.goto(`/people/${me.id + 1}`);
+    await page.waitForTimeout(1500);
+    const err = await alerts(page);
+    const email = await page.getByText(/@demo\.talentpath\.dev/).count();
+    return { pass: !!err && !email, actual: err ? `Refused: ${err}` : `Shown (${email} emails visible)` };
+  });
+  await tc(page, { id: "TC-NAV-08", category: "14 Navigation / 18 Security", screen: S, scenario: "Sign out, then Back", data: "Sign out → browser Back", expected: "Private page not shown again" }, async () => {
+    await page.goto("/roadmap");
+    await signOut(page);
+    await page.goBack();
+    await page.waitForTimeout(800);
+    return { pass: page.url().includes("/login"), actual: page.url().includes("/login") ? "Stays on Sign in" : `Showed ${new URL(page.url()).pathname}` };
+  });
+  await tc(page, { id: "TC-NAV-09", category: "14 Navigation / 17 State", screen: S, scenario: "Expired or tampered session", data: "token replaced with garbage, reload", expected: "Sent to Sign in; no error page" }, async () => {
+    await signIn(page, "Student");
+    await page.evaluate(() => localStorage.setItem("talentpath.token", "garbage.token.value"));
+    await page.goto("/roadmap");
+    await page.waitForURL(/\/login/, { timeout: 10_000 }).catch(() => undefined);
+    const crash = await page.getByText("Something went wrong").count();
+    return { pass: page.url().includes("/login") && !crash, actual: page.url().includes("/login") ? "Sent to Sign in" : `Stayed on ${new URL(page.url()).pathname}${crash ? " with an error page" : ""}` };
+  });
+  save("09-navigation");
+});
+
+test("Buttons and interaction", async ({ page }) => {
+  const S = "Buttons";
+  await signIn(page, "Student");
+  await tc(page, { id: "TC-BTN-01", category: "13 Buttons", screen: "Sidebar", scenario: "Collapse and expand the sidebar", data: "click Collapse twice", expected: "Sidebar narrows, then widens" }, async () => {
+    const aside = page.locator("aside").first();
+    const w1 = (await aside.boundingBox())!.width;
+    await page.getByRole("button", { name: "Collapse sidebar" }).click();
+    await page.waitForTimeout(400);
+    const w2 = (await aside.boundingBox())!.width;
+    await page.getByRole("button", { name: /Expand sidebar/ }).click();
+    await page.waitForTimeout(400);
+    const w3 = (await aside.boundingBox())!.width;
+    return { pass: w2 < w1 && w3 > w2, actual: `${Math.round(w1)}px → ${Math.round(w2)}px → ${Math.round(w3)}px` };
+  });
+  await tc(page, { id: "TC-BTN-02", category: "13 Buttons / 15 Display", screen: "Sidebar", scenario: "Dark / light theme switch", data: "click the moon, then the sun", expected: "Theme changes and changes back" }, async () => {
+    await page.getByRole("button", { name: "Switch to dark theme" }).click();
+    const dark = await page.evaluate(() => document.documentElement.classList.contains("dark"));
+    await page.getByRole("button", { name: "Switch to light theme" }).click();
+    const light = await page.evaluate(() => !document.documentElement.classList.contains("dark"));
+    return { pass: dark && light, actual: `Dark: ${dark}; back to light: ${light}` };
+  });
+  await tc(page, { id: "TC-BTN-03", category: "13 Buttons", screen: "Search", scenario: "Search opens with Ctrl+K and finds a page", data: "Ctrl+K, type \"roadmap\", Enter", expected: "Opens the roadmap" }, async () => {
+    await page.goto("/");
+    await page.locator("main").first().waitFor();
+    await page.waitForTimeout(2500);
+    await page.keyboard.press("Control+k");
+    await page.getByRole("dialog").waitFor();
+    await page.keyboard.type("roadmap");
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(800);
+    return { pass: page.url().includes("/roadmap"), actual: `Went to ${new URL(page.url()).pathname}` };
+  });
+  await tc(page, { id: "TC-BTN-04", category: "13 Buttons / 16 Accessibility", screen: "Sign in", scenario: "Keyboard: Tab order and visible focus", data: "Tab from Email", expected: "Email → Password; focused button shows an outline" }, async () => {
+    await signOut(page);
+    await page.getByLabel("Email").focus();
+    await page.keyboard.press("Tab");
+    const next = await page.evaluate(() => (document.activeElement as HTMLInputElement | null)?.id && document.querySelector(`label[for="${document.activeElement!.id}"]`)?.textContent);
+    await page.getByRole("button", { name: "Sign in" }).focus();
+    await page.keyboard.press("Shift+Tab"); await page.keyboard.press("Tab");
+    const ring = await page.evaluate(() => { const s = getComputedStyle(document.activeElement!); return s.outlineStyle !== "none" || s.boxShadow !== "none"; });
+    return { pass: next === "Password" && ring, actual: `After Email comes: ${next}; focus outline ${ring ? "visible" : "missing"}` };
+  });
+  save("10-buttons");
+});
+
+test("Screen sizes and display", async ({ page }) => {
+  const S = "All screens";
+  await signIn(page, "Student");
+  const hrefs = await page.locator("aside nav a[href]").evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""));
+  const sizes: [string, number, number][] = [["Phone", 390, 844], ["Tablet", 768, 1024], ["Laptop", 1366, 768], ["Large desktop", 1920, 1080]];
+  for (const [label, w, h] of sizes) {
+    await tc(page, { id: `TC-UI-${label.replace(/\s/g, "").toUpperCase()}`, category: "15 Display", screen: S, scenario: `${label} (${w}×${h}): no sideways scrolling`, data: `${hrefs.length} student screens`, expected: "No page wider than the screen" }, async () => {
+      await page.setViewportSize({ width: w, height: h });
+      const bad: string[] = [];
+      for (const p of hrefs) {
+        await page.goto(p);
+        await page.locator("main").first().waitFor();
+        await page.waitForTimeout(300);
+        const extra = await overflow(page);
+        if (extra > 2) bad.push(`${p} (+${extra}px)`);
+      }
+      return { pass: !bad.length, actual: bad.length ? `Too wide: ${bad.join(", ")}` : "All fit" };
+    });
+  }
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await tc(page, { id: "TC-UI-ZOOM", category: "15 Display", screen: "Overview", scenario: "Browser zoom 200%", data: "laptop screen at 200% (683 px wide)", expected: "Still readable, no sideways scrolling" }, async () => {
+    await page.setViewportSize({ width: 683, height: 384 });
+    await page.goto("/");
+    await page.locator("main").first().waitFor();
+    const extra = await overflow(page);
+    await page.setViewportSize({ width: 1366, height: 768 });
+    return { pass: extra <= 2, actual: extra > 2 ? `${extra}px too wide` : "Fits" };
+  });
+  na({ id: "TC-UI-BROWSERS", category: "15 Display", screen: S, scenario: "Firefox and Safari", data: "-", expected: "-" }, "Automated runs use Chromium (Chrome and Edge). Firefox and Safari need a manual pass.");
+  save("11-display");
+});
+
+async function axe(page: Page, path: string) {
+  await page.goto(path);
+  await page.locator("main, form, h1").first().waitFor();
+  await page.waitForTimeout(800);
+  const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  const serious = r.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
+  const h1 = await page.locator("h1").count();
+  return { serious, h1 };
+}
+
+test("Accessibility (axe, WCAG 2.1 AA)", async ({ page }) => {
+  const check = async (id: string, screen: string, path: string, setup?: () => Promise<void>) =>
+    tc(page, { id, category: "16 Accessibility", screen, scenario: "Automated WCAG 2.1 AA scan and one main heading", data: path, expected: "No serious or critical problems; exactly one page heading" }, async () => {
+      if (setup) await setup();
+      const { serious, h1 } = await axe(page, path);
+      const list = serious.map((v) => `${v.id} (${v.nodes.length}): ${v.help}`);
+      return { pass: !serious.length && h1 === 1, actual: `${list.length ? list.join("; ") : "No serious problems"}; ${h1} main heading${h1 === 1 ? "" : "s"}` };
+    });
+  await check("TC-A11Y-01", "Sign in", "/login");
+  await check("TC-A11Y-02", "Forgot password", "/forgot");
+  await check("TC-A11Y-03", "Privacy notice", "/privacy");
+  await check("TC-A11Y-04", "Overview (student)", "/", () => signIn(page, "Student"));
+  await check("TC-A11Y-05", "Roadmap", "/roadmap");
+  await check("TC-A11Y-06", "Learning Studio", "/studio/python.lists");
+  await check("TC-A11Y-07", "Help & queries", "/queries");
+  await check("TC-A11Y-08", "Profile", "/profile");
+  await check("TC-A11Y-09", "Overview in dark mode", "/", async () => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Switch to dark theme" }).click();
+  });
+  await page.getByRole("button", { name: "Switch to light theme" }).click().catch(() => undefined);
+  await check("TC-A11Y-10", "People (mentor)", "/people/directory", async () => { await signOut(page); await signIn(page, "Mentor"); });
+  await check("TC-A11Y-11", "Projects (manager)", "/manager/projects", async () => { await signOut(page); await signIn(page, "Manager"); });
+  na({ id: "TC-A11Y-12", category: "16 Accessibility", screen: "All", scenario: "Screen reader walk-through", data: "-", expected: "-" }, "Needs a person with NVDA or VoiceOver; automated scans cover labels, roles and contrast.");
+  save("12-accessibility");
+});
+
+test("Loading, empty and failure states", async ({ page }) => {
+  const S = "Overview";
+  await signIn(page, "Student");
+  await tc(page, { id: "TC-STATE-01", category: "17 Loading state", screen: S, scenario: "Slow network shows a loading indicator", data: "every API answer delayed 3 s", expected: "Spinner while waiting, then content" }, async () => {
+    await page.route("**/api/roadmap**", async (r) => { await new Promise((ok) => setTimeout(ok, 3000)); await r.continue().catch(() => undefined); });
+    await page.goto("/roadmap");
+    const spinner = await page.getByRole("img", { name: "Loading" }).first().isVisible({ timeout: 2500 }).catch(() => false);
+    await page.waitForTimeout(3500);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    const crash = await page.getByText("Something went wrong").count();
+    return { pass: spinner && !crash, actual: `Spinner ${spinner ? "shown" : "not shown"}; ${crash ? "error page" : "content loaded"}` };
+  });
+  await tc(page, { id: "TC-STATE-02", category: "17 Failure state", screen: "Roadmap", scenario: "Network drops while a page loads", data: "roadmap data unreachable", expected: "Friendly message with Retry; no error page" }, async () => {
+    await page.route("**/api/roadmap**", (r) => r.abort("internetdisconnected"));
+    await page.goto("/roadmap");
+    await page.waitForTimeout(2000);
+    const retry = await page.getByRole("button", { name: "Retry" }).count();
+    const msg = await alerts(page);
+    const crash = await page.getByText("Something went wrong").count();
+    await page.unroute("**/api/**");
+    return { pass: retry > 0 && !crash, actual: `${msg || "No message"}; Retry ${retry ? "shown" : "missing"}${crash ? "; error page" : ""}` };
+  });
+  await tc(page, { id: "TC-STATE-03", category: "17 Failure state / 12 Error message", screen: S, scenario: "Server error", data: "API answers 500", expected: "Plain message, nothing technical; Retry" }, async () => {
+    await page.route("**/api/roadmap**", (r) => r.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "internal", message: "Something went wrong on our side. Please try again." }) }));
+    await page.goto("/roadmap");
+    await page.waitForTimeout(1500);
+    const msg = await alerts(page);
+    await page.unroute("**/api/**");
+    const technical = /Traceback|Exception|stack|sqlalchemy|undefined|NaN|\[object/i.test(msg);
+    return { pass: !!msg && !technical, actual: msg || "No message" };
+  });
+  await tc(page, { id: "TC-STATE-06", category: "17 Failure state", screen: "Opening the app", scenario: "No network when opening TalentPath while signed in", data: "every API call fails, reload", expected: "\"Can't reach TalentPath\" with Retry; stays signed in", severity: "Medium" }, async () => {
+    await page.route("**/api/**", (r) => r.abort("internetdisconnected"));
+    await page.goto("/roadmap");
+    await page.waitForTimeout(3500);
+    const onLogin = page.url().includes("/login");
+    const retry = await page.getByRole("button", { name: "Retry" }).count();
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    return { pass: !onLogin && retry > 0, actual: onLogin ? "Shows the Sign in page, as if signed out" : retry ? "Message with Retry" : "No message" };
+  });
+  await page.goto("/");
+  await tc(page, { id: "TC-STATE-04", category: "17 Empty state", screen: "Messages", scenario: "Nothing to show yet", data: "a new account's message list", expected: "A clear empty message, not a blank area" }, async () => {
+    await page.goto("/messages");
+    await page.locator("main").first().waitFor();
+    await page.waitForTimeout(800);
+    const text = (await page.locator("main").innerText()).trim();
+    return { pass: text.length > 20, actual: text.slice(0, 120).replace(/\s+/g, " ") };
+  });
+  await tc(page, { id: "TC-STATE-05", category: "17 State after logout / 18 Security", screen: "Sign out", scenario: "Sign out clears the session", data: "sign out, inspect browser storage", expected: "No sign-in token left" }, async () => {
+    await signOut(page);
+    const left = await page.evaluate(() => Object.keys(localStorage).filter((k) => /token/i.test(k) && localStorage.getItem(k)));
+    return { pass: !left.length, actual: left.length ? `Left behind: ${left.join(", ")}` : "No token left" };
+  });
+  save("13-states");
+});
+
+test("Security in the browser", async ({ page }) => {
+  await tc(null, { id: "TC-SEC-01", category: "18 Security", screen: "Built website", scenario: "No secret keys in the website files", data: "frontend/dist/*.js", expected: "No API keys, passwords or secrets", severity: "Critical" }, async () => {
+    const dist = join(dirname(fileURLToPath(import.meta.url)), "..", "dist", "assets");
+    if (!existsSync(dist)) return { pass: false, actual: "Build the site first (npm run build)" };
+    const hits: string[] = [];
+    for (const f of readdirSync(dist).filter((x) => x.endsWith(".js"))) {
+      const s = readFileSync(join(dist, f), "utf8");
+      for (const re of [/gsk_[A-Za-z0-9]{20,}/, /sk-[A-Za-z0-9]{20,}/, /GROQ_API_KEY/, /SMTP_PASSWORD/, /JWT_SECRET/, /DATABASE_URL/, /postgres(ql)?:\/\/[^"'\s]+:[^"'\s]+@/])
+        if (re.test(s)) hits.push(`${f}: ${re.source}`);
+    }
+    return { pass: !hits.length, actual: hits.length ? hits.join("; ") : "None found" };
+  });
+  await signIn(page, "Student");
+  await tc(page, { id: "TC-SEC-02", category: "18 Security", screen: "All", scenario: "Sign-in token never shown on screen", data: "page text after sign-in", expected: "Not visible" }, async () => {
+    const token = await page.evaluate(() => localStorage.getItem("talentpath.token") ?? "");
+    const text = await page.locator("body").innerText();
+    return { pass: !!token && !text.includes(token.slice(0, 25)), actual: text.includes(token.slice(0, 25)) ? "Token visible" : "Not visible" };
+  });
+  await tc(page, { id: "TC-SEC-03", category: "18 Security", screen: "API", scenario: "Error answers reveal nothing technical", data: "malformed request to /api/me/profile", expected: "Plain message; no stack trace or SQL" }, async () => {
+    const token = await page.evaluate(() => localStorage.getItem("talentpath.token") ?? "");
+    const r = await page.request.put("/api/me/profile", { headers: { Authorization: `Bearer ${token}`, "content-type": "application/json" }, data: "{not json" });
+    const body = await r.text();
+    const technical = /Traceback|File "|sqlalchemy|psycopg|Exception/.test(body);
+    return { pass: r.status() < 500 && !technical, actual: `${r.status()}: ${body.slice(0, 140)}` };
+  });
+  na({ id: "TC-SEC-04", category: "18 Security", screen: "All", scenario: "OWASP ZAP scan", data: "-", expected: "-" }, "Not run: ZAP is a separate tool; recommended before a wider rollout.");
+  save("14-security");
+});

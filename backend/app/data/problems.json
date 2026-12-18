@@ -16,14 +16,25 @@
       "tests": [
         {
           "input": "5",
-          "output": "1\n2\nFizz\n4\nBuzz"
+          "output": "1\n2\nFizz\n4\nBuzz",
+          "explanation": "For N = 5: 1 and 2 are printed as numbers, 3 is divisible by 3 so it becomes Fizz, 4 stays a number, and 5 is divisible by 5 so it becomes Buzz."
         },
         {
           "input": "15",
           "output": "1\n2\nFizz\n4\nBuzz\nFizz\n7\n8\nFizz\nBuzz\n11\nFizz\n13\n14\nFizzBuzz",
           "hidden": true
         }
-      ]
+      ],
+      "input_format": "One line with one integer N.",
+      "output_format": "N lines. Line i is Fizz, Buzz, FizzBuzz, or the number i itself.",
+      "constraints": [
+        "1 ≤ N ≤ 1000"
+      ],
+      "edge_cases": [
+        "N = 1 prints only 1",
+        "15 is divisible by both 3 and 5, so it prints FizzBuzz, not Fizz"
+      ],
+      "follow_up": "Can you write it so that adding a new rule, such as Bazz for multiples of 7, needs only one new line?"
     },
     {
       "id": "py.max-of-list",
@@ -40,14 +51,27 @@
       "tests": [
         {
           "input": "3 9 2",
-          "output": "9"
+          "output": "9",
+          "explanation": "Going through 3, 9 and 2 while remembering the largest so far: 3 comes first, 9 is bigger so it replaces 3, and 2 is smaller, so the answer is 9."
         },
         {
           "input": "-5 -2 -9",
           "output": "-2",
           "hidden": true
         }
-      ]
+      ],
+      "input_format": "One line of integers separated by spaces.",
+      "output_format": "One integer: the largest number in the line.",
+      "constraints": [
+        "1 to 1000 numbers",
+        "Each number is between -10^6 and 10^6",
+        "Don't use max()"
+      ],
+      "edge_cases": [
+        "All numbers negative, such as -5 -2 -9 → -2",
+        "Only one number"
+      ],
+      "follow_up": "Can you also print the position where the largest number first appears?"
     },
     {
       "id": "py.char-count",
@@ -64,14 +88,27 @@
       "tests": [
         {
           "input": "banana",
-          "output": "a:3\nb:1\nn:2"
+          "output": "a:3\nb:1\nn:2",
+          "explanation": "banana has three a's, one b and two n's. Sorted alphabetically that gives a:3, then b:1, then n:2."
         },
         {
           "input": "abc",
           "output": "a:1\nb:1\nc:1",
           "hidden": true
         }
-      ]
+      ],
+      "input_format": "One line with one word.",
+      "output_format": "One line per distinct character as char:count, sorted alphabetically by character.",
+      "constraints": [
+        "1 to 1000 characters",
+        "Lower-case letters only",
+        "Use a dictionary to count"
+      ],
+      "edge_cases": [
+        "One letter repeated, such as aaa → a:3",
+        "A one-letter word"
+      ],
+      "follow_up": "How would you list the characters from most to least frequent instead?"
     },
     {
       "id": "py.word-frequency",
@@ -89,7 +126,8 @@
       "tests": [
         {
           "input": "to be or not to be",
-          "output": "to 2\nbe 2\nor 1\nnot 1"
+          "output": "to 2\nbe 2\nor 1\nnot 1",
+          "explanation": "'to' appears first and occurs 2 times, 'be' comes next with 2, then 'or' and 'not' once each, so they are printed in that order of first appearance."
         },
         {
           "input": "a a a",
@@ -101,7 +139,18 @@
           "output": "x 1\ny 1",
           "hidden": true
         }
-      ]
+      ],
+      "input_format": "One line of words separated by single spaces.",
+      "output_format": "One line per distinct word as 'word count', in the order each word first appears.",
+      "constraints": [
+        "1 to 1000 words",
+        "Words are lower-case letters"
+      ],
+      "edge_cases": [
+        "Every word different: each count is 1",
+        "The same word repeated, such as go go go → go 3"
+      ],
+      "follow_up": "Can you print the words sorted by count, highest first, keeping first-appearance order for ties?"
     },
     {
       "id": "py.factorial",
@@ -118,14 +167,26 @@
       "tests": [
         {
           "input": "5",
-          "output": "120"
+          "output": "120",
+          "explanation": "5! = 5 × 4 × 3 × 2 × 1 = 120. Recursively, factorial(5) returns 5 × factorial(4), and so on down to factorial(0) = 1."
         },
         {
           "input": "0",
           "output": "1",
           "hidden": true
         }
-      ]
+      ],
+      "input_format": "One line with one integer n.",
+      "output_format": "One integer: n! (n factorial).",
+      "constraints": [
+        "0 ≤ n ≤ 20",
+        "Use a recursive function"
+      ],
+      "edge_cases": [
+        "n = 0 prints 1, because 0! is defined as 1",
+        "n = 20 gives 2432902008176640000"
+      ],
+      "follow_up": "Python allows about 1000 nested calls. How would you compute 5000! without recursion?"
     },
     {
       "id": "py.sum-digits",
@@ -142,14 +203,26 @@
       "tests": [
         {
           "input": "1234",
-          "output": "10"
+          "output": "10",
+          "explanation": "The digits of 1234 are 1, 2, 3 and 4, and 1 + 2 + 3 + 4 = 10. Recursively: the last digit 4 plus the digit sum of 123."
         },
         {
           "input": "7",
           "output": "7",
           "hidden": true
         }
-      ]
+      ],
+      "input_format": "One line with one non-negative integer.",
+      "output_format": "One integer: the sum of its digits.",
+      "constraints": [
+        "0 ≤ number ≤ 10^18",
+        "Use recursion, no loops"
+      ],
+      "edge_cases": [
+        "0 prints 0",
+        "A single digit, such as 7, prints 7"
+      ],
+      "follow_up": "Can you keep summing until one digit is left (1234 → 10 → 1)?"
     },
     {
       "id": "py.safe-divide",
@@ -166,18 +239,32 @@
       "tests": [
         {
           "input": "7\n2",
-          "output": "3"
+          "output": "3",
+          "explanation": "7 // 2 is integer division: 2 goes into 7 three whole times, so the output is 3."
         },
         {
           "input": "7\n0",
-          "output": "error"
+          "output": "error",
+          "explanation": "b is 0, and dividing 7 by 0 raises ZeroDivisionError, so the program prints error instead of crashing."
         },
         {
           "input": "x\n2",
           "output": "error",
           "hidden": true
         }
-      ]
+      ],
+      "input_format": "Two lines: a on the first line, b on the second.",
+      "output_format": "One line: a // b as an integer, or the word error.",
+      "constraints": [
+        "a and b may be any text",
+        "Use try/except rather than checking before dividing"
+      ],
+      "edge_cases": [
+        "b = 0 → error",
+        "A value that isn't a whole number, such as 2.5 or abc → error",
+        "Negative numbers: -7 // 2 is -4 in Python"
+      ],
+      "follow_up": "How would you report which problem happened: division by zero or bad input?"
     },
     {
       "id": "py.bank-account",
@@ -194,14 +281,27 @@
       "tests": [
         {
           "input": "deposit 50\nwithdraw 20\nend",
-          "output": "30"
+          "output": "30",
+          "explanation": "The balance starts at 0, deposit 50 makes it 50, withdraw 20 leaves 30, and end stops reading, so 30 is printed."
         },
         {
           "input": "withdraw 5\ndeposit 5\nend",
           "output": "insufficient\n5",
           "hidden": true
         }
-      ]
+      ],
+      "input_format": "One command per line, deposit X or withdraw X, ending with a line containing end.",
+      "output_format": "A line insufficient for each refused withdrawal, then one line with the final balance.",
+      "constraints": [
+        "Amounts are whole numbers from 1 to 10^6",
+        "The balance starts at 0",
+        "Use a class Account with deposit and withdraw methods"
+      ],
+      "edge_cases": [
+        "Withdrawing more than the balance prints insufficient and leaves the balance unchanged",
+        "Only end: the balance is 0"
+      ],
+      "follow_up": "How would you add a transaction history that can print every change?"
     },
     {
       "id": "py.assess.inventory",
@@ -220,7 +320,8 @@
       "tests": [
         {
           "input": "add apple 5\nadd pear 2\nremove apple 3\nend",
-          "output": "apple 2\npear 2"
+          "output": "apple 2\npear 2",
+          "explanation": "apple goes to 5, pear to 2, then removing 3 apples leaves apple at 2. Sorted by name, apple 2 comes before pear 2."
         },
         {
           "input": "add a 1\nremove a 5\nend",
@@ -232,7 +333,20 @@
           "output": "a 1\nb 5",
           "hidden": true
         }
-      ]
+      ],
+      "input_format": "One command per line, add ITEM QTY or remove ITEM QTY, ending with end.",
+      "output_format": "One line per item with quantity above 0 as 'ITEM QTY', sorted by item name; or the single word empty if nothing is left.",
+      "constraints": [
+        "Up to 1000 commands",
+        "Quantities are whole numbers from 1 to 10^6",
+        "Item names are lower-case words"
+      ],
+      "edge_cases": [
+        "Removing more than available sets the item to 0, and it isn't printed",
+        "Removing an item never added leaves it at 0",
+        "Everything removed → empty"
+      ],
+      "follow_up": "How would you also keep a log of refused removals?"
     },
     {
       "id": "py.assess.nested-sum",
@@ -250,7 +364,8 @@
       "tests": [
         {
           "input": "[1,[2,[3]],4]",
-          "output": "10"
+          "output": "10",
+          "explanation": "The integers are 1, 2, 3 and 4 at different depths: 1 + 2 + 3 + 4 = 10. The function adds numbers directly and calls itself on each inner list."
         },
         {
           "input": "[]",
@@ -262,7 +377,20 @@
           "output": "1",
           "hidden": true
         }
-      ]
+      ],
+      "input_format": "One line with a Python-style nested list of integers.",
+      "output_format": "One integer: the sum of every integer at any depth.",
+      "constraints": [
+        "Up to 1000 integers",
+        "Nesting up to 50 levels",
+        "Use recursion"
+      ],
+      "edge_cases": [
+        "An empty list [] sums to 0",
+        "Negative numbers, such as [-1,[1]] → 0",
+        "Empty inner lists, such as [[],[5]] → 5"
+      ],
+      "follow_up": "How would you sum it without recursion, using your own stack?"
     },
     {
       "id": "js.reverse-words",
@@ -279,14 +407,25 @@
       "tests": [
         {
           "input": "hello big world",
-          "output": "world big hello"
+          "output": "world big hello",
+          "explanation": "The words are hello, big and world. Reversed, the last word comes first: world big hello."
         },
         {
           "input": "one",
           "output": "one",
           "hidden": true
         }
-      ]
+      ],
+      "input_format": "One line of words separated by spaces.",
+      "output_format": "The same words in reverse order, separated by single spaces.",
+      "constraints": [
+        "1 to 1000 words"
+      ],
+      "edge_cases": [
+        "One word is printed unchanged",
+        "Extra spaces between words must not produce empty words"
+      ],
+      "follow_up": "Can you reverse the words in place without creating a new array?"
     },
     {
       "id": "js.count-vowels",
@@ -303,14 +442,27 @@
       "tests": [
         {
           "input": "Education",
-          "output": "5"
+          "output": "5",
+          "explanation": "Education has the vowels E, u, a, i and o, which makes 5. The capital E counts because the check ignores case."
         },
         {
           "input": "xyz",
           "output": "0",
           "hidden": true
         }
-      ]
+      ],
+      "input_format": "One line of text.",
+      "output_format": "One integer: the number of vowels in the line.",
+      "constraints": [
+        "0 to 10^5 characters",
+        "Count a, e, i, o and u in upper or lower case",
+        "Write a function countVowels(s)"
+      ],
+      "edge_cases": [
+        "No vowels, such as rhythm → 0",
+        "Upper-case vowels, such as E, count too"
+      ],
+      "follow_up": "How would you return a separate count for each vowel?"
     },
     {
       "id": "js.assess.group-anagrams",
@@ -328,14 +480,26 @@
       "tests": [
         {
           "input": "eat tea tan ate nat bat",
-          "output": "eat tea ate\ntan nat\nbat"
+          "output": "eat tea ate\ntan nat\nbat",
+          "explanation": "eat, tea and ate use the same letters (a, e, t), so they form the first group. tan and nat share a, n and t. bat has no partner, so it is alone on the last line."
         },
         {
           "input": "abc",
           "output": "abc",
           "hidden": true
         }
-      ]
+      ],
+      "input_format": "One line of words separated by spaces.",
+      "output_format": "One line per group of anagrams, words in input order separated by spaces; groups in order of first appearance.",
+      "constraints": [
+        "1 to 10^4 words",
+        "Lower-case letters only"
+      ],
+      "edge_cases": [
+        "A word with no anagram is a group on its own, like bat",
+        "Repeated words stay in the same group"
+      ],
+      "follow_up": "Sorting each word costs O(k log k). Can you build the group key in O(k) instead?"
     },
     {
       "id": "py.diag.even-sum",
@@ -353,7 +517,8 @@
       "tests": [
         {
           "input": "1 2 3 4",
-          "output": "6"
+          "output": "6",
+          "explanation": "Of 1, 2, 3 and 4, only 2 and 4 are even, and 2 + 4 = 6."
         },
         {
           "input": "7 9",
@@ -372,7 +537,12 @@
         "1 to 100 numbers",
         "Each number is between -1000 and 1000",
         "Negative even numbers count too"
-      ]
+      ],
+      "edge_cases": [
+        "No even numbers → 0",
+        "Negative even numbers, such as -2, count too"
+      ],
+      "follow_up": "Can you write it in one line with a generator expression?"
     },
     {
       "id": "py.diag.initials",
@@ -389,7 +559,8 @@
       "tests": [
         {
           "input": "ada lovelace",
-          "output": "AL"
+          "output": "AL",
+          "explanation": "The words are ada and lovelace. Their first letters a and l become upper case, giving AL."
         },
         {
           "input": "grace brewster murray hopper",
@@ -408,7 +579,12 @@
         "1 to 10 words",
         "Words contain only letters",
         "You must define and use initials(name)"
-      ]
+      ],
+      "edge_cases": [
+        "One word, such as plato → P",
+        "Letters that are already capital stay capital"
+      ],
+      "follow_up": "How would you skip short words such as of or the?"
     },
     {
       "id": "js.diag.longest-word",
@@ -425,7 +601,8 @@
       "tests": [
         {
           "input": "a quick fox",
-          "output": "quick"
+          "output": "quick",
+          "explanation": "a has 1 letter, quick has 5 and fox has 3, so quick is the longest word."
         },
         {
           "input": "ab cd",
@@ -448,7 +625,12 @@
       "constraints": [
         "1 to 50 words",
         "Words contain only letters"
-      ]
+      ],
+      "edge_cases": [
+        "Ties: the first of the longest words wins",
+        "A single word is the answer itself"
+      ],
+      "follow_up": "How would you return every word of the greatest length?"
     },
     {
       "id": "js.diag.clamp",
@@ -465,7 +647,8 @@
       "tests": [
         {
           "input": "5 1 3",
-          "output": "3"
+          "output": "3",
+          "explanation": "x = 5 is larger than hi = 3, so clamp returns hi, which is 3."
         },
         {
           "input": "-4 0 9",
@@ -499,7 +682,12 @@
         "lo is always less than or equal to hi",
         "Each number is between -10^6 and 10^6",
         "You must define and use clamp(x, lo, hi)"
-      ]
+      ],
+      "edge_cases": [
+        "x equal to lo or hi is returned unchanged",
+        "lo equal to hi always returns that value"
+      ],
+      "follow_up": "Can you write clamp in one line with Math.min and Math.max?"
     },
     {
       "id": "py.diag.word-count",
@@ -525,7 +713,8 @@
       "tests": [
         {
           "input": "the cat and the hat",
-          "output": "the 2"
+          "output": "the 2",
+          "explanation": "the appears 2 times, while cat, and and hat appear once each, so the answer is the with count 2."
         },
         {
           "input": "b a b a",
@@ -542,7 +731,12 @@
           "output": "solo 1",
           "hidden": true
         }
-      ]
+      ],
+      "edge_cases": [
+        "Every word once: the alphabetically first word wins with count 1",
+        "Mixed case, such as The and the, counts as the same word"
+      ],
+      "follow_up": "How would you return the top 3 words instead of one?"
     },
     {
       "id": "js.diag.group-scores",
@@ -568,7 +762,8 @@
       "tests": [
         {
           "input": "ana:8 ben:6 ana:7",
-          "output": "ana 7.5"
+          "output": "ana 7.5",
+          "explanation": "ana has scores 8 and 7, so her average is (8 + 7) / 2 = 7.5. ben has only 6. 7.5 is higher, so ana 7.5 is printed."
         },
         {
           "input": "zed:5 amy:5",
@@ -585,7 +780,12 @@
           "output": "a 5.0",
           "hidden": true
         }
-      ]
+      ],
+      "edge_cases": [
+        "A tie on average: the alphabetically first name wins",
+        "A name with one score has that score as its average"
+      ],
+      "follow_up": "How would you also print every name's average, sorted from best to worst?"
     },
     {
       "id": "java.sum-line",
@@ -602,7 +802,8 @@
       "tests": [
         {
           "input": "1 2 3",
-          "output": "6"
+          "output": "6",
+          "explanation": "1 + 2 + 3 = 6. Using long keeps the sum correct even when it goes past the int limit."
         },
         {
           "input": "-5 10",
@@ -614,7 +815,19 @@
           "output": "4000000000",
           "hidden": true
         }
-      ]
+      ],
+      "input_format": "One line of whole numbers separated by spaces.",
+      "output_format": "One integer: the sum of all the numbers.",
+      "constraints": [
+        "1 to 10^5 numbers",
+        "Each number is between -10^12 and 10^12",
+        "Use long, not int"
+      ],
+      "edge_cases": [
+        "Negative numbers",
+        "A total larger than 2147483647, which would overflow an int"
+      ],
+      "follow_up": "What would you change if the total could be larger than a long holds?"
     },
     {
       "id": "java.count-words",
@@ -631,14 +844,26 @@
       "tests": [
         {
           "input": "the cat and the hat",
-          "output": "and 1\ncat 1\nhat 1\nthe 2"
+          "output": "and 1\ncat 1\nhat 1\nthe 2",
+          "explanation": "the appears 2 times; and, cat and hat once each. In alphabetical order that is and 1, cat 1, hat 1, the 2."
         },
         {
           "input": "Go go GO",
           "output": "go 3",
           "hidden": true
         }
-      ]
+      ],
+      "input_format": "One line of words separated by spaces.",
+      "output_format": "One line per distinct word as 'word count', in alphabetical order.",
+      "constraints": [
+        "1 to 10^4 words",
+        "Ignore upper/lower case"
+      ],
+      "edge_cases": [
+        "The and the count as the same word",
+        "Only one word"
+      ],
+      "follow_up": "How would you print the words in order of first appearance instead?"
     },
     {
       "id": "java.rectangle",
@@ -655,14 +880,26 @@
       "tests": [
         {
           "input": "3 4",
-          "output": "12 14"
+          "output": "12 14",
+          "explanation": "Area = width × height = 3 × 4 = 12. Perimeter = 2 × (3 + 4) = 14, so the output is 12 14."
         },
         {
           "input": "1 1",
           "output": "1 4",
           "hidden": true
         }
-      ]
+      ],
+      "input_format": "One line with two integers: width and height.",
+      "output_format": "Two integers separated by a space: the area, then the perimeter.",
+      "constraints": [
+        "1 ≤ width, height ≤ 10^4",
+        "Fields must be private"
+      ],
+      "edge_cases": [
+        "A square, such as 5 5 → 25 20",
+        "A width or height of 1"
+      ],
+      "follow_up": "How would you add a Square class that reuses Rectangle?"
     },
     {
       "id": "java.diag.max-of-line",
@@ -679,14 +916,26 @@
       "tests": [
         {
           "input": "3 9 2",
-          "output": "9"
+          "output": "9",
+          "explanation": "Comparing 3, 9 and 2: 9 is bigger than both 3 and 2, so 9 is printed."
         },
         {
           "input": "-4 -2 -7",
           "output": "-2",
           "hidden": true
         }
-      ]
+      ],
+      "input_format": "One line of whole numbers separated by spaces.",
+      "output_format": "One integer: the largest number.",
+      "constraints": [
+        "1 to 10^5 numbers",
+        "Each number fits in a long"
+      ],
+      "edge_cases": [
+        "All numbers negative, such as -5 -2 -9 → -2",
+        "Only one number"
+      ],
+      "follow_up": "Can you find the largest and the second largest in a single pass?"
     },
     {
       "id": "java.diag.bank-account",
@@ -703,14 +952,27 @@
       "tests": [
         {
           "input": "deposit 50 withdraw 20 withdraw 100",
-          "output": "30 1"
+          "output": "30 1",
+          "explanation": "deposit 50 makes the balance 50, withdraw 20 leaves 30, and withdraw 100 is more than 30, so it is refused. The output is 30 and 1 refused withdrawal."
         },
         {
           "input": "withdraw 5 deposit 5 withdraw 5",
           "output": "0 1",
           "hidden": true
         }
-      ]
+      ],
+      "input_format": "One line of pairs: an operation (deposit or withdraw) and a whole-number amount, all separated by spaces.",
+      "output_format": "Two integers separated by a space: the final balance and the number of refused withdrawals.",
+      "constraints": [
+        "Up to 1000 operations",
+        "Amounts from 1 to 10^6",
+        "The balance must be a private field"
+      ],
+      "edge_cases": [
+        "A withdrawal equal to the balance is allowed",
+        "Every withdrawal refused: the balance stays at the total deposited"
+      ],
+      "follow_up": "How would you add a minimum-balance rule, such as never going below 10?"
     },
     {
       "id": "java.diag.unique-sorted",
@@ -727,7 +989,8 @@
       "tests": [
         {
           "input": "5 1 5 3 1",
-          "output": "1 3 5"
+          "output": "1 3 5",
+          "explanation": "Removing repeats from 5, 1, 5, 3, 1 leaves 5, 1 and 3. Sorted smallest first, that gives 1 3 5."
         },
         {
           "input": "7",
@@ -739,7 +1002,18 @@
           "output": "-1 0",
           "hidden": true
         }
-      ]
+      ],
+      "input_format": "One line of whole numbers separated by spaces.",
+      "output_format": "The distinct numbers, smallest first, separated by single spaces.",
+      "constraints": [
+        "1 to 10^5 numbers",
+        "Each number fits in an int"
+      ],
+      "edge_cases": [
+        "All numbers the same, such as 4 4 4 → 4",
+        "Negative numbers come before positive ones"
+      ],
+      "follow_up": "A TreeSet does this in O(n log n). When would sorting an array be faster?"
     },
     {
       "id": "java.assess.top-scorers",
@@ -757,7 +1031,8 @@
       "tests": [
         {
           "input": "2 ann 5 bob 7 ann 4 cy 1",
-          "output": "ann 9\nbob 7"
+          "output": "ann 9\nbob 7",
+          "explanation": "k = 2. ann has 5 + 4 = 9, bob has 7 and cy has 1. The 2 highest totals are ann 9, then bob 7."
         },
         {
           "input": "3 zed 2 amy 2",
@@ -769,7 +1044,19 @@
           "output": "a 3",
           "hidden": true
         }
-      ]
+      ],
+      "input_format": "One line: k, then pairs of name and points, all separated by spaces.",
+      "output_format": "Up to k lines as 'name total', highest total first, with ties broken alphabetically by name.",
+      "constraints": [
+        "1 ≤ k ≤ 1000",
+        "Up to 10^5 pairs",
+        "Points from 0 to 10^6"
+      ],
+      "edge_cases": [
+        "Fewer than k players: print them all",
+        "Two players with the same total: alphabetical order decides"
+      ],
+      "follow_up": "With 10^7 players and a small k, how would a heap of size k help?"
     }
   ]
 }

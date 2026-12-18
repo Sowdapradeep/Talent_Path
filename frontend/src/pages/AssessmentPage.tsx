@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import Editor from "@monaco-editor/react";
 import { CircleAlert, HelpCircle, LifeBuoy, Lock, Play, RotateCcw, Send, ShieldCheck, Sparkles, Target, ThumbsUp } from "lucide-react";
 import { ReteachList, type Reteach } from "@/pages/CheckPage";
-import { QuestionText } from "@/components/QuestionText";
+import { ProblemSpec } from "@/components/ProblemSpec";
 import { PageHeader, pageBody } from "@/components/Layout";
 import { Proctor, enterFullscreen } from "@/components/Proctor";
 import { useToast } from "@/components/toast";
@@ -169,31 +169,11 @@ function AssessmentProblem({ index, sessionId, problem, submitted, onSubmitted, 
       <CardHeader title={`${index}. ${problem.title}`} subtitle={`${languageName(problem.language)} · ${problem.tests.length} sample + ${problem.hidden_test_count} hidden tests`}
         action={result ? <Badge tone="green">Submitted</Badge> : undefined} />
       <CardBody className="space-y-4">
-        <section aria-label="Task" className="space-y-1">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Task</h3>
-          <QuestionText text={problem.statement} />
-        </section>
-        <section aria-label="Input and output" className="space-y-1">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Input and output</h3>
-          <p className="text-sm text-slate-700">
-            Your program reads the input from standard input and prints the answer to standard output, exactly as in the example.
-            {" "}<IoHint language={problem.language} />
-          </p>
-        </section>
-        {problem.tests.length > 0 && (
-          <section aria-label="Example" className="space-y-2">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Example{problem.tests.length > 1 ? "s" : ""}</h3>
-            {problem.tests.map((t: any, i: number) => (
-              <div key={i} className="grid gap-2 text-xs sm:grid-cols-2" data-testid="assessment-example">
-                <div><div className="mb-1 text-slate-500">Input</div><pre className="overflow-x-auto whitespace-pre rounded bg-code p-3 font-mono text-[13px] text-code-ink">{t.input}</pre></div>
-                <div><div className="mb-1 text-slate-500">Expected output</div><pre className="overflow-x-auto whitespace-pre rounded bg-code p-3 font-mono text-[13px] text-code-ink">{t.output}</pre></div>
-              </div>
-            ))}
-            {problem.hidden_test_count > 0 && (
-              <p className="text-xs text-slate-500">{problem.hidden_test_count} hidden test{problem.hidden_test_count === 1 ? "" : "s"} also check other inputs, such as edge cases. Your code must handle any valid input, not just this example.</p>
-            )}
-          </section>
-        )}
+        <ProblemSpec spec={problem.spec} hiddenTests={problem.hidden_test_count} showTitle={false} />
+        <p className="text-xs text-slate-500">
+          Your program reads the input from standard input and prints the answer to standard output, exactly as in the example.
+          {" "}<IoHint language={problem.language} />
+        </p>
         <div className="h-64 overflow-hidden rounded border border-slate-200 sm:h-72">
           <Editor height="100%" language={problem.language} value={code} onChange={(v) => { setCode(v ?? ""); onCode(v ?? ""); }}
                   loading={<Skeleton className="h-full w-full rounded-none" />}

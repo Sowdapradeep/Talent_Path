@@ -9,7 +9,7 @@ from datetime import timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core import assessment, catalog, help_review, mastery, policy, question_bank, xapi
+from app.core import assessment, catalog, help_review, mastery, policy, question_bank, question_format, xapi
 from app.core import knowledge_graph as kg
 from app.core import roadmap as roadmaps
 from app.core.code_runner import CodeRunner, run_tests
@@ -111,7 +111,7 @@ def _pick(db: Session, concept_id: str, used: set[str], taken: list[str]) -> str
 
 def _code_tasks(concepts: list[str], used: set[str], limit: int) -> list[str]:
     tasks = [f"{assessment.CODE_PREFIX}{p['id']}" for p in catalog.problems()
-             if p["pool"] == "practice" and set(p["concepts"]) & set(concepts)]
+             if p["pool"] == "practice" and set(p["concepts"]) & set(concepts) and question_format.passes(p)]
     fresh = [t for t in tasks if t not in used]
     return (fresh + [t for t in tasks if t in used])[:limit]
 

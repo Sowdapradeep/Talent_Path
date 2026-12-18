@@ -2,6 +2,7 @@ import { useState } from "react";
 import Editor from "@monaco-editor/react";
 import { Link, useParams } from "react-router-dom";
 import { CheckCircle2, CircleAlert } from "lucide-react";
+import { ProblemSpec } from "@/components/ProblemSpec";
 import { QuestionText } from "@/components/QuestionText";
 import { PageHeader } from "@/components/Layout";
 import { Button } from "@/components/ui/button";
@@ -84,44 +85,7 @@ export default function DiagnosticPage() {
               {coding ? (
                 <div className="grid gap-6 lg:grid-cols-2">
                   <div className="min-w-0 space-y-4">
-                  <section aria-label="Task" className="space-y-1">
-                    <h3 className="text-base font-semibold text-slate-900">{item.title}</h3>
-                    <QuestionText text={item.prompt} />
-                  </section>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    {item.input_format && (
-                      <section aria-label="Input format" className="rounded-md border border-slate-200 p-3">
-                        <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Input</h4>
-                        <p className="text-sm text-slate-700">{item.input_format}</p>
-                      </section>
-                    )}
-                    {item.output_format && (
-                      <section aria-label="Output format" className="rounded-md border border-slate-200 p-3">
-                        <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Output</h4>
-                        <p className="text-sm text-slate-700">{item.output_format}</p>
-                      </section>
-                    )}
-                  </div>
-                  {item.constraints?.length > 0 && (
-                    <section aria-label="Rules">
-                      <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Rules</h4>
-                      <ul className="list-disc space-y-0.5 pl-5 text-sm text-slate-700">
-                        {item.constraints.map((c: string) => <li key={c}>{c}</li>)}
-                      </ul>
-                    </section>
-                  )}
-                  <section aria-label="Examples" className="space-y-2">
-                    <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Example{item.examples.length > 1 ? "s" : ""}</h4>
-                    {item.examples.map((ex: any, i: number) => (
-                      <div key={i} className="grid gap-2 text-xs sm:grid-cols-2" data-testid="diagnostic-example">
-                        <div><div className="mb-1 text-slate-500">Input</div><pre className="overflow-x-auto whitespace-pre rounded bg-code p-3 font-mono text-[13px] text-code-ink">{ex.input}</pre></div>
-                        <div><div className="mb-1 text-slate-500">Expected output</div><pre className="overflow-x-auto whitespace-pre rounded bg-code p-3 font-mono text-[13px] text-code-ink">{ex.output}</pre></div>
-                      </div>
-                    ))}
-                    {item.hidden_tests > 0 && (
-                      <p className="text-xs text-slate-500">{item.hidden_tests} hidden test{item.hidden_tests === 1 ? "" : "s"} also check other inputs, so your code must work for any valid input, not just the example.</p>
-                    )}
-                  </section>
+                  <ProblemSpec spec={item.spec} hiddenTests={item.hidden_tests} />
                   </div>
                   <section aria-label="Code editor" className="min-w-0 space-y-1 lg:sticky lg:top-4 lg:self-start">
                     <div className="flex items-center justify-between text-xs text-slate-500">

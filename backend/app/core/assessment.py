@@ -18,7 +18,7 @@ import re
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core import catalog, help_review, mastery, policy, xapi
+from app.core import catalog, help_review, mastery, policy, question_format, xapi
 from app.core import knowledge_graph as kg
 from app.core.code_runner import CodeRunner, run_tests
 from app.core.errors import Conflict, Forbidden, Invalid, NotFound
@@ -151,7 +151,8 @@ CODE_PREFIX = "code."
 
 
 def diagnostic_problems(tech_id: str) -> list[dict]:
-    return [p for p in catalog.problems() if p["tech"] == tech_id and p["pool"] == "diagnostic"]
+    return [p for p in catalog.problems() if p["tech"] == tech_id and p["pool"] == "diagnostic"
+            and question_format.passes(p)]
 
 
 def coding_item(problem: dict) -> dict:
@@ -161,6 +162,7 @@ def coding_item(problem: dict) -> dict:
             "examples": [{"input": t["input"], "output": t["output"]} for t in problem["tests"] if not t.get("hidden")],
             "input_format": problem.get("input_format", ""), "output_format": problem.get("output_format", ""),
             "constraints": problem.get("constraints", []),
+            "spec": question_format.spec(problem),
             "hidden_tests": sum(1 for t in problem["tests"] if t.get("hidden")),
             "problem": problem}
 
@@ -419,7 +421,8 @@ def quality_checks(language: str, code: str) -> dict:
 # ---------- independent assessment ----------
 
 def assessment_problems(tech_id: str) -> list[dict]:
-    return [p for p in catalog.problems() if p["tech"] == tech_id and p["pool"] == "assessment"]
+    return [p for p in catalog.problems() if p["tech"] == tech_id and p["pool"] == "assessment"
+            and question_format.passes(p)]
 
 
 def start_independent(db: Session, user: User, tech_id: str) -> AssessmentSession:
