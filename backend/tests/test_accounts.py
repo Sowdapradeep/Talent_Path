@@ -350,3 +350,76 @@ def test_agent_activity_is_for_administrators_only(client, db, as_user):
     admin, _ = _admin(client, db)
     rows = client.get("/api/agent-activity", headers=admin).json()
     assert any(r["topic"] == "goal.selected" and r["user"]["role"] == "student" for r in rows)
+
+
+def _college(client, h, name="Reinvite College"):
+    return client.post("/api/admin/colleges", json={"name": name, "city": "Chennai"}, headers=h).json()
+
+
+def test_admin_reinvites_a_removed_account_as_a_tester(client, db):
+    h, _ = _admin(client, db)
+    c = _college(client, h)
+    inv = client.post("/api/invites", json={"email": "back@real.example", "role": "student", "college_id": c["id"]},
+                      headers=h).json()
+    old = _accept(client, inv["link"], department="CSE").json()
+    old_h = {"Authorization": f"Bearer {old['token']}"}
+    uid = old["user"]["id"]
+
+    # an active account cannot be invited again; the admin is pointed to Change role
+    r = client.post("/api/invites", json={"email": "back@real.example", "role": "tester"}, headers=h)
+    assert r.status_code == 409 and "Change role" in r.json()["message"]
+
+    assert client.put(f"/api/people/{uid}/access", json={"disabled": True}, headers=h).status_code == 200
+    r = client.post("/api/invites", json={"email": "Back@Real.example", "role": "tester"}, headers=h)
+    assert r.status_code == 201 and r.json()["reinvite"] is True
+    back = _accept(client, r.json()["link"], name="Back Again", password="brand-new-pass9")
+    assert back.status_code == 201
+    u = back.json()["user"]
+    assert u["id"] == uid and u["role"] == "tester" and u["college_id"] is None and u["name"] == "Back Again"
+    person = next(p for p in client.get("/api/people", headers=h).json() if p["id"] == uid)
+    assert person["disabled"] is False and person["role"] == "tester"
+    # the old password and session no longer work
+    assert client.get("/api/me", headers=old_h).status_code == 401
+    assert client.post("/api/auth/login", json={"email": "back@real.example", "password": "new-pass-123"}).status_code == 401
+    assert client.post("/api/auth/login", json={"email": "back@real.example", "password": "brand-new-pass9"}).status_code == 200
+
+
+def test_only_an_admin_can_reinvite_a_removed_student(client, db):
+    h, _ = _admin(client, db)
+    c = _college(client, h)
+    m = _accept(client, client.post("/api/invites", json={"email": "m@real.example", "role": "mentor",
+                                                          "college_id": c["id"]}, headers=h).json()["link"])
+    mh = {"Authorization": f"Bearer {m.json()['token']}"}
+    s = _accept(client, client.post("/api/invites", json={"email": "s@real.example", "role": "student"},
+                                    headers=mh).json()["link"]).json()["user"]
+    assert client.put(f"/api/people/{s['id']}/access", json={"disabled": True}, headers=mh).status_code == 200
+    r = client.post("/api/invites", json={"email": "s@real.example", "role": "student"}, headers=mh)
+    assert r.status_code == 409 and "Give back" in r.json()["message"]
+
+
+def test_admin_changes_a_role(client, db):
+    h, admin = _admin(client, db)
+    c = _college(client, h)
+    s = _accept(client, client.post("/api/invites", json={"email": "r@real.example", "role": "student",
+                                                          "college_id": c["id"]}, headers=h).json()["link"],
+                department="CSE", year_of_study=2).json()
+    sid = s["user"]["id"]
+    sh = {"Authorization": f"Bearer {s['token']}"}
+
+    def put(body, who=h, uid=sid):
+        return client.put(f"/api/people/{uid}/role", json=body, headers=who)
+
+    assert put({"role": "manager"}).status_code == 422                      # a manager needs a college
+    assert put({"role": "mentor"}).status_code == 422                       # a mentor needs a college
+    assert put({"role": "owner"}).status_code == 422
+    assert put({"role": "associate"}, who=sh).status_code == 403            # only an admin
+    assert put({"role": "student", "college_id": c["id"]}, uid=admin["id"]).status_code == 403  # not yourself
+    r = put({"role": "manager", "manager_college_ids": [c["id"]]})
+    assert r.status_code == 200 and r.json()["role"] == "manager" and r.json()["manager_college_ids"] == [c["id"]]
+    assert r.json()["college_id"] is None
+    assert client.get("/api/me", headers=sh).json()["role"] == "manager"   # the same session sees the new role
+    r = put({"role": "associate"})
+    assert r.json()["role"] == "associate" and r.json()["manager_college_ids"] == []
+    u = db.get(User, sid)
+    db.refresh(u)
+    assert u.year_of_study is None and u.department is None

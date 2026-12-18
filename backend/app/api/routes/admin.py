@@ -44,11 +44,12 @@ class InviteIn(BaseModel):
 @router.post("/invites", status_code=201)
 def create_invite(body: InviteIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     inv, raw = accounts.create_invite(db, user, body.email, body.role, body.college_id, body.manager_college_ids)
+    reinvite = accounts.is_reinvite(db, inv.email)
     db.commit()
     link = accounts.invite_link(raw)
     college = db.get(College, inv.college_id) if inv.college_id else None
     emailed = mailer.send(inv.email, *emails.invite(inv.role, college.name if college else None, link))
-    return {**accounts.invite_out(inv), "link": link, "emailed": emailed}
+    return {**accounts.invite_out(inv), "link": link, "emailed": emailed, "reinvite": reinvite}
 
 
 class BulkInviteIn(BaseModel):
@@ -170,6 +171,21 @@ class AccessIn(BaseModel):
 def set_access(user_id: int, body: AccessIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     t = _target(db, user_id)
     accounts.set_disabled(db, user, t, body.disabled)
+    return accounts.person_out(db, t)
+
+
+class RoleIn(BaseModel):
+    role: str = Field(pattern="^(admin|manager|mentor|associate|student|tester)$")
+    college_id: int | None = None
+    manager_college_ids: list[int] = Field(default_factory=list, max_length=50)
+
+
+@router.put("/people/{user_id}/role")
+def change_role(user_id: int, body: RoleIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Administrators only: give someone a different role (their learning history is kept)."""
+    t = _target(db, user_id)
+    accounts.change_role(db, user, t, body.role, body.college_id, body.manager_college_ids)
+    db.commit()
     return accounts.person_out(db, t)
 
 

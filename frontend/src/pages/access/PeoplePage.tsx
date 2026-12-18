@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ChevronRight, Copy, Download, Eye, KeyRound, Mail, Search, Upload, UserX, UserCheck, Users, X } from "lucide-react";
+import { ChevronRight, Copy, Download, Eye, KeyRound, Mail, Search, Upload, UserCog, UserX, UserCheck, Users, X } from "lucide-react";
 import { PageHeader, pageBody } from "@/components/Layout";
 import { Button } from "@/components/ui/button";
 import { Badge, Card, CardBody, CardHeader, Empty, ErrorNote, Field, Input, Select, Spinner, Textarea } from "@/components/ui/primitives";
@@ -12,7 +12,7 @@ import { NoAccess } from "@/components/NoAccess";
 
 type College = { id: number; name: string; city: string; is_synthetic: boolean };
 type Invite = { id: number; email: string; role: string; college_id: number | null; manager_college_ids: number[];
-  state: "open" | "accepted" | "revoked" | "expired"; created_at: string; expires_at: string; link?: string; emailed?: boolean };
+  state: "open" | "accepted" | "revoked" | "expired"; created_at: string; expires_at: string; link?: string; emailed?: boolean; reinvite?: boolean };
 type Person = { id: number; name: string; email: string; role: string; college_id: number | null;
   manager_college_ids: number[]; disabled: boolean; is_synthetic: boolean };
 
@@ -149,6 +149,66 @@ function ManagerColleges({ ids, colleges, onSave }: { ids: number[]; colleges: C
   );
 }
 
+/** Administrators: give someone a different role, with the college (student, mentor) or colleges (manager) it needs. */
+function RoleEditor({ person, colleges, onSave, onCancel }: { person: Person; colleges: College[];
+  onSave: (body: { role: string; college_id: number | null; manager_college_ids: number[] }) => Promise<void>; onCancel: () => void }) {
+  const [role, setRole] = useState(person.role);
+  const [collegeId, setCollegeId] = useState(person.college_id ? String(person.college_id) : "");
+  const [grants, setGrants] = useState<number[]>(person.manager_college_ids);
+  const [tried, setTried] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const real = colleges.filter((c) => !c.is_synthetic);
+  const needsCollege = role === "student" || role === "mentor";
+  const missing = needsCollege && !collegeId ? `Choose the college for this ${role}`
+    : role === "manager" && grants.length === 0 ? "Choose at least one college this manager can see" : "";
+  const changed = role !== person.role
+    || (needsCollege && Number(collegeId) !== person.college_id)
+    || (role === "manager" && [...grants].sort().join() !== [...person.manager_college_ids].sort().join());
+  const save = async () => {
+    setTried(true);
+    if (missing) return;
+    setBusy(true); setError(null);
+    try {
+      await onSave({ role, college_id: needsCollege ? Number(collegeId) : null, manager_college_ids: role === "manager" ? grants : [] });
+    } catch (e) { setError(e); } finally { setBusy(false); }
+  };
+  return (
+    <Card className="border-brand-200" data-testid="role-editor">
+      <CardHeader title={`Change role: ${person.name}`}
+        subtitle={`${person.email} is now ${ROLE_LABEL[person.role] ?? person.role}. Their learning history is kept; the new role applies the next time their screen loads.`} />
+      <CardBody className="space-y-3">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="New role">{(id) => (
+            <Select id={id} value={role} onChange={(e) => setRole(e.target.value)} data-testid="role-editor-role">
+              {Object.entries(ROLE_LABEL).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+            </Select>
+          )}</Field>
+          {needsCollege && (
+            <Field label="College" error={tried && missing ? missing : undefined}>{(id) => (
+              <Select id={id} value={collegeId} onChange={(e) => setCollegeId(e.target.value)} data-testid="role-editor-college">
+                <option value="">Choose a college…</option>
+                {real.map((c) => <option key={c.id} value={c.id}>{c.name}{c.city ? `, ${c.city}` : ""}</option>)}
+              </Select>
+            )}</Field>
+          )}
+          {role === "manager" && (
+            <Field label="Colleges this manager is responsible for" error={tried && missing ? missing : undefined}>{(id) => (
+              <CollegePicker id={id} value={grants} colleges={real} onChange={setGrants} />
+            )}</Field>
+          )}
+        </div>
+        {error ? <ErrorNote error={error} /> : null}
+        <div className="flex gap-2">
+          <Button loading={busy} disabled={!changed}
+            onClick={() => void save()} data-testid="role-editor-save">Save role</Button>
+          <Button variant="ghost" onClick={onCancel}>Cancel</Button>
+        </div>
+      </CardBody>
+    </Card>
+  );
+}
+
 export type PeopleView = "invite" | "invites" | "people";
 
 type Who = "admin" | "manager" | "mentor";
@@ -262,9 +322,10 @@ function PeopleManager({ view }: { view: PeopleView }) {
       const inv = await api<Invite>("/api/invites", { method: "POST", json: {
         email, role, college_id: needsCollege && who !== "mentor" ? cid : null,
         manager_college_ids: role === "manager" ? grants : [] } });
-      setShown({ title: inv.emailed ? `Invite emailed to ${inv.email}` : `Invite link for ${inv.email}`, link: inv.link!, note: inv.emailed
+      const again = inv.reinvite ? " This email's account was removed: when they accept, the same account comes back with the new role and access is given back." : "";
+      setShown({ title: inv.emailed ? `Invite emailed to ${inv.email}` : `Invite link for ${inv.email}`, link: inv.link!, note: (inv.emailed
         ? "We emailed this link. You can also copy it. It works once and expires in 7 days."
-        : "The email could not be sent (or email is not set up): send this link to the person yourself. It works once and expires in 7 days." });
+        : "The email could not be sent (or email is not set up): send this link to the person yourself. It works once and expires in 7 days.") + again });
       setEmail(""); setGrants([]);
       void load();
     } catch (e) {
@@ -312,6 +373,14 @@ function PeopleManager({ view }: { view: PeopleView }) {
     if (disabled && !window.confirm(`Remove ${p.name}'s access? They will be signed out and cannot sign in until access is given back.`)) return;
     try { await api(`/api/people/${p.id}/access`, { method: "PUT", json: { disabled } }); void load(); } catch (e) { toast.error(e); }
   };
+  const [roleFor, setRoleFor] = useState<Person | null>(null);
+  const changeRole = async (p: Person, body: { role: string; college_id: number | null; manager_college_ids: number[] }) => {
+    await api(`/api/people/${p.id}/role`, { method: "PUT", json: body });
+    toast.success(`${p.name} is now ${ROLE_LABEL[body.role] ?? body.role}`);
+    setRoleFor(null);
+    void load();
+  };
+  const openRole = (p: Person) => { setRoleFor(p); window.scrollTo({ top: 0, behavior: "smooth" }); };
   const setManagerColleges = async (p: Person, ids: number[]) => {
     try { await api(`/api/people/${p.id}/colleges`, { method: "PUT", json: { college_ids: ids } }); void load(); } catch (e) { toast.error(e); }
   };
@@ -325,6 +394,7 @@ function PeopleManager({ view }: { view: PeopleView }) {
       {loadError ? <ErrorNote error={loadError} onRetry={() => void load()} /> : null}
       {shown && <LinkBox {...shown} onClose={() => setShown(null)} />}
       {bulkResult && <BulkResultBox result={bulkResult} onClose={() => setBulkResult(null)} />}
+      {roleFor && <RoleEditor key={roleFor.id} person={roleFor} colleges={colleges} onSave={(b) => changeRole(roleFor, b)} onCancel={() => setRoleFor(null)} />}
 
       {view === "invite" && <div className="grid gap-6 lg:grid-cols-2">
         <Card>
@@ -496,6 +566,7 @@ function PeopleManager({ view }: { view: PeopleView }) {
                         {p.id !== user.id && (
                           <div className="mt-1 flex flex-wrap gap-1 sm:hidden">
                             <Button size="sm" variant="outline" onClick={() => void resetLink(p)}><KeyRound size={14} aria-hidden /> Reset link</Button>
+                            {isAdmin && <Button size="sm" variant="outline" onClick={() => openRole(p)}><UserCog size={14} aria-hidden /> Change role</Button>}
                             {p.disabled
                               ? <Button size="sm" variant="outline" onClick={() => void setAccess(p, false)}><UserCheck size={14} aria-hidden /> Give back</Button>
                               : <Button size="sm" variant="outline" onClick={() => void setAccess(p, true)}><UserX size={14} aria-hidden /> Remove</Button>}
@@ -518,6 +589,7 @@ function PeopleManager({ view }: { view: PeopleView }) {
                         {p.id !== user.id && (
                           <>
                             <Button size="sm" variant="ghost" onClick={() => void resetLink(p)} title="Create a password reset link"><KeyRound size={14} aria-hidden /> Reset link</Button>
+                            {isAdmin && <Button size="sm" variant="ghost" onClick={() => openRole(p)} data-testid="change-role"><UserCog size={14} aria-hidden /> Change role</Button>}
                             {p.disabled
                               ? <Button size="sm" variant="ghost" onClick={() => void setAccess(p, false)}><UserCheck size={14} aria-hidden /> Give back</Button>
                               : <Button size="sm" variant="ghost" onClick={() => void setAccess(p, true)}><UserX size={14} aria-hidden /> Remove</Button>}

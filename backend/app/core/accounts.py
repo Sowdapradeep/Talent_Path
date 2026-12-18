@@ -186,8 +186,9 @@ def create_invite(db: Session, inviter: User, email: str, role: str, college_id:
     for cid in grants:
         if db.get(College, cid) is None:
             raise NotFound(f"College {cid} not found")
-    if db.scalar(select(User).where(func.lower(User.email) == email)):
-        raise Conflict("This email already has an account")
+    existing = db.scalar(select(User).where(func.lower(User.email) == email))
+    if existing is not None:
+        _check_reinvite(db, inviter, existing)
     for old in db.scalars(select(Invite).where(Invite.email == email, Invite.accepted_at.is_(None),
                                                Invite.revoked_at.is_(None))):
         old.revoked_at = utcnow()  # a new invite replaces any open one
@@ -197,6 +198,28 @@ def create_invite(db: Session, inviter: User, email: str, role: str, college_id:
     db.add(inv)
     db.flush()
     return inv, raw
+
+
+def _check_reinvite(db: Session, inviter: User, existing: User) -> None:
+    """An email that already has an account can be invited again only by an administrator, and only when that
+    account's access was removed: accepting the invite then restores the account with the new role."""
+    from app.core import testing
+    if not is_disabled(db, existing.id):
+        if inviter.role == "admin":
+            raise Conflict("This email already has an account. To give them a different role, use Change role "
+                           "on People.", code="account_exists")
+        raise Conflict("This email already has an account", code="account_exists")
+    if inviter.role != "admin":
+        raise Conflict("This person's access was removed. Use Give back on People, or ask an administrator "
+                       "to invite them again.", code="account_removed")
+    if testing.tester_of(db, existing) is not None and existing.role != "tester":
+        raise Conflict("This is a tester's test account and cannot be invited", code="account_exists")
+
+
+def is_reinvite(db: Session, email: str) -> bool:
+    """True when this invite goes to an account whose access was removed (accepting it restores the account)."""
+    u = db.scalar(select(User).where(func.lower(User.email) == email.strip().lower()))
+    return u is not None and is_disabled(db, u.id)
 
 
 BULK_MAX = 100
@@ -260,8 +283,12 @@ def accept_invite(db: Session, raw: str, name: str, password: str, consent: bool
     if not consent:
         raise Invalid("Please read and accept the privacy notice to continue", code="consent_required")
     inv = _open_invite(db, raw)
-    if db.scalar(select(User).where(func.lower(User.email) == inv.email.lower())):
-        raise Conflict("This email already has an account")
+    existing = db.scalar(select(User).where(func.lower(User.email) == inv.email.lower()))
+    if existing is not None:
+        inviter = db.get(User, inv.invited_by) if inv.invited_by else None
+        if not (is_disabled(db, existing.id) and inviter is not None and inviter.role == "admin"):
+            raise Conflict("This email already has an account")
+        return _restore(db, inv, existing, name, password, department, year_of_study, employee_id)
     _not_email(password, inv.email)
     u = User(email=inv.email, name=" ".join(name.split()), password_hash=hash_password(password), role=inv.role,
              college_id=inv.college_id, department=department if inv.role in ("student", "mentor") else None,
@@ -275,6 +302,72 @@ def accept_invite(db: Session, raw: str, name: str, password: str, consent: bool
     inv.accepted_at, inv.accepted_user_id = utcnow(), u.id
     db.flush()
     return u
+
+
+def _apply_role(db: Session, u: User, role: str, college_id: int | None, grants: list[int]) -> None:
+    """Set the role and the fields that go with it; the details of other roles are cleared."""
+    u.role = role
+    u.college_id = college_id if role in ("student", "mentor") else None
+    if role not in ("student", "mentor"):
+        u.department = None
+    if role != "student":
+        u.year_of_study = None
+    if role not in ("associate", "manager"):
+        u.employee_id = None
+    for g in db.scalars(select(ManagerCollegeGrant).where(ManagerCollegeGrant.manager_id == u.id)):
+        db.delete(g)
+    db.flush()
+    for cid in grants if role == "manager" else []:
+        db.add(ManagerCollegeGrant(manager_id=u.id, college_id=cid))
+
+
+def _restore(db: Session, inv: Invite, u: User, name: str, password: str, department: str | None,
+             year_of_study: int | None, employee_id: str | None) -> User:
+    """An administrator re-invited a removed account: the same account comes back with the invite's role, the new
+    name and password, and access given back. Its learning history is kept. The new password ends old sessions."""
+    _not_email(password, u.email)
+    u.name = " ".join(name.split())
+    u.password_hash = hash_password(password)
+    _apply_role(db, u, inv.role, inv.college_id, list(inv.manager_college_ids or []))
+    if inv.role in ("student", "mentor"):
+        u.department = department
+    if inv.role == "student":
+        u.year_of_study = year_of_study
+    if inv.role in ("associate", "manager"):
+        u.employee_id = employee_id
+    row = db.get(AccountStatus, u.id)
+    if row is not None:
+        db.delete(row)
+    db.add(ConsentRecord(user_id=u.id, version=PRIVACY_VERSION))
+    inv.accepted_at, inv.accepted_user_id = utcnow(), u.id
+    db.flush()
+    return u
+
+
+def change_role(db: Session, admin: User, target: User, role: str, college_id: int | None = None,
+                manager_college_ids: list[int] | None = None) -> User:
+    """An administrator changes someone's role (not their own). Student and mentor need a college; a manager needs
+    at least one college to be responsible for. Learning history is kept."""
+    from app.core import testing
+    _require_admin(admin)
+    if admin.id == target.id:
+        raise Forbidden("You cannot change your own role", code="capability_denied")
+    if role not in ADMIN_INVITES:
+        raise Invalid("Choose a role: manager, associate, mentor, student, administrator or tester")
+    if testing.tester_of(db, target) is not None and target.role != "tester":
+        raise Invalid("This is a tester's test account; its role cannot be changed")
+    if role in ("student", "mentor"):
+        if not college_id or db.get(College, college_id) is None:
+            raise Invalid("Choose the college for this " + role)
+    grants = sorted(set(manager_college_ids or [])) if role == "manager" else []
+    if role == "manager" and not grants:
+        raise Invalid("Choose at least one college this manager can see", code="manager_needs_college")
+    for cid in grants:
+        if db.get(College, cid) is None:
+            raise NotFound(f"College {cid} not found")
+    _apply_role(db, target, role, college_id, grants)
+    db.flush()
+    return target
 
 
 def invites_for(db: Session, viewer: User) -> list[Invite]:

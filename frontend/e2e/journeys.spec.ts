@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { signInAdmin } from "../qa/lib";
 
 // A few critical journeys (agreed test seam 3). Run: npm run test:e2e
 
@@ -549,4 +550,61 @@ test("forgot password tells you when an email isn't registered", async ({ page }
   await page.getByRole("button", { name: "Send reset link" }).click();
   await expect(page.getByText("No TalentPath account uses this email")).toBeVisible();
   await expect(page.getByLabel("Email")).toHaveValue("nobody.here@nowhere.example"); // the form stays, to correct it
+});
+
+test("admin re-invites a removed account with a new role, and changes a role", async ({ page, browser }) => {
+  await signInAdmin(page);
+  // a mentor invites a student who joins
+  const email = `role.change.${Date.now()}@college.example`;
+  const ctx = await browser.newContext();
+  const m = await ctx.newPage();
+  await m.goto("/login");
+  await m.getByTestId("demo-mentor").click();
+  await expect(m.getByText("Welcome,")).toBeVisible();
+  await m.goto("/people");
+  await m.getByTestId("invite-email").fill(email);
+  await m.getByTestId("send-invite").click();
+  const join = async (link: string, name: string, password: string) => {
+    const p = await (await browser.newContext()).newPage();
+    await p.goto(new URL(link).pathname);
+    await p.getByLabel("Full name").fill(name);
+    await p.getByLabel("Password", { exact: true }).fill(password);
+    await p.getByLabel("Confirm password").fill(password);
+    await p.getByTestId("consent").check();
+    await p.getByRole("button", { name: "Create account" }).click();
+    await expect(p).not.toHaveURL(/\/invite\//);   // signed in (a student lands on Overview, a tester on Testing)
+    await expect(p.getByRole("button", { name: "Sign out" })).toBeVisible();
+  };
+  await join(await m.getByTestId("one-time-link").inputValue(), "Role Change", "first-pass-1");
+  await ctx.close();
+
+  // the admin changes the student to an associate
+  await page.goto("/people/directory");
+  await page.getByTestId("people-search").fill(email);
+  const row = page.getByTestId("person-row");
+  await expect(row).toHaveCount(1);
+  await row.getByTestId("change-role").click();
+  await page.getByTestId("role-editor-role").selectOption("manager");
+  await page.getByTestId("role-editor-save").click();
+  await expect(page.getByTestId("role-editor").getByText("Choose at least one college this manager can see")).toBeVisible();
+  await page.getByTestId("role-editor-role").selectOption("associate");
+  await page.getByTestId("role-editor-save").click();
+  await expect(page.getByTestId("role-editor")).toHaveCount(0);
+  await expect(row).toContainText(/associate/i);
+
+  // removed, then invited again as a tester: accepting brings the same account back with the new role
+  page.once("dialog", (d) => void d.accept());
+  await row.getByRole("button", { name: "Remove" }).click();
+  await expect(row).toContainText("removed");
+  await page.goto("/people");
+  await page.getByTestId("invite-email").fill(email);
+  await page.getByTestId("invite-role").selectOption("tester");
+  await page.getByTestId("send-invite").click();
+  await expect(page.getByText(/account was removed: when they accept, the same account comes back/)).toBeVisible();
+  await join(await page.getByTestId("one-time-link").inputValue(), "Role Change", "second-pass-2");
+  await page.goto("/people/directory");
+  await page.getByTestId("people-search").fill(email);
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText(/tester/i);
+  await expect(row).toContainText("active");
 });
