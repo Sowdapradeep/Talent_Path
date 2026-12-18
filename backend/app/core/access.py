@@ -39,7 +39,8 @@ def can(user: User, capability: str) -> bool:
 
 def require(user: User, capability: str) -> None:
     if not can(user, capability):
-        raise Forbidden(f"Role '{user.role}' cannot {capability}", code="capability_denied")
+        raise Forbidden("You don't have access to this. If you think you should, ask your mentor or administrator.",
+                        code="capability_denied")
 
 
 def granted_college_ids(db: Session, user: User) -> set[int]:

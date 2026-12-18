@@ -1,9 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { api, testerTokenStore, tokenStore, UNAUTHORIZED_EVENT, type User } from "./api";
+import { api, ApiError, testerTokenStore, tokenStore, UNAUTHORIZED_EVENT, type User } from "./api";
 
 interface AuthState {
   user: User | null;
   loading: boolean;
+  /** Signed in, but TalentPath could not be reached to check the session (no network or the server is down). */
+  unreachable: boolean;
   login: (email: string, password: string) => Promise<void>;
   signInWith: (token: string, user: User) => void;
   logout: () => void;
@@ -19,6 +21,7 @@ const AuthContext = createContext<AuthState | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const [unreachable, setUnreachable] = useState(false);
 
   const refresh = useCallback(async () => {
     if (!tokenStore.get()) {
@@ -28,8 +31,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     try {
       setUser(await api<User>("/api/me"));
-    } catch {
-      setUser(null);
+      setUnreachable(false);
+    } catch (e) {
+      // Only a refused session signs the user out. No network or a server fault keeps the session for a retry.
+      if (e instanceof ApiError && (e.status === 401 || e.status === 403)) {
+        setUser(null);
+        setUnreachable(false);
+      } else {
+        setUnreachable(true);
+      }
     } finally {
       setLoading(false);
     }
@@ -82,7 +92,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(await api<User>("/api/me"));
   };
 
-  return <AuthContext.Provider value={{ user, loading, login, signInWith, logout, refresh, testerMode, viewAs, backToTester }}>
+  return <AuthContext.Provider value={{ user, loading, unreachable, login, signInWith, logout, refresh, testerMode, viewAs, backToTester }}>
     {children}</AuthContext.Provider>;
 }
 

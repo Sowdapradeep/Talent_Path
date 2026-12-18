@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Briefcase, MapPin, Plus, Trash2, Users } from "lucide-react";
 import { PageHeader } from "@/components/Layout";
 import { useToast } from "@/components/toast";
@@ -30,7 +30,7 @@ export default function ProjectsPage() {
                         className={cn("block w-full rounded-md border px-3 py-2 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500",
                           current === p.id ? "border-brand-500 bg-brand-50" : "border-slate-200 hover:bg-slate-50")}>
                   <div className="font-medium">{p.name}</div>
-                  <div className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-slate-500">
+                  <div className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-slate-600">
                     <span>starts {p.start_date}</span>
                     <span className="flex items-center gap-1"><MapPin size={11} aria-hidden />{p.location}</span>
                     <span className="flex items-center gap-1"><Users size={11} aria-hidden />{p.headcount} needed</span>
@@ -64,7 +64,11 @@ function NewProject({ catalog, onCreated }: { catalog: any; onCreated: (id: numb
     name: v.shown(form.name, v.required(form.name, 2, "Project name")),
     location: v.required(form.location, 1, "Location") ?? v.place(form.location),
     start_date: v.startDate(form.start_date),
+    weeks: wholeIn(form.duration_weeks, 1, 260, "A project lasts 1 to 260 weeks (up to 5 years)"),
+    headcount: wholeIn(form.headcount, 1, 100, "Headcount is 1 to 100 people"),
   };
+  // an old server error no longer applies once the form changes
+  useEffect(() => { setError(null); }, [form, reqs]);
   const valid = !Object.values(errs).some(Boolean) && form.name.trim().length >= 2 && form.start_date && form.duration_weeks >= 1 && form.headcount >= 1 && reqs.length > 0 && !duplicate;
 
   const create = async () => {
@@ -90,8 +94,8 @@ function NewProject({ catalog, onCreated }: { catalog: any; onCreated: (id: numb
           <div className="grid grid-cols-2 gap-3 [&>*]:min-w-0">
             <Field label="Start date" error={errs.start_date}>{(id) => <Input id={id} type="date" value={form.start_date} onChange={(e) => setForm({ ...form, start_date: e.target.value })} />}</Field>
             <Field label="Location" error={errs.location}>{(id) => <Input id={id} maxLength={100} value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} />}</Field>
-            <Field label="Weeks">{(id) => <Input id={id} type="number" min={1} value={form.duration_weeks} onChange={(e) => setForm({ ...form, duration_weeks: Number(e.target.value) })} />}</Field>
-            <Field label="Headcount">{(id) => <Input id={id} type="number" min={1} value={form.headcount} onChange={(e) => setForm({ ...form, headcount: Number(e.target.value) })} />}</Field>
+            <Field label="Weeks" error={errs.weeks}>{(id) => <Input id={id} type="number" min={1} max={260} step={1} value={form.duration_weeks} onChange={(e) => setForm({ ...form, duration_weeks: Number(e.target.value) })} />}</Field>
+            <Field label="Headcount" error={errs.headcount}>{(id) => <Input id={id} type="number" min={1} max={100} step={1} value={form.headcount} onChange={(e) => setForm({ ...form, headcount: Number(e.target.value) })} />}</Field>
           </div>
           <div className="space-y-2">
             <div className="text-sm font-medium text-slate-700">Required verified levels</div>
@@ -150,8 +154,8 @@ function Candidates({ projectId }: { projectId: number }) {
                     <label className="flex cursor-pointer items-center gap-2 font-medium">
                       <input type="checkbox" className="h-4 w-4 accent-brand-600" checked={picked.includes(c.user_id)}
                              onChange={() => setPicked((p) => (p.includes(c.user_id) ? p.filter((x) => x !== c.user_id) : [...p, c.user_id]))} />
-                      <span className="text-xs text-slate-400">#{rank + 1}</span>
-                      {c.name} <span className="text-xs font-normal text-slate-400">{c.employee_id}</span>
+                      <span className="text-xs text-slate-500">#{rank + 1}</span>
+                      {c.name} <span className="text-xs font-normal text-slate-500">{c.employee_id}</span>
                       {selected.includes(c.user_id) && <Badge tone="green">selected</Badge>}
                     </label>
                     <div className="flex flex-wrap gap-1">
@@ -178,4 +182,9 @@ function Candidates({ projectId }: { projectId: number }) {
       }}
     </LoadState>
   );
+}
+
+/** A whole number between lo and hi, or the message to show. */
+function wholeIn(n: number, lo: number, hi: number, message: string): string | null {
+  return Number.isInteger(n) && n >= lo && n <= hi ? null : message;
 }

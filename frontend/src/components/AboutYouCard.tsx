@@ -6,6 +6,8 @@ import { Badge, Card, CardBody, CardHeader, ErrorNote, Field, Input, Select, Ske
 import { api, levelName } from "@/lib/api";
 import { useApi } from "@/lib/auth";
 import { cn } from "@/lib/utils";
+import * as v from "@/lib/validate";
+import { useUnsavedWarning } from "@/lib/unsaved";
 
 type Claim = { technology_id: string; level: number; source: "self" | "certificate" | "experience" };
 const SOURCES: { id: Claim["source"]; label: string }[] = [
@@ -31,6 +33,8 @@ export function AboutYouCard({ technologies, user, onSaved }: {
   const [goal, setGoal] = useState(user.career_goal ?? "");
   const [hours, setHours] = useState(user.daily_learning_hours);
   const [dirty, setDirty] = useState(false);
+  useUnsavedWarning(dirty);
+  const goalErr = v.place(goal) ?? (goal.length > 300 ? "Career goal is too long (at most 300 characters)" : null);
   const [saving, setSaving] = useState(false);
   // Once someone has told us about themselves, show a one-line summary so the three ways in stay in view.
   const [open, setOpen] = useState<boolean | null>(null);
@@ -77,13 +81,13 @@ export function AboutYouCard({ technologies, user, onSaved }: {
         action={
           <div className="flex gap-2">
             {!dirty && (claims?.length || interests.length || goal) ? <Button variant="ghost" onClick={() => setOpen(false)}>Done</Button> : null}
-            <Button variant={dirty ? "default" : "outline"} loading={saving} disabled={!hoursValid || !dirty || claims === null} onClick={save}>{dirty ? "Save changes" : "Saved"}</Button>
+            <Button variant={dirty ? "default" : "outline"} loading={saving} disabled={!hoursValid || Boolean(goalErr) || !dirty || claims === null} onClick={save}>{dirty ? "Save changes" : "Saved"}</Button>
           </div>
         } />
       <CardBody className="space-y-5">
         <div className="grid gap-4 md:grid-cols-3">
           <Field label="Interests" hint="Press Enter or comma to add">{(id) => <TagInput id={id} tags={interests} onChange={touch(setInterests)} placeholder="e.g. web apps, data, AI" />}</Field>
-          <Field label="Career goal">{(id) => <Input id={id} value={goal} placeholder="e.g. Backend developer" onChange={(e) => touch(setGoal)(e.target.value)} />}</Field>
+          <Field label="Career goal" error={goalErr}>{(id) => <Input id={id} value={goal} placeholder="e.g. Backend developer" onChange={(e) => touch(setGoal)(e.target.value)} />}</Field>
           <Field label="Learning hours per day" hint={hoursValid ? "Between 1 and 24" : <span className="text-red-600">Enter a value between 1 and 24</span>}>
             {(id) => <Input id={id} type="number" min={1} max={24} step={1} aria-invalid={!hoursValid} value={hours} onChange={(e) => touch(setHours)(Number(e.target.value))} />}
           </Field>
@@ -149,7 +153,7 @@ function TagInput({ id, tags, onChange, placeholder }: { id: string; tags: strin
         </Badge>
       ))}
       <input id={id} value={text} placeholder={tags.length ? "" : placeholder}
-             className="h-7 min-w-24 flex-1 bg-transparent px-1 text-sm outline-none placeholder:text-slate-400"
+             className="h-7 min-w-24 flex-1 bg-transparent px-1 text-sm outline-none placeholder:text-slate-500"
              onChange={(e) => setText(e.target.value)}
              onKeyUp={(e) => { if (e.key === ",") add(); }}
              onKeyDown={(e) => {
@@ -194,7 +198,7 @@ function SkillPicker({ technologies, taken, onAdd, onAddInterest }: {
   return (
     <div ref={box} className="relative max-w-md">
       <div className="relative">
-        <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden />
+        <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-500" aria-hidden />
         <Input className="pl-8" placeholder="Add a skill: search Python, React, AWS…" aria-label="Add a skill" role="combobox" aria-expanded={open} aria-autocomplete="list"
                value={q} onFocus={() => setOpen(true)}
                onChange={(e) => { setQ(e.target.value); setOpen(true); setActive(0); }}
@@ -211,8 +215,8 @@ function SkillPicker({ technologies, taken, onAdd, onAddInterest }: {
             <li key={t.id} role="option" aria-selected={i === active}>
               <button type="button" onMouseEnter={() => setActive(i)} onClick={() => pick(t.id)}
                       className={cn("flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-sm", i === active && "bg-brand-50")}>
-                <span className="flex items-center gap-2"><Plus size={13} className="text-slate-400" aria-hidden /> {t.name}</span>
-                {t.category && <span className="text-xs text-slate-400">{t.category}</span>}
+                <span className="flex items-center gap-2"><Plus size={13} className="text-slate-500" aria-hidden /> {t.name}</span>
+                {t.category && <span className="text-xs text-slate-500">{t.category}</span>}
               </button>
             </li>
           ))}

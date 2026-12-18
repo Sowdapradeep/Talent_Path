@@ -197,7 +197,7 @@ export function Layout() {
 
   const navList = (compact: boolean) => (
     <nav className="flex-1 overflow-y-auto" aria-label={mode.label}>
-      {modes.length > 1 && !compact && <div className="mb-1 px-2.5 text-xs font-semibold uppercase tracking-wide text-slate-400">{mode.label}</div>}
+      {modes.length > 1 && !compact && <div className="mb-1 px-2.5 text-xs font-semibold uppercase tracking-wide text-slate-500">{mode.label}</div>}
       {mode.items.map((l) => (
         <NavLink key={l.to} to={l.to} title={l.label} aria-current={isActive(l) ? "page" : undefined}
           className={cn(
@@ -220,7 +220,7 @@ export function Layout() {
   );
 
   const brand = (compact: boolean) => (
-    <Link to="/" className={cn("mb-6 flex items-center gap-2 px-2.5", compact && "justify-center px-0")}>
+    <Link to="/" aria-label={compact ? "TalentPath home" : undefined} className={cn("mb-6 flex items-center gap-2 px-2.5", compact && "justify-center px-0")}>
       <img src="/logo-mark.png" alt="" aria-hidden className={cn("shrink-0 object-contain", compact ? "h-10 w-10" : "h-12 w-12")} />
       {!compact && (
         <div>
@@ -233,11 +233,12 @@ export function Layout() {
 
   const userBlock = (compact: boolean) => (
     <div className={cn("flex items-center gap-2.5 border-t border-slate-100 px-2 pt-3", compact && "flex-col px-0")}>
-      <Link to="/profile" onClick={() => setDrawer(false)} aria-label="My profile" title="My profile" data-testid="my-profile"
+      <Link to="/profile" onClick={() => setDrawer(false)} title="My profile" data-testid="my-profile"
         className={cn("flex min-w-0 items-center gap-2.5 rounded-md p-1 -m-1 hover:bg-slate-100", compact ? "justify-center" : "flex-1")}>
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-semibold text-slate-600" aria-hidden>{initials(user.name)}</div>
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-semibold text-slate-600">{compact && <span className="sr-only">My profile: </span>}{initials(user.name)}</div>
         {!compact && (
           <div className="min-w-0 flex-1 text-sm">
+            <span className="sr-only">My profile: </span>
             <div className="truncate font-medium">{user.name}</div>
             <div className="text-xs text-slate-500"><span className="capitalize">{user.role}</span>{user.is_synthetic ? " · demo" : ""}</div>
           </div>
@@ -255,7 +256,7 @@ export function Layout() {
 
   const modeSwitch = (compact: boolean) => modes.length > 1 && (
     <nav aria-label="Mode" className={cn("mb-3 space-y-0.5 border-b border-slate-100 pb-3", compact && "flex flex-col items-center")}>
-      {!compact && <div className="mb-1 px-2.5 text-xs font-semibold uppercase tracking-wide text-slate-400">Mode</div>}
+      {!compact && <div className="mb-1 px-2.5 text-xs font-semibold uppercase tracking-wide text-slate-500">Mode</div>}
       {modes.map((m) => (
         <Link key={m.id} to={m.home} title={m.label} aria-current={m.id === mode.id ? "true" : undefined}
               className={cn("flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors",
@@ -268,7 +269,7 @@ export function Layout() {
   );
 
   const searchButton = (compact: boolean) => (
-    <button onClick={() => setSearch(true)} aria-label="Search (Ctrl+K)" title="Search (Ctrl+K)"
+    <button onClick={() => setSearch(true)} aria-label={compact ? "Search" : undefined} aria-keyshortcuts="Control+K" title="Search (Ctrl+K)"
             className={cn("mb-2 flex h-9 items-center gap-2 rounded-md border border-slate-200 text-sm text-slate-500 hover:bg-slate-50",
               compact ? "mx-auto w-10 justify-center" : "w-full px-2.5")}>
       <Search size={15} aria-hidden className="shrink-0" />
@@ -283,7 +284,7 @@ export function Layout() {
       <Target size={14} className="shrink-0 text-brand-600" aria-hidden />
       {compact ? <span className="sr-only">Goals in progress: {goalLabel}</span> : (
         <span className="min-w-0">
-          <span className="block text-[10px] uppercase tracking-wide text-slate-400">{goalList.length > 1 ? `${goalList.length} goals in progress` : "Current goal"}</span>
+          <span className="block text-[10px] uppercase tracking-wide text-slate-500">{goalList.length > 1 ? `${goalList.length} goals in progress` : "Current goal"}</span>
           <span className="block truncate font-medium">{goalLabel}</span>
         </span>
       )}
@@ -322,7 +323,7 @@ export function Layout() {
             {notes.items.map((n) => (
               <div key={n.id} className="border-b border-slate-50 px-4 py-2.5 text-sm last:border-0">
                 <div>{describeEvent(n.topic, n.payload)}</div>
-                <div className="mt-0.5 text-xs text-slate-400">{agentName(n.source)}</div>
+                <div className="mt-0.5 text-xs text-slate-500">{agentName(n.source)}</div>
               </div>
             ))}
           </div>
@@ -373,7 +374,7 @@ export function Layout() {
         <header className="flex h-14 shrink-0 items-center gap-1 border-b border-slate-200 bg-surface px-3 sm:px-4 lg:hidden">
           <button className="rounded-md p-2 text-slate-600 hover:bg-slate-100" onClick={() => setDrawer(true)} aria-label="Open navigation"><Menu size={20} /></button>
           <div className="flex items-center gap-1.5"><img src="/logo-mark.png" alt="" aria-hidden className="h-9 w-9 object-contain" /><span className="font-logo text-lg font-bold text-[#6E1F6F] dark:text-[#E7B6E8]">TalentPath</span></div>
-          <button onClick={() => setSearch(true)} aria-label="Search (Ctrl+K)" className="ml-auto rounded-md p-2 text-slate-600 hover:bg-slate-100"><Search size={18} /></button>
+          <button onClick={() => setSearch(true)} aria-label="Search" aria-keyshortcuts="Control+K" className="ml-auto rounded-md p-2 text-slate-600 hover:bg-slate-100"><Search size={18} /></button>
           {themeButton}
           {!drawer && bellButton("right-0 mt-2")}
         </header>
@@ -392,9 +393,9 @@ export function Layout() {
             <Bell size={16} className="mt-0.5 shrink-0 text-brand-600" aria-hidden />
             <div className="flex-1">
               <div>{describeEvent(n.topic, n.payload)}</div>
-              <div className="mt-0.5 hidden text-xs text-slate-400 sm:block">via {agentName(n.source)} · A2A event {n.topic}</div>
+              <div className="mt-0.5 hidden text-xs text-slate-500 sm:block">via {agentName(n.source)} · A2A event {n.topic}</div>
             </div>
-            <button onClick={() => notes.dismiss(n.id)} aria-label="Dismiss" className="text-slate-400 hover:text-slate-700"><X size={14} /></button>
+            <button onClick={() => notes.dismiss(n.id)} aria-label="Dismiss" className="text-slate-500 hover:text-slate-700"><X size={14} /></button>
           </div>
         ))}
       </div>

@@ -46,8 +46,8 @@ export function ProblemSpec({ spec, hiddenTests = 0, showTitle = true }: { spec:
           <div key={i} className="space-y-2 rounded-md border border-slate-200 p-3" data-testid="spec-example">
             {spec.examples.length > 1 && <div className="text-xs font-semibold text-slate-600">Example {i + 1}</div>}
             <div className="grid gap-2 text-xs sm:grid-cols-2">
-              <div><div className="mb-1 text-slate-500">Input</div><pre className={PRE}>{ex.input}</pre></div>
-              <div><div className="mb-1 text-slate-500">Output</div><pre className={PRE}>{ex.output}</pre></div>
+              <div><div className="mb-1 text-slate-500">Input</div><pre tabIndex={0} className={PRE}>{ex.input}</pre></div>
+              <div><div className="mb-1 text-slate-500">Output</div><pre tabIndex={0} className={PRE}>{ex.output}</pre></div>
             </div>
             <p className="text-sm text-slate-700"><span className="font-semibold">Explanation: </span>{ex.explanation}</p>
           </div>

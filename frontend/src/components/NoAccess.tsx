@@ -1,7 +1,9 @@
+import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Lock } from "lucide-react";
 import { PageHeader, pageBody } from "@/components/Layout";
 import { Empty } from "@/components/ui/primitives";
+import { useAuth } from "@/lib/auth";
 
 /** Shown when someone opens, by its address, a screen their role doesn't have. */
 export function NoAccess({ title = "No access" }: { title?: string }) {
@@ -15,4 +17,12 @@ export function NoAccess({ title = "No access" }: { title?: string }) {
       </div>
     </>
   );
+}
+
+/** Shows the screen only to the given roles; everyone else gets the plain "no access" message instead of a
+ * half-working page with a server error. The server refuses these actions anyway. */
+export function RoleGate({ roles, title, children }: { roles: string[]; title: string; children: ReactNode }) {
+  const { user } = useAuth();
+  if (!user || !roles.includes(user.role)) return <NoAccess title={title} />;
+  return <>{children}</>;
 }

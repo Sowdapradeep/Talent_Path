@@ -68,7 +68,7 @@ export default function DashboardPage() {
                   {next ? (
                     <div className="flex flex-col gap-3 rounded-lg border border-slate-200 p-4 sm:flex-row sm:items-center sm:justify-between">
                       <div className="min-w-0">
-                        <div className="text-xs uppercase tracking-wide text-slate-400">Next · {next.phase} · {next.kind}</div>
+                        <div className="text-xs uppercase tracking-wide text-slate-500">Next · {next.phase} · {next.kind}</div>
                         <div className="font-medium">{next.title}</div>
                         <div className="text-sm text-slate-500">{next.reason}</div>
                       </div>

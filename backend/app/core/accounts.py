@@ -181,6 +181,8 @@ def create_invite(db: Session, inviter: User, email: str, role: str, college_id:
     else:
         college_id = None
     grants = sorted(set(manager_college_ids or [])) if role == "manager" else []
+    if role == "manager" and not grants:
+        raise Invalid("Choose at least one college this manager can see", code="manager_needs_college")
     for cid in grants:
         if db.get(College, cid) is None:
             raise NotFound(f"College {cid} not found")

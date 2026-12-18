@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { alerts, na, overflow, save, signIn, signOut, tc } from "./lib";
+import { alerts, na, overflow, ready, save, signIn, signOut, tc } from "./lib";
 
 test.describe.configure({ mode: "serial" });
 
@@ -59,7 +59,7 @@ test("Navigation and routing", async ({ page }) => {
     const token = await page.evaluate(() => localStorage.getItem("talentpath.token") ?? "");
     const me = await (await page.request.get("/api/me", { headers: { Authorization: `Bearer ${token}` } })).json();
     await page.goto(`/people/${me.id + 1}`);
-    await page.waitForTimeout(1500);
+    await ready(page); await page.waitForTimeout(1500);
     const err = await alerts(page);
     const email = await page.getByText(/@demo\.talentpath\.dev/).count();
     return { pass: !!err && !email, actual: err ? `Refused: ${err}` : `Shown (${email} emails visible)` };
@@ -68,7 +68,7 @@ test("Navigation and routing", async ({ page }) => {
     await page.goto("/roadmap");
     await signOut(page);
     await page.goBack();
-    await page.waitForTimeout(800);
+    await page.waitForURL(/\/login/, { timeout: 8000 }).catch(() => undefined);
     return { pass: page.url().includes("/login"), actual: page.url().includes("/login") ? "Stays on Sign in" : `Showed ${new URL(page.url()).pathname}` };
   });
   await tc(page, { id: "TC-NAV-09", category: "14 Navigation / 17 State", screen: S, scenario: "Expired or tampered session", data: "token replaced with garbage, reload", expected: "Sent to Sign in; no error page" }, async () => {
@@ -201,8 +201,10 @@ test("Loading, empty and failure states", async ({ page }) => {
   await signIn(page, "Student");
   await tc(page, { id: "TC-STATE-01", category: "17 Loading state", screen: S, scenario: "Slow network shows a loading indicator", data: "every API answer delayed 3 s", expected: "Spinner while waiting, then content" }, async () => {
     await page.route("**/api/roadmap**", async (r) => { await new Promise((ok) => setTimeout(ok, 3000)); await r.continue().catch(() => undefined); });
-    await page.goto("/roadmap");
-    const spinner = await page.getByRole("img", { name: "Loading" }).first().isVisible({ timeout: 2500 }).catch(() => false);
+    await page.goto("/"); await ready(page);
+    await page.getByRole("link", { name: /Learning roadmap/ }).first().click();
+    await page.waitForTimeout(700);
+    const spinner = (await page.locator('[aria-busy="true"], [role="status"], .animate-pulse').count()) > 0;
     await page.waitForTimeout(3500);
     await page.unrouteAll({ behavior: "ignoreErrors" });
     const crash = await page.getByText("Something went wrong").count();
@@ -211,7 +213,7 @@ test("Loading, empty and failure states", async ({ page }) => {
   await tc(page, { id: "TC-STATE-02", category: "17 Failure state", screen: "Roadmap", scenario: "Network drops while a page loads", data: "roadmap data unreachable", expected: "Friendly message with Retry; no error page" }, async () => {
     await page.route("**/api/roadmap**", (r) => r.abort("internetdisconnected"));
     await page.goto("/roadmap");
-    await page.waitForTimeout(2000);
+    await ready(page); await page.waitForTimeout(2000);
     const retry = await page.getByRole("button", { name: "Retry" }).count();
     const msg = await alerts(page);
     const crash = await page.getByText("Something went wrong").count();
@@ -221,7 +223,7 @@ test("Loading, empty and failure states", async ({ page }) => {
   await tc(page, { id: "TC-STATE-03", category: "17 Failure state / 12 Error message", screen: S, scenario: "Server error", data: "API answers 500", expected: "Plain message, nothing technical; Retry" }, async () => {
     await page.route("**/api/roadmap**", (r) => r.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "internal", message: "Something went wrong on our side. Please try again." }) }));
     await page.goto("/roadmap");
-    await page.waitForTimeout(1500);
+    await ready(page); await page.waitForTimeout(1500);
     const msg = await alerts(page);
     await page.unroute("**/api/**");
     const technical = /Traceback|Exception|stack|sqlalchemy|undefined|NaN|\[object/i.test(msg);

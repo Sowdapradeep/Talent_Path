@@ -90,7 +90,7 @@ export default function LoginPage() {
               managers, mentors and associates from their Virtusa administrator.</p>
           )}
           {demo && <div className="mt-6">
-            <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">Or try a demo account</div>
+            <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Or try a demo account</div>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {DEMO.map((d) => (
                 <Button key={d.email} variant="outline" className="h-auto flex-col items-start whitespace-normal py-2 text-left" disabled={!!busy}

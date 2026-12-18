@@ -203,3 +203,31 @@ def test_a_name_saved_before_the_rule_does_not_block_other_changes(client, as_us
     r = client.put("/api/me/profile", json={"department": "ECE"}, headers=h)
     assert r.status_code == 200, r.text
     assert r.json()["name"] == me["name"]
+
+
+def test_a_manager_invite_needs_at_least_one_college(client, as_user, db):
+    from tests.test_every_endpoint import _admin
+    h = _admin(client, db)
+    r = client.post("/api/invites", json={"email": "m.none@example.com", "role": "manager"}, headers=h)
+    assert r.status_code == 422 and r.json()["error"] == "manager_needs_college"
+    assert "at least one college" in r.json()["message"]
+    r = client.post("/api/invites/bulk", json={"emails": "a@example.com", "role": "manager"}, headers=h)
+    assert r.status_code == 422
+
+
+def test_number_limits_are_explained_in_words(client, as_user):
+    h = as_user("manager@demo.talentpath.dev")
+    from datetime import date, timedelta
+    base = {"name": "QA project", "start_date": (date.today() + timedelta(days=14)).isoformat(), "location": "Chennai",
+            "headcount": 1, "requirements": [{"technology_id": "python", "required_level": 2}]}
+    r = client.post("/api/manager/projects", json={**base, "duration_weeks": 1000}, headers=h)
+    assert r.status_code == 422 and r.json()["message"] == "Weeks must be 260 or less"
+    r = client.post("/api/manager/projects", json={**base, "duration_weeks": 0}, headers=h)
+    assert r.json()["message"] == "Weeks must be at least 1"
+
+
+def test_a_refused_action_is_explained_in_plain_words(client, as_user):
+    r = client.post("/api/manager/projects", json={}, headers=as_user("student@demo.talentpath.dev"))
+    assert r.status_code in (403, 422)
+    r = client.get("/api/manager/projects", headers=as_user("student@demo.talentpath.dev"))
+    assert r.status_code == 403 and "Role '" not in r.json()["message"]

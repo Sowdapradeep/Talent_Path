@@ -10,6 +10,7 @@ import { api } from "@/lib/api";
 import { useApi, useAuth } from "@/lib/auth";
 import { utcDate } from "@/lib/utils";
 import * as v from "@/lib/validate";
+import { LEAVE_MESSAGE, useUnsavedWarning } from "@/lib/unsaved";
 
 const ABOUT_LABELS: Record<string, string> = {
   department: "Department", year_of_study: "Year of study", employee_id: "Employee ID", experience_years: "Experience (years)",
@@ -43,13 +44,16 @@ function EditProfile({ person, about, onSaved, onCancel }: { person: any; about:
   const toast = useToast();
   const { refresh } = useAuth();
   const role: string = person.role;
-  const [f, setF] = useState({
+  const [initial] = useState(() => ({
     name: person.name ?? "", department: about.department ?? "", year_of_study: about.year_of_study ? String(about.year_of_study) : "",
     career_goal: about.career_goal ?? "", interests: list(about.interests), certifications: list(about.certifications),
     current_location: about.current_location ?? "", permanent_location: about.permanent_location ?? "",
     experience_years: about.experience_years != null ? String(about.experience_years) : "", skill_cluster: about.skill_cluster ?? "",
     current_project: about.current_project ?? "",
-  });
+  }));
+  const [f, setF] = useState(initial);
+  const dirty = JSON.stringify(f) !== JSON.stringify(initial);
+  useUnsavedWarning(dirty);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [k]: e.target.value }));
@@ -119,7 +123,7 @@ function EditProfile({ person, about, onSaved, onCancel }: { person: any; about:
             <ErrorNote error={error} />
             <div className="flex gap-2">
               <Button loading={busy} disabled={invalid} data-testid="save-profile">Save changes</Button>
-              <Button type="button" variant="ghost" onClick={onCancel}>Cancel</Button>
+              <Button type="button" variant="ghost" onClick={() => { if (!dirty || window.confirm(LEAVE_MESSAGE)) onCancel(); }}>Cancel</Button>
             </div>
           </div>
         </form>

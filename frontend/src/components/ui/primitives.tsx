@@ -36,7 +36,7 @@ export function Badge({ tone = "slate", className, ...p }: HTMLAttributes<HTMLSp
 }
 
 const field =
-  "w-full min-w-0 rounded-md border border-slate-300 bg-surface text-sm transition-colors placeholder:text-slate-400 focus-visible:border-brand-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/30 disabled:cursor-not-allowed disabled:opacity-60 aria-[invalid=true]:border-red-400";
+  "w-full min-w-0 rounded-md border border-slate-300 bg-surface text-sm transition-colors placeholder:text-slate-500 focus-visible:border-brand-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/30 disabled:cursor-not-allowed disabled:opacity-60 aria-[invalid=true]:border-red-400";
 
 export function Input({ className, ...p }: InputHTMLAttributes<HTMLInputElement>) {
   return <input className={cn(field, "h-9 px-3", className)} {...p} />;
@@ -113,7 +113,7 @@ export function Stat({ label, value, hint, icon, loading }: { label: string; val
     <Card className="px-5 py-4">
       <div className="flex items-center justify-between text-sm text-slate-500">
         {label}
-        {icon && <span className="text-slate-400">{icon}</span>}
+        {icon && <span className="text-slate-500">{icon}</span>}
       </div>
       {loading ? <Skeleton className="mt-2 h-7 w-16" /> : <div className="mt-1 text-2xl font-semibold">{value}</div>}
       {hint && <div className="mt-1 text-xs text-slate-500">{hint}</div>}
@@ -124,7 +124,7 @@ export function Stat({ label, value, hint, icon, loading }: { label: string; val
 export function Empty({ children, icon, action }: { children: ReactNode; icon?: ReactNode; action?: ReactNode }) {
   return (
     <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-slate-300 px-6 py-8 text-center text-sm text-slate-500">
-      <span className="text-slate-400" aria-hidden>{icon ?? <Inbox size={22} />}</span>
+      <span className="text-slate-500" aria-hidden>{icon ?? <Inbox size={22} />}</span>
       <div className="max-w-prose">{children}</div>
       {action}
     </div>

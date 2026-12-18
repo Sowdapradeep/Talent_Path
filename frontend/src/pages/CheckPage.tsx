@@ -167,7 +167,7 @@ function Taking({ check, onDone, onChange }: { check: Check; onDone: (c: Check) 
                 : "Ask if you are stuck. It explains without giving the answer, but then this attempt will not complete the topic."}</p>
             </div>
             <ol className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3" aria-label="Your questions">
-              {doubts.length === 0 && <li className="text-xs text-slate-400">No questions asked yet.</li>}
+              {doubts.length === 0 && <li className="text-xs text-slate-500">No questions asked yet.</li>}
               {doubts.map((d, i) => (
                 <li key={i} className="space-y-1 text-sm">
                   <div className="ml-6 rounded-md bg-brand-50 px-3 py-2 text-slate-800">{d.message}</div>
@@ -203,7 +203,7 @@ function Taking({ check, onDone, onChange }: { check: Check; onDone: (c: Check) 
                   <button key={i} role="radio" aria-checked={choice === i} onClick={() => setChoice(i)}
                     className={cn("block w-full rounded-md border px-3 py-2.5 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 disabled:opacity-60",
                       choice === i ? "border-brand-500 bg-brand-50" : "border-slate-200 hover:bg-slate-50")}>
-                    <span className="mr-2 font-medium text-slate-400">{String.fromCharCode(65 + i)}.</span>
+                    <span className="mr-2 font-medium text-slate-500">{String.fromCharCode(65 + i)}.</span>
                     {o.includes("\n") ? <pre className="inline-block whitespace-pre-wrap align-top font-mono text-[13px]">{o}</pre> : o}
                   </button>
                 ))}

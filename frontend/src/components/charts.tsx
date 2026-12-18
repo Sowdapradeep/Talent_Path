@@ -46,7 +46,7 @@ export function ChartFrame({ label, empty, height = "h-64", children }: { label:
   if (empty) {
     return (
       <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-slate-300 px-6 py-8 text-center text-sm text-slate-500">
-        <BarChart3 size={22} className="text-slate-400" aria-hidden />
+        <BarChart3 size={22} className="text-slate-500" aria-hidden />
         No data to show yet.
       </div>
     );

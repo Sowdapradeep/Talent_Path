@@ -112,7 +112,7 @@ export default function DiagnosticPage() {
                       <button key={i} role="radio" aria-checked={choice === i} onClick={() => setChoice(i)}
                               className={cn("block h-full w-full rounded-md border px-3 py-2.5 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500",
                                 choice === i ? "border-brand-500 bg-brand-50" : "border-slate-200 hover:bg-slate-50")}>
-                        <span className="mr-2 font-medium text-slate-400">{String.fromCharCode(65 + i)}.</span>{o}
+                        <span className="mr-2 font-medium text-slate-500">{String.fromCharCode(65 + i)}.</span>{o}
                       </button>
                     ))}
                   </div>
@@ -134,7 +134,7 @@ export default function DiagnosticPage() {
                 <div key={g.key}>
                   <div className="mb-1 font-medium">{g.label} ({result.concepts[g.key].length})</div>
                   <div className="flex flex-wrap gap-1">
-                    {result.concepts[g.key].length === 0 && <span className="text-xs text-slate-400">None</span>}
+                    {result.concepts[g.key].length === 0 && <span className="text-xs text-slate-500">None</span>}
                     {result.concepts[g.key].map((c: string) => <Badge key={c} tone={g.tone}>{result.names?.[c] ?? c}</Badge>)}
                   </div>
                 </div>

@@ -180,7 +180,7 @@ export default function VivaPage() {
                   {v.transcript.map((t: any, i: number) => (
                     t.role === "system" ? <div key={i} className="py-1 text-center text-xs text-slate-500">{t.text}</div> : (
                     <div key={i} className={cn("rounded-lg px-3 py-2", t.role === "examiner" ? "mr-8 bg-slate-100" : "ml-8 bg-brand-50")}>
-                      <div className="text-xs text-slate-400">{t.role === "examiner" ? `Examiner${t.kind && t.kind !== "question" ? ` · ${t.kind === "deeper" ? "follow-up" : "simpler follow-up"}` : ""}` : "You"}</div>
+                      <div className="text-xs text-slate-500">{t.role === "examiner" ? `Examiner${t.kind && t.kind !== "question" ? ` · ${t.kind === "deeper" ? "follow-up" : "simpler follow-up"}` : ""}` : "You"}</div>
                       {t.text}
                       {t.evaluation && <div className="mt-1 text-xs text-slate-500">score {t.evaluation.score} · covered: {t.evaluation.matched.join(", ") || "nothing yet"}</div>}
                     </div>
@@ -215,7 +215,7 @@ export default function VivaPage() {
                       ) : <span className="self-center text-xs text-slate-500">Voice input is not supported in this browser. Type your answer.</span>}
                       <Button className="flex-1" onClick={submit} loading={sending} disabled={!answer.trim()} data-testid="viva-send">{!sending && <Send size={14} />} Send answer</Button>
                     </div>
-                    <p className="text-xs text-slate-400">Ctrl + Enter sends.</p>
+                    <p className="text-xs text-slate-500">Ctrl + Enter sends.</p>
                   </CardBody>
                 </Card>
               )}

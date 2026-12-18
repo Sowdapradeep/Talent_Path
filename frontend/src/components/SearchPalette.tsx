@@ -67,9 +67,9 @@ export function SearchPalette({ open, onClose, pages, learning = true }: {
       <div role="dialog" aria-modal="true" aria-label="Search" className="w-full max-w-xl overflow-hidden rounded-xl border border-slate-200 bg-surface shadow-2xl"
            onMouseDown={(e) => e.stopPropagation()}>
         <div className="flex items-center gap-2 border-b border-slate-200 px-4">
-          <Search size={16} className="text-slate-400" aria-hidden />
+          <Search size={16} className="text-slate-500" aria-hidden />
           <input ref={input} value={q} placeholder={learning ? "Search screens, roles, technologies, topics…" : "Search screens…"} aria-label="Search"
-                 className="h-12 flex-1 bg-transparent text-sm outline-none placeholder:text-slate-400"
+                 className="h-12 flex-1 bg-transparent text-sm outline-none placeholder:text-slate-500"
                  onChange={(e) => { setQ(e.target.value); setActive(0); }}
                  onKeyDown={(e) => {
                    if (e.key === "Escape") onClose();
@@ -77,7 +77,7 @@ export function SearchPalette({ open, onClose, pages, learning = true }: {
                    else if (e.key === "ArrowUp") { e.preventDefault(); setActive((a) => Math.max(a - 1, 0)); }
                    else if (e.key === "Enter" && results[active]) go(results[active]);
                  }} />
-          <kbd className="rounded border border-slate-200 px-1.5 text-[10px] text-slate-400">Esc</kbd>
+          <kbd className="rounded border border-slate-200 px-1.5 text-[10px] text-slate-500">Esc</kbd>
         </div>
         <ul className="max-h-80 overflow-y-auto py-1" role="listbox">
           {results.length === 0 && <li className="px-4 py-6 text-center text-sm text-slate-500">Nothing matches “{q}”.</li>}
@@ -87,9 +87,9 @@ export function SearchPalette({ open, onClose, pages, learning = true }: {
               <li key={`${t.kind}:${t.to}`} role="option" aria-selected={i === active}>
                 <button onClick={() => go(t)} onMouseEnter={() => setActive(i)}
                         className={cn("flex w-full items-center gap-3 px-4 py-2 text-left text-sm", i === active && "bg-brand-50")}>
-                  <Icon size={15} className="shrink-0 text-slate-400" aria-hidden />
+                  <Icon size={15} className="shrink-0 text-slate-500" aria-hidden />
                   <span className="flex-1 truncate">{t.label}</span>
-                  <span className="shrink-0 text-xs text-slate-400">{t.hint}</span>
+                  <span className="shrink-0 text-xs text-slate-500">{t.hint}</span>
                 </button>
               </li>
             );

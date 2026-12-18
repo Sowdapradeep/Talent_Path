@@ -32,7 +32,9 @@ FIELD_LABELS = {"name": "Name", "password": "Password", "email": "Email", "city"
                 "description": "Description", "location": "Location", "career_goal": "Career goal",
                 "skill_cluster": "Skill cluster", "current_project": "Current project", "feedback": "Feedback",
                 "wish": "Name", "note": "Note", "start_date": "Start date", "current_location": "Current location",
-                "permanent_location": "Permanent location", "interests": "Interests", "screenshot": "Screenshot"}
+                "permanent_location": "Permanent location", "interests": "Interests", "screenshot": "Screenshot",
+                "duration_weeks": "Weeks", "headcount": "Headcount", "daily_hours": "Hours per day",
+                "year_of_study": "Year of study", "required_level": "Required level"}
 
 
 def friendly_message(errors) -> str:
@@ -55,6 +57,12 @@ def friendly_message(errors) -> str:
         return f"{label}: too many items (at most {ctx.get('max_length')})"
     if kind == "missing":
         return f"{label} is required"
+    if kind in ("less_than_equal", "less_than"):
+        return f"{label} must be {ctx.get('le', ctx.get('lt'))} or less"
+    if kind in ("greater_than_equal", "greater_than"):
+        return f"{label} must be at least {ctx.get('ge', ctx.get('gt'))}"
+    if kind in ("int_parsing", "int_from_float", "float_parsing"):
+        return f"{label} must be a whole number" if kind != "float_parsing" else f"{label} must be a number"
     return f"{label}: {msg}" if msg else "Request validation failed"
 
 

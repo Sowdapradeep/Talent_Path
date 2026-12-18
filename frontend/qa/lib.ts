@@ -91,3 +91,9 @@ export async function signInAdmin(page: Page) {
 export async function overflow(page: Page): Promise<number> {
   return page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 }
+
+/** Waits past the 2-second opening screen until the page itself is showing. */
+export async function ready(page: Page) {
+  await page.locator("main h1, main [role=alert], form, [data-testid=unreachable]").first().waitFor({ timeout: 15_000 });
+  await page.waitForTimeout(400);
+}

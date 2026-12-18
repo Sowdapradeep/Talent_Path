@@ -217,6 +217,7 @@ function PeopleManager({ view }: { view: PeopleView }) {
   const [newCollege, setNewCollege] = useState("");
   const [newCity, setNewCity] = useState("");
   const [grants, setGrants] = useState<number[]>([]);
+  const [grantsTried, setGrantsTried] = useState(false);
   const [inviteBusy, setInviteBusy] = useState(false);
   const [inviteError, setInviteError] = useState<unknown>(null);
   const [shown, setShown] = useState<{ title: string; link: string; note: string } | null>(null);
@@ -234,8 +235,10 @@ function PeopleManager({ view }: { view: PeopleView }) {
   const newCollegeErr = collegeId === "new" ? v.shown(newCollege, v.collegeName(newCollege)) : null;
   const newCityErr = collegeId === "new" ? v.place(newCity) : null;
 
+  const grantsMissing = isAdmin && role === "manager" && grants.length === 0;
   const sendInvite = async () => {
     if (newCollegeErr || newCityErr) return;
+    if (grantsMissing) { setGrantsTried(true); return; }
     setInviteBusy(true);
     setInviteError(null);
     try {
@@ -379,7 +382,8 @@ function PeopleManager({ view }: { view: PeopleView }) {
                 </div>
               )}
               {isAdmin && role === "manager" && (
-                <Field label="Colleges this manager can see" hint={colleges.length === 0 ? "Add a college first." : "Choose one or more colleges."}>{(id) => (
+                <Field label="Colleges this manager can see" hint={colleges.length === 0 ? "Add a college first." : "Choose one or more colleges."}
+                  error={grantsTried && grantsMissing ? "Choose at least one college this manager can see" : undefined}>{(id) => (
                   <CollegePicker id={id} value={grants} colleges={colleges} onChange={setGrants} />
                 )}</Field>
               )}
@@ -443,7 +447,7 @@ function PeopleManager({ view }: { view: PeopleView }) {
           {people !== null && people.length > 0 && (
             <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center">
               <div className="relative flex-1 sm:max-w-sm">
-                <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden />
+                <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-500" aria-hidden />
                 <Input type="search" className="pl-8" value={query} onChange={(e) => setQuery(e.target.value)} data-testid="people-search"
                        placeholder={who === "mentor" ? "Search name or email" : "Search name, email or college"}
                        aria-label={who === "mentor" ? "Search your students" : "Search people"} />
@@ -467,7 +471,7 @@ function PeopleManager({ view }: { view: PeopleView }) {
                 <tbody className="divide-y divide-slate-100">
                   {matching.map((p) => (
                     <tr key={p.id} data-testid="person-row"
-                      className={`cursor-pointer hover:bg-brand-50/60 ${p.disabled ? "text-slate-400" : ""}`}
+                      className={`cursor-pointer hover:bg-brand-50/60 ${p.disabled ? "text-slate-500" : ""}`}
                       onClick={(e) => {
                         // a click anywhere on the row opens the profile, except on its buttons, links and pickers
                         if ((e.target as HTMLElement).closest("button, a, input, label, [data-no-row]")) return;

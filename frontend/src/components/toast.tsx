@@ -50,7 +50,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                  t.tone === "error" ? "border-red-200" : "border-emerald-200")}>
             {t.tone === "error" ? <AlertTriangle size={16} className="mt-0.5 shrink-0 text-red-600" /> : <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-emerald-600" />}
             <div className="flex-1">{t.text}</div>
-            <button onClick={() => dismiss(t.id)} aria-label="Dismiss" className="text-slate-400 hover:text-slate-700"><X size={14} /></button>
+            <button onClick={() => dismiss(t.id)} aria-label="Dismiss" className="text-slate-500 hover:text-slate-700"><X size={14} /></button>
           </div>
         ))}
       </div>

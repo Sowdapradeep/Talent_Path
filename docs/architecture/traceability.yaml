@@ -10,8 +10,8 @@ components:
     name: Web client
     section: "4.2"
     status: implemented
-    code: [frontend/src/main.tsx, frontend/src/components/Layout.tsx, frontend/src/components/toast.tsx, frontend/src/components/charts.tsx, frontend/src/components/ui/primitives.tsx, frontend/src/pages/, frontend/src/lib/api.ts, frontend/src/lib/validate.ts, frontend/src/lib/topics.ts, frontend/src/lib/theme.ts, frontend/src/components/SearchPalette.tsx, frontend/src/pages/ActivityPage.tsx, frontend/src/components/BrandLoader.tsx, frontend/src/components/NoAccess.tsx, frontend/public/loader.css, frontend/index.html]
-    tests: [frontend/e2e/journeys.spec.ts]
+    code: [frontend/src/main.tsx, frontend/src/components/Layout.tsx, frontend/src/components/toast.tsx, frontend/src/components/charts.tsx, frontend/src/components/ui/primitives.tsx, frontend/src/pages/, frontend/src/lib/api.ts, frontend/src/lib/validate.ts, frontend/src/lib/topics.ts, frontend/src/lib/theme.ts, frontend/src/components/SearchPalette.tsx, frontend/src/pages/ActivityPage.tsx, frontend/src/components/BrandLoader.tsx, frontend/src/components/NoAccess.tsx, frontend/src/lib/unsaved.ts, frontend/public/loader.css, frontend/index.html]
+    tests: [frontend/e2e/journeys.spec.ts, frontend/qa/forms.qa.ts, frontend/qa/app.qa.ts]
   - id: C02
     name: REST API
     section: "4.2"

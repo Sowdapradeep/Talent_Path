@@ -20,7 +20,7 @@ const ENTRY_SHORT: Record<string, string> = { role: "role", technology: "stack",
 function goalTab(g: Goal) {
   return (
     <span title={`${ENTRY[g.entry_option] ?? g.entry_option} roadmap: ${g.label}`}>
-      {g.label} <span className="text-xs font-normal text-slate-400">· {ENTRY_SHORT[g.entry_option] ?? g.entry_option}</span>
+      {g.label} <span className="text-xs font-normal text-slate-500">· {ENTRY_SHORT[g.entry_option] ?? g.entry_option}</span>
     </span>
   );
 }
@@ -298,7 +298,7 @@ function GoalRoadmap({ goal, road, onChange, onStopped }: { goal: Goal; road: Ro
             {gaps.data?.technologies.map((t: any) => (
               <div key={t.technology_id}>
                 <div className="mb-1 flex justify-between text-sm">
-                  <span>{t.name} <span className="text-slate-400">· needs L{t.required_level}</span></span>
+                  <span>{t.name} <span className="text-slate-500">· needs L{t.required_level}</span></span>
                   <span className="tabular-nums text-slate-600">{t.mastered_concepts}/{t.required_concepts}</span>
                 </div>
                 <Progress value={t.coverage} label={`${t.name} coverage`} />

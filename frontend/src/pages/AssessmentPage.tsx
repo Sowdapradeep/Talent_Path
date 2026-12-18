@@ -124,7 +124,7 @@ export default function AssessmentPage() {
           <CardBody className="space-y-2 text-sm">
             {history.loading && !history.data && <Skeleton className="h-16" />}
             {history.data?.length === 0 && (
-              <div className="flex flex-col items-center gap-1 py-6 text-center text-slate-500"><ShieldCheck size={22} className="text-slate-400" />No verifications yet.</div>
+              <div className="flex flex-col items-center gap-1 py-6 text-center text-slate-500"><ShieldCheck size={22} className="text-slate-500" />No verifications yet.</div>
             )}
             {history.data?.map((v: any, i: number) => (
               <div key={i} className="rounded-md border border-slate-200 p-3">

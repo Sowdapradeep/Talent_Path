@@ -253,7 +253,7 @@ export default function StudioPage() {
             <ChevronLeft size={18} />
           </Button>
           <div className="min-w-0">
-            <div className="truncate text-xs uppercase tracking-wide text-slate-400">
+            <div className="truncate text-xs uppercase tracking-wide text-slate-500">
               Learning Studio · {ctx.concept.technology_name} · topic {seq.position} of {seq.total}{seq.source === "roadmap" ? " on your roadmap" : ""}
             </div>
             <h1 className="truncate font-heading font-bold">{ctx.concept.name}</h1>
@@ -302,7 +302,7 @@ export default function StudioPage() {
                 ) : (
                   <section aria-label={p.label} className="relative flex min-w-0 flex-col" style={{ flex: `${layout.widths[p.id]} 1 0%` }}>
                     <button onClick={() => toggleCollapse(p.id)} aria-label={`Hide ${p.label}`} title={`Hide ${p.label}`}
-                            className="absolute right-2 top-2 z-10 rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700">
+                            className="absolute right-2 top-2 z-10 rounded-md p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-700">
                       <PanelLeftClose size={14} />
                     </button>
                     {panels[p.id]}
@@ -311,6 +311,8 @@ export default function StudioPage() {
                 {next && (
                   canResize ? (
                     <div role="separator" aria-orientation="vertical" aria-label={`Resize ${p.label} and ${next.label}`} tabIndex={0}
+                         aria-valuemin={0} aria-valuemax={100}
+                         aria-valuenow={Math.round(100 * layout.widths[p.id] / ((layout.widths[p.id] + layout.widths[next.id]) || 1))}
                          onPointerDown={startResize(p.id, next.id)} onKeyDown={nudge(p.id, next.id)}
                          className="group flex w-3 shrink-0 cursor-col-resize items-center justify-center focus-visible:outline-none">
                       <div className="h-10 w-1 rounded-full bg-slate-200 transition-colors group-hover:bg-brand-400 group-focus-visible:bg-brand-500" />
@@ -486,7 +488,7 @@ function TutorPanel({ ctx, problemId, locked, failing, onChange }: { ctx: any; p
     <PanelCard title={<span className="flex items-center gap-2"><Bot size={16} /> AI Tutor</span>} subtitle={ctx.section ? `Teaching section ${ctx.section.number} of ${ctx.section.of}: ${ctx.section.topics.map((t: any) => t.name).join(", ")}`
                  : "Teaches this topic step by step: why, how, an example and practice."}
                action={<NotesDownload conceptId={ctx.concept.id} topicName={ctx.concept.name} hasHistory={ctx.history.length > 0} />}>
-      <div ref={top} className="min-h-0 flex-1 space-y-3 overflow-auto px-4 py-3 text-sm" aria-live="polite">
+      <div ref={top} className="min-h-0 flex-1 space-y-3 overflow-auto px-4 py-3 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500" aria-live="polite" role="log" aria-label="Tutor conversation" tabIndex={0}>
         {locked && <div className="rounded-lg bg-red-50 p-3 text-red-800">The tutor is off during your independent assessment.</div>}
         {!locked && ctx.history.length === 0 && !busy && (
           <div className="rounded-lg bg-slate-50 p-3 text-slate-600">
@@ -732,8 +734,8 @@ function LearningPanel({ ctx, problem, intervention, locked, onChoose, onQuiz, o
                 <div className="text-xs text-slate-500">Read the input from standard input and print the answer. Hidden tests check edge cases.</div>
                 {problem.tests.map((t: any, i: number) => (
                   <div key={i} className="grid gap-2 text-xs sm:grid-cols-2">
-                    <div><div className="mb-0.5 text-slate-400">Example {i + 1} input</div><pre className="overflow-x-auto rounded bg-slate-50 p-2">{t.input}</pre></div>
-                    <div><div className="mb-0.5 text-slate-400">Expected output</div><pre className="overflow-x-auto rounded bg-slate-50 p-2">{t.output}</pre></div>
+                    <div><div className="mb-0.5 text-slate-500">Example {i + 1} input</div><pre className="overflow-x-auto rounded bg-slate-50 p-2">{t.input}</pre></div>
+                    <div><div className="mb-0.5 text-slate-500">Expected output</div><pre className="overflow-x-auto rounded bg-slate-50 p-2">{t.output}</pre></div>
                   </div>
                 ))}
               </section>
@@ -916,7 +918,7 @@ function CodePanel(props: {
         </div>
         <div className="min-h-0 flex-1 overflow-auto p-3 text-sm">
           <ErrorNote error={error} />
-          {outputTab === "tests" && (run ? <RunResult run={run} /> : <div className="text-slate-400">{problem ? "Run tests to see which pass, with your output beside the expected output." : "Pick a practice exercise to run graded tests."}</div>)}
+          {outputTab === "tests" && (run ? <RunResult run={run} /> : <div className="text-slate-500">{problem ? "Run tests to see which pass, with your output beside the expected output." : "Pick a practice exercise to run graded tests."}</div>)}
           {outputTab === "terminal" && (
             <div className="space-y-2">
               <label className="block text-xs text-slate-500" htmlFor="studio-stdin">Program input (stdin)</label>
@@ -933,7 +935,7 @@ function CodePanel(props: {
                     {scratch.stderr && <span className="text-[#fca5a5]">{scratch.stderr}</span>}
                   </pre>
                 </div>
-              ) : <div className="text-xs text-slate-400">Run prints your program's output and errors here. Free runs are not graded.</div>}
+              ) : <div className="text-xs text-slate-500">Run prints your program's output and errors here. Free runs are not graded.</div>}
             </div>
           )}
         </div>
@@ -959,9 +961,9 @@ function RunResult({ run }: { run: any }) {
           </div>
           {!t.hidden && (
             <div className="mt-1 grid gap-2 sm:grid-cols-3">
-              <div><div className="text-slate-400">input</div><pre className="overflow-x-auto">{t.input}</pre></div>
-              <div><div className="text-slate-400">expected</div><pre className="overflow-x-auto">{t.expected}</pre></div>
-              <div><div className="text-slate-400">actual</div><pre className="overflow-x-auto">{t.actual}</pre></div>
+              <div><div className="text-slate-500">input</div><pre className="overflow-x-auto">{t.input}</pre></div>
+              <div><div className="text-slate-500">expected</div><pre className="overflow-x-auto">{t.expected}</pre></div>
+              <div><div className="text-slate-500">actual</div><pre className="overflow-x-auto">{t.actual}</pre></div>
             </div>
           )}
         </div>

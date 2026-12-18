@@ -12,7 +12,7 @@ export function Markdown({ text }: { text: string }) {
     if (i + 2 < parts.length) {
       const lang = parts[i + 1];
       out.push(
-        <pre key={`c${i}`} className="my-2 overflow-x-auto rounded-md bg-[#0f172a] p-3 text-xs leading-relaxed text-[#e2e8f0]" data-lang={lang || undefined}>
+        <pre key={`c${i}`} tabIndex={0} className="my-2 overflow-x-auto rounded-md bg-[#0f172a] p-3 text-xs leading-relaxed text-[#e2e8f0]" data-lang={lang || undefined}>
           <code>{(parts[i + 2] ?? "").replace(/\n$/, "")}</code>
         </pre>,
       );

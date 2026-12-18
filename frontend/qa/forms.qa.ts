@@ -1,7 +1,7 @@
 // Checklist sections 1–12: input, name, email, password, number, phone, dropdown, checkbox, date, file upload,
 // form submission and error messages, applied to every TalentPath form.
 import { expect, test } from "@playwright/test";
-import { alerts, invalid, na, save, signIn, signInAdmin, signOut, studentInvite, tc } from "./lib";
+import { alerts, invalid, na, ready, save, signIn, signInAdmin, signOut, studentInvite, tc } from "./lib";
 
 test.describe.configure({ mode: "serial" });
 
@@ -237,7 +237,8 @@ test("Invite people (mentor) and bulk upload", async ({ page }) => {
   await emailCase("TC-EMAIL-08", "Upper case", upper, false, "Invite created, saved in lower case");
   await tc(page, { id: "TC-EMAIL-09", category: "3 Email", screen: S, scenario: "Upper-case email stored in lower case", data: upper, expected: "Listed in lower case under Invites" }, async () => {
     await page.goto("/people/invites");
-    const ok = await page.getByText(upper.toLowerCase()).first().isVisible();
+    await ready(page); await page.waitForTimeout(1000);
+    const ok = await page.getByText(upper.toLowerCase(), { exact: true }).first().isVisible();
     return { pass: ok, actual: ok ? "Listed in lower case" : "Not found in lower case" };
   });
   await page.goto("/people");
@@ -314,6 +315,16 @@ test("Colleges (administrator)", async ({ page }) => {
     const link = await page.getByTestId("one-time-link").count();
     return { pass: (blocked || !!err) && !link, actual: blocked ? "Blocked: college required" : err ? `Message: ${err}` : link ? "Invite created without a college" : "Nothing happened" };
   });
+  await tc(page, { id: "TC-DROP-03", category: "7 Dropdown", screen: "Invite people", scenario: "Required college for a manager invite", preconditions: "Signed in as an administrator", data: "role Manager, no college chosen", expected: "Not sent; asked to choose at least one college", severity: "Medium" }, async () => {
+    await page.goto("/people"); await ready(page);
+    await page.getByTestId("invite-role").selectOption("manager");
+    await page.getByTestId("invite-email").fill(`qa.mgr.nocollege.${Date.now()}@college.example`);
+    await page.getByTestId("send-invite").click();
+    await page.waitForTimeout(800);
+    const link = await page.getByTestId("one-time-link").count();
+    const err = await alerts(page);
+    return { pass: !link && /college/i.test(err), actual: link ? "Invite created without a college" : err ? `Blocked: ${err}` : "Nothing happened" };
+  });
   await tc(page, { id: "TC-DROP-02", category: "7 Dropdown", screen: "Invite people", scenario: "Dependent field: college shows only for roles that need it", data: "role Manager, then Student", expected: "Manager: college list hidden, colleges-to-manage shown; Student: college shown" }, async () => {
     const role = page.getByTestId("invite-role");
     await role.selectOption("manager");
@@ -336,7 +347,10 @@ test("Colleges (administrator)", async ({ page }) => {
 test("Edit profile and About you", async ({ page }) => {
   const S = "Edit profile";
   const dialogs: string[] = [];
-  page.on("dialog", (d) => { dialogs.push(d.message()); void d.dismiss(); });
+  // the in-app "Leave without saving?" question is answered No (stay); the browser's own leave prompt is accepted,
+  // so moving to the next case isn't blocked by the unsaved form left behind on purpose
+  let confirmYes = false; // what the "tester" answers to the in-app question
+  page.on("dialog", (d) => { dialogs.push(d.message()); void (d.type() === "beforeunload" || confirmYes ? d.accept() : d.dismiss()); });
   await signIn(page, "Student");
   await page.goto("/profile");
   await page.getByTestId("edit-profile").click();
@@ -364,9 +378,14 @@ test("Edit profile and About you", async ({ page }) => {
   });
   await tc(page, { id: "TC-PROFILE-07", category: "11 Form submission", screen: S, scenario: "Cancel discards changes", data: "Department → \"Mechanical\", then Cancel", expected: "Profile unchanged" }, async () => {
     await field("Department").fill("Mechanical");
+    const asked = dialogs.length;
+    confirmYes = true;
     await page.getByRole("button", { name: "Cancel" }).click();
+    await page.waitForTimeout(300);
+    confirmYes = false;
     const shown = await page.getByText("Mechanical").count();
-    return { pass: shown === 0, actual: shown ? "Unsaved value appears on the profile" : "Profile unchanged" };
+    const confirmed = dialogs.length > asked;
+    return { pass: shown === 0 && confirmed, actual: `${shown ? "Unsaved value appears on the profile" : "Profile unchanged"}; ${confirmed ? "asked before discarding" : "no question asked"}` };
   });
   await tc(page, { id: "TC-PROFILE-08", category: "11 Form submission", screen: S, scenario: "Warning when leaving with unsaved changes", data: "change Department, click Overview", expected: "Asks before discarding the change", severity: "Low" }, async () => {
     await page.getByTestId("edit-profile").click();
@@ -440,14 +459,14 @@ test("Projects (manager): text, numbers, dates, dropdowns", async ({ page }) => 
   await check("TC-PROJ-06", "5 Number", "Headcount = 0", "0", () => head.fill("0"), () => head.fill("1"));
   await check("TC-PROJ-07", "1 Input", "Location numbers only", "123", () => loc.fill("123"), () => loc.fill("Chennai"));
   await tc(page, { id: "TC-PROJ-08", category: "5 Number / 12 Error message", screen: S, scenario: "Weeks above the maximum", data: "1000", expected: "Clear message: at most 260 weeks" }, async () => {
-    await weeks.fill("1000"); await create.click();
+    await weeks.fill("1000"); await create.click({ timeout: 1500 }).catch(() => undefined);
     await page.waitForTimeout(800);
     const err = await alerts(page);
     await weeks.fill("12");
     return { pass: /260/.test(err) && !/Input should|less_than/.test(err), actual: err || "No message" };
   });
   await tc(page, { id: "TC-PROJ-09", category: "5 Number / 12 Error message", screen: S, scenario: "Headcount with a decimal", data: "2.5", expected: "Clear message: whole number" }, async () => {
-    await head.fill("2.5"); await create.click();
+    await head.fill("2.5"); await create.click({ timeout: 1500 }).catch(() => undefined);
     await page.waitForTimeout(800);
     const err = await alerts(page);
     const blocked = await invalid(head);

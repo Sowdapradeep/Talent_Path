@@ -56,9 +56,9 @@ export default function ActivityPage() {
                 <li key={i} className="flex flex-col gap-1 px-5 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
                   <div className="min-w-0">
                     <div>{describeEvent(e.topic, e.payload)}</div>
-                    <div className="mt-0.5 text-xs text-slate-400">{nameOf(e.source)}{e.user ? <> · for {e.user.name} ({e.user.role})</> : null} · <code>{e.topic}</code></div>
+                    <div className="mt-0.5 text-xs text-slate-500">{nameOf(e.source)}{e.user ? <> · for {e.user.name} ({e.user.role})</> : null} · <code>{e.topic}</code></div>
                   </div>
-                  <time className="shrink-0 text-xs text-slate-400" dateTime={e.at} title={utcDate(e.at).toLocaleString()}>{timeAgo(e.at)}</time>
+                  <time className="shrink-0 text-xs text-slate-500" dateTime={e.at} title={utcDate(e.at).toLocaleString()}>{timeAgo(e.at)}</time>
                 </li>
               ))}
             </ol>

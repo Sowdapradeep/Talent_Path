@@ -115,7 +115,7 @@ export default function StartLearningPage() {
             ]}
           />
           <div className="relative w-full lg:w-80">
-            <Search size={15} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden />
+            <Search size={15} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-500" aria-hidden />
             <Input type="search" className="pl-8" aria-label={PLACEHOLDER[option]} placeholder={PLACEHOLDER[option]} value={query}
                    onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") setQuery(""); }} />
           </div>
@@ -265,7 +265,7 @@ function RecColumn({ title, subtitle, count, empty, children }: { title: string;
           <h2 className="font-semibold">{title}</h2>
           <p className="text-xs text-slate-500">{subtitle}</p>
         </div>
-        <span className="text-xs text-slate-400">{count} shown</span>
+        <span className="text-xs text-slate-500">{count} shown</span>
       </div>
       {count === 0 ? <div className="rounded-lg border border-dashed border-slate-300 p-4 text-sm text-slate-500">{empty}</div> : children}
     </section>

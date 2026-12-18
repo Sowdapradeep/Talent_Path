@@ -97,7 +97,7 @@ export default function CollegePage() {
                 <input type="checkbox" className="accent-brand-600" checked={onlyGuidance} onChange={(e) => setOnlyGuidance(e.target.checked)} /> Needs guidance only
               </label>
               <div className="relative w-full sm:w-56">
-                <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden />
+                <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-500" aria-hidden />
                 <Input className="pl-8" placeholder="Search name, department, goal" aria-label="Search students" value={query} onChange={(e) => setQuery(e.target.value)} />
               </div>
             </div>
@@ -150,7 +150,7 @@ function EscalationRow({ e, onDone }: { e: any; onDone: () => void }) {
     <div className="rounded-lg border border-slate-200 p-3 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div><b>{e.student}</b> · {e.concept} <Badge tone={e.status === "open" ? "red" : "green"}>{e.status}</Badge></div>
-        <span className="text-xs text-slate-400">{utcDate(e.created_at).toLocaleString()} · {e.evidence_count} evidence items</span>
+        <span className="text-xs text-slate-500">{utcDate(e.created_at).toLocaleString()} · {e.evidence_count} evidence items</span>
       </div>
       <div className="mt-1 text-slate-600">{e.reason}</div>
       {e.feedback && <div className="mt-1 text-xs">Your feedback: {e.feedback}</div>}
