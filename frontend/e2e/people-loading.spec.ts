@@ -32,13 +32,25 @@ test("people waits for initial data and retries failures", async ({ page }) => {
 
 test("websocket authenticates without URL credentials and delivers notices", async ({ page }) => {
     await page.goto("/login");
-    const authenticated = new Promise<{ ws: import("@playwright/test").WebSocket; frame: { payload: string } }>((resolve) => page.on("websocket", (ws) => ws.on("framesent", (frame) => resolve({ ws, frame: { payload: String(frame.payload) } }))));
+    // Listen on every socket: the page may reconnect right after sign-in, so the notice
+    // can arrive on a later connection than the first one opened.
+    const urls: string[] = [];
+    const authenticated = new Promise<string>((resolve) => page.on("websocket", (ws) => {
+        urls.push(ws.url());
+        ws.on("framesent", (frame) => resolve(String(frame.payload)));
+    }));
+    const delivered = new Promise<string>((resolve) => page.on("websocket", (ws) => ws.on("framereceived", (frame) => {
+        try {
+            const topic = JSON.parse(String(frame.payload)).topic;
+            if (topic === "diagnostic.ready") resolve(topic);
+        } catch { /* not a notice */ }
+    })));
     await page.getByTestId("demo-student").click();
-    const { ws, frame } = await authenticated;
-    const received = ws.waitForEvent("framereceived");
-    expect(new URL(ws.url()).search).toBe("");
-    expect(frame.payload).not.toBe("");
-    const response = await page.request.post("/api/goals", { headers: { Authorization: `Bearer ${frame.payload}` }, data: { entry_option: "technology", technology_ids: ["python"] } });
+    const token = await authenticated;
+    expect(token).not.toBe("");
+    for (const url of urls) expect(new URL(url).search).toBe("");
+    const response = await page.request.post("/api/goals", { headers: { Authorization: `Bearer ${token}` }, data: { entry_option: "technology", technology_ids: ["python"] } });
     expect(response.ok()).toBeTruthy();
-    expect(JSON.parse(String((await received).payload)).topic).toBe("diagnostic.ready");
+    expect(await delivered).toBe("diagnostic.ready");
+    for (const url of urls) expect(new URL(url).search).toBe("");
 })
