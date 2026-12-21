@@ -49,8 +49,16 @@ test("websocket authenticates without URL credentials and delivers notices", asy
     const token = await authenticated;
     expect(token).not.toBe("");
     for (const url of urls) expect(new URL(url).search).toBe("");
-    const response = await page.request.post("/api/goals", { headers: { Authorization: `Bearer ${token}` }, data: { entry_option: "technology", technology_ids: ["python"] } });
-    expect(response.ok()).toBeTruthy();
+    // Other tests (in parallel on CI) may already have given this student a Python goal; an existing
+    // goal is handed back without starting a diagnostic, so stop it first to start a new one.
+    const auth = { Authorization: `Bearer ${token}` };
+    const add = () => page.request.post("/api/goals", { headers: auth, data: { entry_option: "technology", technology_ids: ["python"] } });
+    let goal = await (await add()).json();
+    for (let i = 0; goal.existing && i < 5; i++) {
+        expect((await page.request.post(`/api/goals/${goal.id}/stop`, { headers: auth })).ok()).toBeTruthy();
+        goal = await (await add()).json();
+    }
+    expect(goal.existing).toBe(false);
     expect(await delivered).toBe("diagnostic.ready");
     for (const url of urls) expect(new URL(url).search).toBe("");
 })
