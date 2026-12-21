@@ -2,7 +2,9 @@ import { CheckCircle2, EyeOff, XCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export type RunTest = { index: number; passed: boolean; hidden: boolean; input: string | null; expected: string | null; actual: string | null; error: string | null };
-export type RunOut = { status: string; passed: number; total: number; tests: RunTest[]; stdout: string; error: string | null };
+export type RunOut = { status: string; passed: number; total: number; tests: RunTest[]; stdout: string; error: string | null;
+  /** e.g. KeyError, SyntaxError (code_runner.RunResult) */
+  error_type?: string | null };
 
 /** The result of running code: compile errors, then each example's input, expected output and the program's
  * output. Hidden tests (after a Submit) show only passed or failed. */

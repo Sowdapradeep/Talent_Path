@@ -11,9 +11,12 @@ import { Badge, Card, CardBody, CardHeader, ErrorNote, Field, Input, LoadState, 
 import { useToast } from "@/components/toast";
 import { api, tokenStore } from "@/lib/api";
 import { useApi, useAuth } from "@/lib/auth";
-import { utcDate } from "@/lib/utils";
 import * as v from "@/lib/validate";
 import { LEAVE_MESSAGE, useUnsavedWarning } from "@/lib/unsaved";
+import { formatDateTime, formatDayMonth } from "@/lib/dates";
+import type { About, LearnerProgress, PersonProfile } from "@/types/people";
+
+type ProfilePerson = PersonProfile["person"];
 
 const ABOUT_LABELS: Record<string, string> = {
   daily_learning_hours: "Daily learning hours", department: "Department", year_of_study: "Year of study", employee_id: "Employee ID", experience_years: "Experience (years)",
@@ -35,7 +38,7 @@ async function downloadCertificate(uid: number, cert: { id: number; name: string
 
 function when(iso: string | null | undefined) {
   if (!iso) return "—";
-  return utcDate(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  return formatDateTime(iso);
 }
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
@@ -48,7 +51,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 }
 
 /** Profile picture: choose an image, see it, then save or remove it. Saved on its own, apart from the form below. */
-function AvatarEditor({ person, onChanged }: { person: any; onChanged: () => void }) {
+function AvatarEditor({ person, onChanged }: { person: ProfilePerson; onChanged: () => void }) {
   const toast = useToast();
   const { refresh } = useAuth();
   const input = useRef<HTMLInputElement>(null);
@@ -101,10 +104,10 @@ function AvatarEditor({ person, onChanged }: { person: any; onChanged: () => voi
 }
 
 const pct = (x: number | null | undefined) => (x == null ? "—" : `${Math.round(x * 100)}%`);
-const shortDate = (iso: string) => utcDate(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+const shortDate = (iso: string) => formatDayMonth(iso);
 
 /** For a mentor following up: sign-ins, practice and what the learner is working on now. */
-function ActivityCard({ a }: { a: any }) {
+function ActivityCard({ a }: { a: LearnerProgress["activity"] }) {
   const none = !a.last_login && !a.last_seen && !a.last_practice && !a.current_module;
   return (
     <Card data-testid="activity-card">
@@ -132,7 +135,7 @@ const STAGE_TONE: Record<string, "slate" | "blue" | "amber" | "violet" | "green"
 };
 
 /** Stage, the topics with the most mistakes, and weekly accuracy: all from recorded answers and code runs. */
-function ProgressCard({ p }: { p: any }) {
+function ProgressCard({ p }: { p: LearnerProgress }) {
   const st = p.stage;
   const imp = p.improvement;
   return (
@@ -145,7 +148,7 @@ function ProgressCard({ p }: { p: any }) {
             <Badge tone={STAGE_TONE[st.stage] ?? "slate"}>{st.stage}</Badge>
             <span className="text-slate-700" data-testid="stage-detail">{st.detail}</span>
           </div>
-          {st.total ? (
+          {st.total && st.done != null ? (
             <div className="mt-2 space-y-1">
               <Progress value={st.done / st.total} label="Roadmap steps done" />
               <div className="text-xs text-slate-600">{st.done} of {st.total} roadmap steps done{st.goal ? ` · ${st.goal}` : ""}</div>
@@ -159,7 +162,7 @@ function ProgressCard({ p }: { p: any }) {
             <p className="text-slate-500" data-testid="mistakes-empty">No mistakes recorded yet. Topics appear here when answers or code runs score below 50%.</p>
           ) : (
             <ul className="divide-y divide-slate-100" data-testid="mistakes">
-              {p.mistakes.map((m: any) => (
+              {p.mistakes.map((m) => (
                 <li key={m.concept_id} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-2">
                   <div className="min-w-0">
                     <div className="font-medium text-slate-900">{m.topic}{m.technology ? <span className="font-normal text-slate-500"> · {m.technology}</span> : null}</div>
@@ -186,7 +189,7 @@ function ProgressCard({ p }: { p: any }) {
                 <caption className="sr-only">Weekly accuracy of scored answers and code runs</caption>
                 <thead className="sr-only"><tr><th>Week of</th><th>Accuracy</th><th>Answers</th></tr></thead>
                 <tbody>
-                  {imp.weeks.map((w: any) => (
+                  {imp.weeks.map((w) => (
                     <tr key={w.week_start}>
                       <th scope="row" className="w-16 py-0.5 pr-2 text-left font-normal text-slate-600">{shortDate(w.week_start)}</th>
                       <td className="py-0.5">
@@ -216,7 +219,7 @@ const list = (v: unknown) => (Array.isArray(v) ? v.join(", ") : "");
 const split = (v: string) => v.split(",").map((x) => x.trim()).filter(Boolean);
 
 /** Your own details: what every role can change, plus the fields that belong to your role. */
-function EditProfile({ person, about, onSaved, onCancel, onPictureChanged }: { person: any; about: Record<string, any>; onSaved: () => void; onCancel: () => void; onPictureChanged: () => void }) {
+function EditProfile({ person, about, onSaved, onCancel, onPictureChanged }: { person: ProfilePerson; about: About; onSaved: () => void; onCancel: () => void; onPictureChanged: () => void }) {
   const toast = useToast();
   const { refresh } = useAuth();
   const role: string = person.role;
@@ -239,9 +242,9 @@ function EditProfile({ person, about, onSaved, onCancel, onPictureChanged }: { p
     return items.some((x) => x.length > 80) ? "Each entry can be at most 80 characters" : null;
   };
   const errs: Record<string, string | null> = {
-    name: f.name !== (person.name ?? "") ? v.personName(f.name) : null, department: v.place(f.department), skill_cluster: v.place(f.skill_cluster),
-    current_location: v.place(f.current_location),
-    permanent_location: v.place(f.permanent_location), career_goal: v.place(f.career_goal),
+    name: f.name !== (person.name ?? "") ? v.personName(f.name) : null, department: v.place(f.department, 100), skill_cluster: v.place(f.skill_cluster, 100),
+    current_location: v.place(f.current_location, 100),
+    permanent_location: v.place(f.permanent_location, 100), career_goal: v.place(f.career_goal, 200),
     interests: listError(f.interests, 20), certifications: listError(f.certifications, 30),
   };
   const invalid = Object.values(errs).some(Boolean);
@@ -285,15 +288,15 @@ function EditProfile({ person, about, onSaved, onCancel, onPictureChanged }: { p
           {role === "associate" && (
             <>
               <Field label="Experience (years)">{(id) => <Input id={id} type="number" min={0} max={60} step={0.5} value={f.experience_years} onChange={set("experience_years")} />}</Field>
-              <Field label="Skill cluster" error={errs.skill_cluster}>{(id) => <Input id={id} maxLength={200} value={f.skill_cluster} onChange={set("skill_cluster")} placeholder="e.g. Java full stack" />}</Field>
+              <Field label="Skill cluster" error={errs.skill_cluster}>{(id) => <Input id={id} maxLength={100} value={f.skill_cluster} onChange={set("skill_cluster")} placeholder="e.g. Java full stack" />}</Field>
 
             </>
           )}
           <Field label="Daily learning hours">{id=><Input id={id} type="number" required min={1} max={24} step={0.5} value={f.hours} onChange={set("hours")}/>}</Field>
-          <Field label="Current location" error={errs.current_location}>{(id) => <Input id={id} maxLength={200} value={f.current_location} onChange={set("current_location")} />}</Field>
-          <Field label="Permanent location" error={errs.permanent_location}>{(id) => <Input id={id} maxLength={200} value={f.permanent_location} onChange={set("permanent_location")} />}</Field>
+          <Field label="Current location" error={errs.current_location}>{(id) => <Input id={id} maxLength={100} value={f.current_location} onChange={set("current_location")} />}</Field>
+          <Field label="Permanent location" error={errs.permanent_location}>{(id) => <Input id={id} maxLength={100} value={f.permanent_location} onChange={set("permanent_location")} />}</Field>
           <div className="sm:col-span-2">
-            <Field label="Career goal" error={errs.career_goal}>{(id) => <Input id={id} maxLength={300} value={f.career_goal} onChange={set("career_goal")} placeholder="e.g. Become a backend developer" />}</Field>
+            <Field label="Career goal" error={errs.career_goal}>{(id) => <Input id={id} maxLength={200} value={f.career_goal} onChange={set("career_goal")} placeholder="e.g. Become a backend developer" />}</Field>
           </div>
           <Field label="Interests" hint="Separate with commas" error={errs.interests}>{(id) => <Input id={id} value={f.interests} onChange={set("interests")} placeholder="e.g. web apps, data" />}</Field>
           <Field label="Certifications" hint="Separate with commas" error={errs.certifications}>{(id) => <Input id={id} value={f.certifications} onChange={set("certifications")} placeholder="e.g. AWS Cloud Practitioner" />}</Field>
@@ -315,7 +318,7 @@ export default function PersonPage() {
   const { user } = useAuth();
   const own = !params.id;  // /profile opens your own profile
   const id = params.id ?? user?.id;
-  const data = useApi<any>(`/api/people/${id}`, [id]);
+  const data = useApi<PersonProfile>(`/api/people/${id}`, [id]);
   const p = data.data?.person;
   const [editing, setEditing] = useState(false);
   // the edit form belongs to the profile it was opened on: another person's profile opens read-only
@@ -323,7 +326,7 @@ export default function PersonPage() {
   if (editingFor !== id) { setEditingFor(id); setEditing(false); }
   // the full learning details screen is for mentors and managers (college monitoring)
   const monitors = user?.role === "mentor" || user?.role === "manager";
-  const mine = own || (p && user && p.id === user.id);
+  const mine = own || (!!p && !!user && p.id === user.id);
   return (
     <div>
       <PageHeader title={p?.name ?? "Profile"} subtitle={p ? `${p.role_title}${p.college ? " · " + p.college : ""}` : undefined} back={own ? undefined : "/people/directory"}
@@ -371,7 +374,7 @@ export default function PersonPage() {
                       <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
                         {([["manager", "managers"], ["associate", "associates"], ["mentor", "mentors"], ["student", "students"], ["admin", "administrators"]] as const).map(([k, label]) => (
                           <Link key={k} to="/people/directory" className="rounded-lg border border-slate-100 p-3 hover:border-brand-300">
-                            <div className="text-2xl font-semibold">{d.admin.people[k]}</div><div className="text-slate-500">{label}</div>
+                            <div className="text-2xl font-semibold">{d.admin?.people[k]}</div><div className="text-slate-500">{label}</div>
                           </Link>
                         ))}
                       </div>
@@ -423,7 +426,7 @@ export default function PersonPage() {
                       <section>
                         <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Goals</h3>
                         {L.goals.length === 0 ? <p className="text-slate-500">No learning goal chosen yet.</p> : (
-                          <ul className="space-y-1">{L.goals.map((g: any, i: number) => (
+                          <ul className="space-y-1">{L.goals.map((g, i) => (
                             <li key={i} className="flex items-center justify-between gap-2"><span>{g.label}</span><Badge tone={g.status === "active" ? "green" : "slate"}>{g.status}</Badge></li>
                           ))}</ul>
                         )}
@@ -431,7 +434,7 @@ export default function PersonPage() {
                       <section>
                         <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Verified skills</h3>
                         {L.verified.length === 0 ? <p className="text-slate-500">No skill verified yet.</p> : (
-                          <div className="flex flex-wrap gap-1">{L.verified.map((v: any) => (
+                          <div className="flex flex-wrap gap-1">{L.verified.map((v) => (
                             <Badge key={v.technology} tone={v.met ? "green" : "amber"}>{v.technology} · {v.met ? `level ${v.level}` : "not yet met"}</Badge>
                           ))}</div>
                         )}
@@ -439,17 +442,17 @@ export default function PersonPage() {
                       {L.claimed.length > 0 && (
                         <section>
                           <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Self-rated skills (not verified)</h3>
-                          <div className="flex flex-wrap gap-1">{L.claimed.map((c: any) => (
-                            <Badge key={c.technology_id}>{c.technology_id} · level {c.level}{c.certificate && (
+                          <div className="flex flex-wrap gap-1">{L.claimed.map(({ technology_id, level, certificate }) => (
+                            <Badge key={technology_id}>{technology_id} · level {level}{certificate && (
                               <> · <button type="button" className="underline" data-testid="claim-certificate"
-                                  onClick={() => void downloadCertificate(d.person.id, c.certificate)}>certificate</button></>
+                                  onClick={() => void downloadCertificate(d.person.id, certificate)}>certificate</button></>
                             )}</Badge>))}</div>
                         </section>
                       )}
                       {L.weak_topics.length > 0 && (
                         <section>
                           <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Topics that need help</h3>
-                          <div className="flex flex-wrap gap-1">{L.weak_topics.map((w: any) => <Badge key={w.concept_id} tone="red">{w.name}</Badge>)}</div>
+                          <div className="flex flex-wrap gap-1">{L.weak_topics.map((w) => <Badge key={w.concept_id} tone="red">{w.name}</Badge>)}</div>
                         </section>
                       )}
                     </CardBody>

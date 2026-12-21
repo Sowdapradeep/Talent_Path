@@ -94,10 +94,14 @@ def lesson(db: Session, user: User, concept: Concept, language: str | None, prob
                              f"then answer the quick check and ask the tutor about anything unclear.",
                 "steps": ["Read the theory and the key points.", "Answer the quick check.",
                           "Ask the tutor for a real-world example."]}
-    return {"objective": f"Learn {concept.name} and apply the idea in working code.", "why": catalog.why(concept.id),
+    objective = (f"Learn {concept.name} and apply the idea in working code." if language
+                 else f"Understand {concept.name}: what it is, why it is used and how the parts fit together.")
+    return {"objective": objective, "why": catalog.why(concept.id),
             "theory": concept.notes, "analogy": teaching.ANALOGIES.get(concept.id),
-            "key_points": key_points[:6], "example": {"code": example, "language": language} if example else None,
-            "trace": teaching.TRACES.get(concept.id), "watch_out": watch_out[:3], "task": task,
+            "key_points": key_points[:6],
+            # theory-only topics (no editor, e.g. AWS): no code example, only the theory
+            "example": {"code": example, "language": language} if example and language else None,
+            "trace": teaching.TRACES.get(concept.id) if language else None, "watch_out": watch_out[:3], "task": task,
             "intro": curated["intro"] if curated else None, "sections": curated["sections"] if curated else [],
             "code_language": (curated or {}).get("language") or language}
 

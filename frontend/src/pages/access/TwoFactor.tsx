@@ -4,6 +4,7 @@ import { ShieldCheck, Download, Smartphone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardBody, ErrorNote, Field, Input, PasswordInput, Badge } from "@/components/ui/primitives";
 import { api } from "@/lib/api";
+import type { SecurityInfo, SecurityReply } from "@/types/security";
 import { useAuth } from "@/lib/auth";
 import { useUnsavedWarning } from "@/lib/unsaved";
 
@@ -25,8 +26,9 @@ export function FactorInput({value, onChange, autoFocus=false}:{
 }
 
 type Step = "idle"|"setup"|"enable"|"disable"|"regenerate"|"saved";
-type Setup = {secret:string; uri:string; codes:string[]};
-export function TwoFactor({info,reload}:{info:any;reload:()=>void}) {
+// setup gives the secret, its QR link and recovery codes; regenerate gives new codes only
+type Setup = {secret?:string; uri?:string; codes:string[]};
+export function TwoFactor({info,reload}:{info:SecurityInfo;reload:()=>void}) {
   const {logout}=useAuth();
   const [step,setStep]=useState<Step>("idle");
   const [otp,setOtp]=useState("");
@@ -42,10 +44,10 @@ export function TwoFactor({info,reload}:{info:any;reload:()=>void}) {
   const send=async(action:string,code="")=>{
     setBusy(true);setError(null);
     try {
-      const res=await api("/api/passport/security/"+action,{method:"POST",json:{password,otp,code}});
+      const res=await api<SecurityReply>("/api/passport/security/"+action,{method:"POST",json:{password,otp,code}});
       if(res.logout){logout();return}
       if(res.cancelled){start("idle");return}
-      setSetup(res);
+      if(res.codes)setSetup({secret:res.secret,uri:res.uri,codes:res.codes});
       setStep(res.secret?"enable":"saved");
       if(!res.secret){setPassword("");setOtp("")}
     } catch(e){setError(e)} finally{setBusy(false)}

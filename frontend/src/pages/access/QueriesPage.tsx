@@ -7,8 +7,8 @@ import { Badge, Card, CardBody, CardHeader, Empty, ErrorNote, Field, Input, Sele
 import { useToast } from "@/components/toast";
 import { api, tokenStore } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { utcDate } from "@/lib/utils";
 import * as v from "@/lib/validate";
+import { formatDateTime } from "@/lib/dates";
 
 type Status = "open" | "answered" | "resolved";
 type Summary = { id: number; subject: string; category: string; status: Status; created_at: string; updated_at: string;
@@ -47,7 +47,7 @@ function Screenshot({ queryId, id }: { queryId: number; id: number }) {
     </a>
   );
 }
-const when = (iso: string) => utcDate(iso).toLocaleString();
+const when = (iso: string) => formatDateTime(iso);
 
 /** Admins: every query, filtered by status. Everyone else: their own queries and a form to raise one. */
 export default function QueriesPage() {
@@ -58,16 +58,19 @@ export default function QueriesPage() {
   const [rows, setRows] = useState<Summary[] | null>(null);
   const [error, setError] = useState<unknown>(null);
   const latest = useRef(0);
-  const load = useCallback(async () => {
+  const load = useCallback(() => {
     const call = ++latest.current; // switching tabs quickly: only the last tab's answer is shown
-    try {
-      const out = await api<Summary[]>(`/api/queries${filter === "all" ? "" : `?status=${filter}`}`);
-      if (call !== latest.current) return;
-      setRows(out);
-      setError(null);
-    } catch (e) { if (call === latest.current) setError(e); }
+    return api<Summary[]>(`/api/queries${filter === "all" ? "" : `?status=${filter}`}`).then(
+      (out) => { if (call !== latest.current) return; setRows(out); setError(null); },
+      (e) => { if (call === latest.current) setError(e); });
   }, [filter]);
-  useEffect(() => { setRows(null); void load(); }, [load]);
+  // a new tab shows the spinner, not the previous tab's rows (adjusted during render, not in an effect)
+  const [shownFilter, setShownFilter] = useState(filter);
+  if (shownFilter !== filter) {
+    setShownFilter(filter);
+    setRows(null);
+  }
+  useEffect(() => { void load(); }, [load]);
 
   const [subject, setSubject] = useState("");
   const [category, setCategory] = useState("other");
@@ -156,9 +159,8 @@ export function QueryDetailPage() {
   const [error, setError] = useState<unknown>(null);
   const [reply, setReply] = useState("");
   const [busy, setBusy] = useState(false);
-  const load = useCallback(async () => {
-    try { setQ(await api<Detail>(`/api/queries/${id}`)); setError(null); } catch (e) { setError(e); }
-  }, [id]);
+  const load = useCallback(() =>
+    api<Detail>(`/api/queries/${id}`).then((d) => { setQ(d); setError(null); }, setError), [id]);
   useEffect(() => { void load(); }, [load]);
 
   const replyErr = v.shown(reply, v.required(reply, 1, "Message"));

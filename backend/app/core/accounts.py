@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 from app.api.security import hash_password
 from app.config import settings
 from app.core.errors import Conflict, Forbidden, Invalid, NotFound
-from app.core import validation
+from app.core import activity, validation
 from app.db.models import (AccountStatus, College, ConsentRecord, Invite, ManagerCollegeGrant, PasswordReset, User,
                            utcnow)
 
@@ -436,7 +436,12 @@ def person_out(db: Session, u: User) -> dict:
     grants = sorted(db.scalars(select(ManagerCollegeGrant.college_id).where(ManagerCollegeGrant.manager_id == u.id))) \
         if u.role == "manager" else []
     return {"id": u.id, "name": u.name, "email": u.email, "role": u.role, "college_id": u.college_id,
-            "manager_college_ids": grants, "disabled": is_disabled(db, u.id), "is_synthetic": u.is_synthetic}
+            "manager_college_ids": grants, "disabled": is_disabled(db, u.id), "is_synthetic": u.is_synthetic,
+            "last_login": _iso(activity.times(db, u.id)[0])}
+
+
+def _iso(t) -> str | None:
+    return t.isoformat() + "Z" if t else None
 
 
 # ---------- password reset ----------

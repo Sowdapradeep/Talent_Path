@@ -11,13 +11,18 @@ import { useToast } from "@/components/toast";
 import { useUnsavedWarning, LEAVE_MESSAGE } from "@/lib/unsaved";
 import { SkillProfileView } from "@/pages/ProfilePage";
 import { Documents, Security, Claims } from "./ProfileSettings";
+import type { PersonProfile } from "@/types/people";
+import type { LearningReport, PassportView } from "@/types/profile";
+import { formatCalendarDay } from "@/lib/dates";
 
 type Row = Record<string, string>;
 const root = "/api/passport";
-const when = (day:string) => new Date(day+"T00:00:00").toLocaleDateString();
+const when = (day:string) => formatCalendarDay(day);
 const percent = (n:number|null) => n == null ? "—" : Math.round(n*100)+"%";
 
-function Section({ name, data, endpoint, saved, editing, toggle }: any) {
+function Section({ name, data, endpoint, saved, editing, toggle }: {
+  name: string; data: PassportView; endpoint: string; saved: () => void; editing: boolean; toggle: (name: string) => boolean;
+}) {
   const multi = data.multiple.includes(name);
   const original: Row[] = data.data[name] ?? [];
   const [rows,setRows] = useState<Row[]>([]);
@@ -97,14 +102,15 @@ function Metrics({items}:{items:Record<string,string|number>}) {
     </div>)}</dl>
 }
 
-function Learning({r,mine}:{r:any;mine:boolean}) {
-  const [summary,setSummary]=useState<any>();
+function Learning({r,mine}:{r:LearningReport;mine:boolean}) {
+  const [summary,setSummary]=useState<{text:string;source:string}>();
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState<unknown>();
-  const dates=Array.from({length:91},(_,i)=>new Date(Date.now()-(90-i)*86400000).toISOString().slice(0,10));
+  const [now]=useState(()=>Date.now()); // fixed for this view, so renders stay pure
+  const dates=Array.from({length:91},(_,i)=>new Date(now-(90-i)*86400000).toISOString().slice(0,10));
   const avg=(key:string)=>{
-    const values=r.skills.verified.map((v:any)=>v.components?.values?.[key]).filter((n:unknown)=>typeof n==="number");
-    return values.length?percent(values.reduce((s:number,n:number)=>s+n,0)/values.length):"—";
+    const values=r.skills.verified.map((v)=>v.components?.values?.[key]).filter((n):n is number=>typeof n==="number");
+    return values.length?percent(values.reduce((s,n)=>s+n,0)/values.length):"—";
   };
   return <div className="space-y-5">
     <Metrics items={{"Active steps complete":r.done+" / "+r.total,"Estimated hours done":r.hours,"Daily goal":r.daily+" h","Estimated days left":r.remaining,
@@ -113,7 +119,7 @@ function Learning({r,mine}:{r:any;mine:boolean}) {
     <CardBody className="space-y-3 text-sm">
       {r.readiness==null?"Choose a learning goal to measure readiness.":<><Progress value={r.readiness/100} label="Career readiness"/>
       <p>{r.readiness}% ready · {100-r.readiness}% gap</p>{r.gaps.length>0&&<p>Next skills to verify · {r.gaps.join(", ")}</p>}</>}
-      {mine&&<Button size="sm" loading={busy} onClick={async()=>{setBusy(true);setError(null);try{setSummary(await api(root+"/summary",{method:"POST"}))}catch(e){setError(e)}finally{setBusy(false)}}}>Generate learning summary</Button>}
+      {mine&&<Button size="sm" loading={busy} onClick={async()=>{setBusy(true);setError(null);try{setSummary(await api<{text:string;source:string}>(root+"/summary",{method:"POST"}))}catch(e){setError(e)}finally{setBusy(false)}}}>Generate learning summary</Button>}
       <ErrorNote error={error}/>{summary&&<p><b>{summary.source}</b> · {summary.text}</p>}
     </CardBody></Card>
     <div className="grid gap-4 lg:grid-cols-2">
@@ -131,9 +137,9 @@ function Learning({r,mine}:{r:any;mine:boolean}) {
   </div>
 }
 
-export function Passport({d,mine,children,edit}:{d:any;mine:boolean;children:ReactNode;edit:()=>void}){
+export function Passport({d,mine,children,edit}:{d:PersonProfile;mine:boolean;children:ReactNode;edit:()=>void}){
   const endpoint=root+"/person/"+d.person.id;
-  const state=useApi<any>(endpoint,[endpoint]);
+  const state=useApi<PassportView>(endpoint,[endpoint]);
   const [tab,setTab]=useState("Overview");
   const [editing,setEditing]=useState("");
   const change=(name:string)=>{
@@ -169,7 +175,7 @@ export function Passport({d,mine,children,edit}:{d:any;mine:boolean;children:Rea
         {mine&&<div className="w-full sm:w-72">
           <div className="flex justify-between text-sm"><span>Profile completeness</span><b>{data.completion}%</b></div>
           <div className="my-2 h-2 overflow-hidden rounded-full bg-white/20"><div className="h-full rounded-full bg-teal-300" style={{width:data.completion+"%"}}/></div>
-          <p className="text-xs text-indigo-100">{data.missing.length?data.missing.length+" details left":"All core details complete"}</p>
+          <p className="text-xs text-indigo-100">{data.missing?.length?data.missing.length+" details left":"All core details complete"}</p>
         </div>}
       </div>
     </div>
@@ -182,11 +188,11 @@ export function Passport({d,mine,children,edit}:{d:any;mine:boolean;children:Rea
       <Overview d={d} data={data} mine={mine} open={setTab} edit={edit}/>
       {data.classroom&&<Metrics items={{"College students":data.classroom.students,"With mastery or verification":data.classroom.ready,"Average mastery":percent(data.classroom.mastery),"Finished active plans":percent(data.classroom.completion)}}/>}
       {workforce&&<Card><CardHeader title="Workforce overview"/><CardBody className="space-y-3 text-sm">
-        <Metrics items={{Associates:workforce.associates,"On bench":workforce.on_bench,Projects:data.projects.length,"Skill shortages":workforce.skill_gaps.length}}/>
+        <Metrics items={{Associates:workforce.associates,"On bench":workforce.on_bench,Projects:data.projects?.length??0,"Skill shortages":workforce.skill_gaps.length}}/>
         {data.team_ready!=null&&<p>{data.team_ready}% of associates meet all verified skill, availability and location requirements for at least one of your projects.</p>}
-        <p>{data.projects.join(" · ")}</p>
-        {workforce.demand_vs_supply.map((s:any)=><p key={s.name}>{s.name} · {s.projects_requiring} projects · {s.verified_associates} verified associates</p>)}
-        <div className="flex flex-wrap gap-2">{workforce.skill_distribution.map((s:any)=><Badge key={s.name}>{s.name} · {s.total}</Badge>)}</div>
+        <p>{data.projects?.join(" · ")}</p>
+        {workforce.demand_vs_supply.map((s)=><p key={s.name}>{s.name} · {s.projects_requiring} projects · {s.verified_associates} verified associates</p>)}
+        <div className="flex flex-wrap gap-2">{workforce.skill_distribution.map((s)=><Badge key={s.name}>{s.name} · {s.total}</Badge>)}</div>
       </CardBody></Card>}
       {children}
     </>}

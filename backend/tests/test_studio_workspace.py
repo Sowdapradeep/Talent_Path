@@ -158,22 +158,36 @@ def test_every_topic_says_why_we_use_it_in_the_lesson_and_the_opening_message(cl
     assert reply.startswith("**Why we use it:**")
 
 
-def test_discussed_topics_download_as_printable_notes_and_stay_private(client, as_user):
+def test_notes_download_as_pdf_for_a_topic_or_the_whole_subject(client, as_user):
+    from io import BytesIO
+    from pypdf import PdfReader
+
+    def text(r):
+        assert r.status_code == 200, r.text
+        assert r.headers["content-type"] == "application/pdf" and r.content.startswith(b"%PDF-")
+        return "\n".join(p.extract_text() for p in PdfReader(BytesIO(r.content)).pages)
+
     h = as_user("associate@demo.talentpath.dev")
-    assert client.get("/api/studio/tutor/notes", headers=h).status_code == 404  # nothing discussed yet
-    client.post("/api/studio/tutor", headers=h, json={"concept_id": "java.basics", "message": "what is <static>?"})
-    client.post("/api/studio/tutor", headers=h, json={"concept_id": "python.dicts", "message": "what is a dictionary"})
-    one = client.get("/api/studio/tutor/notes?concept_id=java.basics", headers=h).json()
-    assert one["filename"] == "talentpath-notes-java-syntax-and-types.html" and one["topics"] == 1
-    page = one["html"]
-    assert "Java syntax and types — study notes" in page and "Why we use it:" in page
-    assert "Q: what is &lt;static&gt;?" in page and "<static>" not in page  # learner text is escaped
-    assert "<pre><code>" in page and "Dictionaries" not in page
-    every = client.get("/api/studio/tutor/notes", headers=h).json()
-    assert every["topics"] == 2 and "My study notes" in every["html"] and "Dictionaries" in every["html"]
-    # another learner gets only their own notes
-    other = as_user("student@demo.talentpath.dev")
-    assert client.get("/api/studio/tutor/notes", headers=other).status_code == 404
+    # Lesson notes are there even before anything is discussed.
+    first = client.get("/api/studio/tutor/notes?concept_id=java.basics", headers=h)
+    assert 'filename="talentpath-java-syntax-and-types-notes.pdf"' in first.headers["content-disposition"]
+    assert "Why we use it" in text(first) and "Your questions to the AI tutor" not in text(first)
+    client.post("/api/studio/tutor", headers=h, json={"concept_id": "java.basics", "message": "what is <static>? →"})
+    topic = text(client.get("/api/studio/tutor/notes?concept_id=java.basics", headers=h))
+    assert "Java syntax and types: study notes" in topic and "Q: what is <static>? ->" in topic
+    # The whole subject: every Java topic, not only the discussed one, so the two downloads differ.
+    r = client.get("/api/studio/tutor/notes?concept_id=java.basics&scope=subject", headers=h)
+    assert 'filename="talentpath-java-complete-notes.pdf"' in r.headers["content-disposition"]
+    subject = text(r)
+    java = [n for n in __import__("json").load(open("app/data/catalog.json", encoding="utf-8"))["concepts"]
+            if n["tech"] == "java"]
+    assert "Java: complete notes" in subject and all(c["name"].split()[0] in subject for c in java)
+    assert len(subject) > 2 * len(topic)
+    # Another learner's download has the lesson but none of this learner's questions.
+    other = text(client.get("/api/studio/tutor/notes?concept_id=java.basics", headers=as_user("student@demo.talentpath.dev")))
+    assert "<static>" not in other
+    assert client.get("/api/studio/tutor/notes?concept_id=java.basics&scope=everything", headers=h).status_code == 422
+
 
 
 def test_every_python_and_javascript_topic_has_a_step_by_step_lesson_and_keeps_its_exercise(client, as_user):
@@ -186,3 +200,10 @@ def test_every_python_and_javascript_topic_has_a_step_by_step_lesson_and_keeps_i
         assert len(headings) == 4 and headings[-1] == "4. Common mistakes", cid
         assert lesson["why"] and lesson["intro"] and all(s["code"] and s["notes"] for s in lesson["sections"]), cid
         assert lesson["task"]["kind"] in ("exercise", "scratch"), f"{cid}: the runnable editor task stays"
+
+
+def test_theory_only_topic_has_no_code_in_the_lesson(client, as_user):
+    h = as_user("student@demo.talentpath.dev")
+    lesson = client.get("/api/studio/context?concept_id=aws.core", headers=h).json()["lesson"]
+    assert lesson["example"] is None and lesson["trace"] is None
+    assert lesson["theory"] and "working code" not in lesson["objective"]

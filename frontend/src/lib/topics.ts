@@ -1,6 +1,6 @@
 // Plain-language text for agent events (A2A topics), shared by notifications and the dashboard.
 
-const TOPIC_TEXT: Record<string, (p: any) => string> = {
+const TOPIC_TEXT: Record<string, (p: Record<string, unknown>) => string> = {
   "goal.selected": () => "You chose a learning goal",
   "diagnostic.ready": () => "Assessment Agent prepared your diagnostic assessment",
   "diagnostic.completed": () => "You finished the diagnostic assessment",
@@ -28,6 +28,7 @@ const TOPIC_TEXT: Record<string, (p: any) => string> = {
   "competency.not_met": (p) => `Not yet verified: ${p.technology_id}. Targeted retraining added.`,
   "candidates.ranked": () => "Role and Gap Analysis Agent ranked candidates for your project",
   "recommendations.ready": () => "New recommendations are ready",
+  "chat.message": (p) => `New message from ${String(p.from_name ?? "someone")}`,
 };
 
 export function describeEvent(topic: string, payload: Record<string, unknown> = {}): string {

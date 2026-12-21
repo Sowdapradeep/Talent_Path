@@ -19,7 +19,7 @@ const results: Result[] = [];
 /** Runs one test case. The check returns whether it passed and what actually happened. */
 export async function tc(page: Page | null, c: Case, check: () => Promise<{ pass: boolean; actual: string }>) {
   let pass = false;
-  let actual = "";
+  let actual: string;
   try {
     ({ pass, actual } = await check());
   } catch (e) {

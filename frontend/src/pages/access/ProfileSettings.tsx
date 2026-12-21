@@ -5,6 +5,13 @@ import { Card, CardBody, CardHeader, ErrorNote, Input, Select, Field, PasswordIn
 import { api, tokenStore, levelName } from "@/lib/api";
 import { useApi, useAuth } from "@/lib/auth";
 import { useToast } from "@/components/toast";
+import { formatDate, formatDateTime } from "@/lib/dates";
+import type { SecurityInfo, SecurityReply } from "@/types/security";
+import type { Catalog } from "@/types/catalog";
+import type { Claim, PersonProfile } from "@/types/people";
+import type { PassportView } from "@/types/profile";
+
+type PassportProps = { d: PersonProfile; data: PassportView };
 
 const root = "/api/passport";
 function download(blob:Blob,name:string) {
@@ -14,13 +21,13 @@ function download(blob:Blob,name:string) {
 }
 
 export function Claims({saved}:{saved:()=>void}){
-  const claims=useApi<any[]>("/api/me/claims");
-  const catalog=useApi<any>("/api/catalog");
+  const claims=useApi<Claim[]>("/api/me/claims");
+  const catalog=useApi<Catalog>("/api/catalog");
   const [tech,setTech]=useState("");
   const [level,setLevel]=useState("1");
   const [error,setError]=useState<unknown>();
   const [busy,setBusy]=useState(false);
-  const write=async (rows:any[])=>{
+  const write=async (rows:Claim[])=>{
     setBusy(true);setError(null);
     try{await api("/api/me/claims",{method:"PUT",json:rows});claims.reload();saved()}
     catch(e){setError(e)}finally{setBusy(false)}
@@ -28,7 +35,7 @@ export function Claims({saved}:{saved:()=>void}){
   return <Card><CardHeader title="Self-assessment" subtitle="Choose a technology and rate your experience. This does not change your verified level."/>
     <CardBody className="space-y-3">
       <div className="flex flex-wrap items-end gap-2">
-        <Field label="Technology">{id=><Select id={id} value={tech} onChange={e=>setTech(e.target.value)}><option value="">Choose technology</option>{catalog.data?.technologies.map((t:any)=><option key={t.id} value={t.id}>{t.name}</option>)}</Select>}</Field>
+        <Field label="Technology">{id=><Select id={id} value={tech} onChange={e=>setTech(e.target.value)}><option value="">Choose technology</option>{catalog.data?.technologies.map((t)=><option key={t.id} value={t.id}>{t.name}</option>)}</Select>}</Field>
         <Field label="Level">{id=><Select id={id} value={level} onChange={e=>setLevel(e.target.value)}>{levelName.map((l,i)=><option key={l} value={i}>{l}</option>)}</Select>}</Field>
         <Button loading={busy} disabled={!claims.data||!tech} onClick={()=>write([...(claims.data??[]).filter(c=>c.technology_id!==tech||c.source!=="self"),{technology_id:tech,source:"self",level:Number(level)}])}>Save rating</Button>
       </div>
@@ -37,7 +44,7 @@ export function Claims({saved}:{saved:()=>void}){
     </CardBody></Card>
 }
 
-function printProfile(d:any,data:any,skillsOnly:boolean){
+function printProfile(d:PersonProfile,data:PassportView,skillsOnly:boolean){
   const popup=window.open("","_blank");
   if(!popup)throw new Error("Allow the print window to open");
   const doc=popup.document;
@@ -46,26 +53,26 @@ function printProfile(d:any,data:any,skillsOnly:boolean){
     const el=doc.createElement(tag);el.textContent=text;doc.body.appendChild(el);
   };
   add("style","body{font:15px/1.55 system-ui;color:#172554;margin:6%}h2{color:#3344aa;border-bottom:1px solid #ddd}p{white-space:pre-wrap;overflow-wrap:anywhere}h2,h3{break-after:avoid}p{break-inside:avoid}");
-  add("small","TALENTPATH   /   SKILL PASSPORT     •     "+new Date().toLocaleDateString());
+  add("small","TALENTPATH   /   SKILL PASSPORT     •     "+formatDate(new Date()));
   add("h1",d.person.name);
   add("p",[d.person.role_title,d.person.college,data.data.Introduction?.[0]?.Headline].filter(Boolean).join(" · "));
   add("h2","Verified competencies");
-  const skills=data.report?.skills.verified.filter((v:any)=>v.met)??[];
+  const skills=data.report?.skills.verified.filter((v)=>v.met)??[];
   if(!skills.length)add("p","No verified skills recorded.");
-  skills.forEach((s:any)=>add("p",s.technology+" · Level "+s.level+" · "+Math.round(s.score*100)+"% · "+s.last_verified.slice(0,10)));
+  skills.forEach((s)=>add("p",s.technology+" · Level "+s.level+" · "+Math.round(s.score*100)+"% · "+s.last_verified.slice(0,10)));
   if(!skillsOnly){
     if(data.data.Introduction?.[0]?.["About me"])add("p",data.data.Introduction[0]["About me"]);
     for(const key of ["Education","Career","Teaching","Leadership","Experience","Projects","Credentials","Achievements","Links"]){
       const rows=data.data[key];if(!rows?.length)continue;
       add("h2",key+" · self-reported");
-      rows.forEach((row:any)=>add("p",Object.entries(row).filter(([k])=>!["Registration number","Active backlogs"].includes(k)).map(([k,v])=>k+" — "+v).join("\n")));
+      rows.forEach((row)=>add("p",Object.entries(row).filter(([k])=>!["Registration number","Active backlogs"].includes(k)).map(([k,v])=>k+" — "+v).join("\n")));
     }
   }
   popup.focus();popup.print();
 }
 
-export function Documents({d,data}:any){
-  const docs=useApi<any[]>(root+"/documents");
+export function Documents({d,data}:PassportProps){
+  const docs=useApi<{id:number;name:string;kind:string}[]>(root+"/documents");
   const [kind,setKind]=useState("Resume");
   const [file,setFile]=useState<File>();
   const [error,setError]=useState<unknown>();
@@ -95,9 +102,9 @@ export function Documents({d,data}:any){
       </CardBody></Card></div>
 }
 
-export function Security({d,data}:any){
+export function Security({d,data}:PassportProps){
   const {logout}=useAuth();
-  const state=useApi<any>(root+"/security");
+  const state=useApi<SecurityInfo>(root+"/security");
   const [action,setAction]=useState("password");
   const [otp,setOtp]=useState("");
   const [busy,setBusy]=useState(false);
@@ -110,7 +117,7 @@ export function Security({d,data}:any){
     if(action==="password"&&json.new_password!==json.confirm){setError(new Error("Passwords do not match"));return}
     setBusy(true);setError(null);
     try{
-      const res=await api(root+"/security/"+action,{method:"POST",json});
+      const res=await api<SecurityReply>(root+"/security/"+action,{method:"POST",json});
       if(res.logout){logout();return}
 
       if(res.sent){toast.success("Verification code sent");setAction("verify")}
@@ -146,8 +153,8 @@ export function Security({d,data}:any){
       </CardBody></Card>
     <Card><CardHeader title="Active sessions" subtitle="Tracked sign-ins that have not expired or been revoked"/>
       <CardBody className="space-y-2 text-sm">
-        {info.sessions.map((s:any,i:number)=><p key={i}>{s.current?"This session":"Session"} · {new Date(s.start+"Z").toLocaleString()} — expires {new Date(s.expires+"Z").toLocaleString()}</p>)}
-        <details><summary className="cursor-pointer font-medium">Sign-in and profile history</summary>{info.history.map((h:any,i:number)=><p key={i} className="mt-2">{new Date(h.date+"Z").toLocaleString()} · {h.action} · TP-{h.actor}</p>)}</details>
+        {info.sessions.map((s,i)=><p key={i}>{s.current?"This session":"Session"} · {formatDateTime(s.start)} — expires {formatDateTime(s.expires)}</p>)}
+        <details><summary className="cursor-pointer font-medium">Sign-in and profile history</summary>{info.history.map((h,i)=><p key={i} className="mt-2">{formatDateTime(h.date)} · {h.action} · TP-{h.actor}</p>)}</details>
       </CardBody></Card>
     <Card><CardHeader title="Your data"/><CardBody className="flex flex-wrap gap-3">
       <Button variant="outline" onClick={()=>download(new Blob([JSON.stringify({profile:d,sections:data.data,learning:data.report,history:info.history},null,2)],{type:"application/json"}),"talentpath-profile.json")}>Export profile data</Button>

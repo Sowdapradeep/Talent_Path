@@ -1,110 +1,223 @@
-"""Study notes download: the topics a learner discussed with the AI tutor, as one printable HTML document.
+"""Study notes download as a PDF: one topic, or the whole subject (every topic of the technology).
 
-Per topic: why we use it, the key idea, then every question the learner asked with the tutor's answer.
-Plain HTML with inline styles, so it opens in any browser and prints to PDF; no scripts, no external files."""
+Per topic: the lesson the Learn tab shows (why we use it, what you will learn, theory, step-by-step sections,
+key points, worked example, watch-outs), then every question the learner asked the AI tutor on it with the answer.
+Built on the server with ReportLab's standard fonts, so the file is the same in every browser."""
 from __future__ import annotations
 
-import html
 import re
-from datetime import datetime, timezone
+import unicodedata
+from datetime import datetime, timedelta, timezone
+from io import BytesIO
 
+from reportlab.lib import colors
+from reportlab.lib.enums import TA_LEFT
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+from reportlab.lib.units import mm
+from reportlab.platypus import (KeepTogether, ListFlowable, ListItem, PageBreak, Paragraph, Preformatted,
+                                SimpleDocTemplate, Spacer, Table, TableStyle)
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core import catalog
-from app.core.errors import NotFound
+from app.core.errors import Invalid
 from app.db.models import Concept, Technology, TutorMessage, User
 
-_FENCE = re.compile(r"```([\w+-]*)\n([\s\S]*?)```")
+IST = timezone(timedelta(hours=5, minutes=30))
+BRAND = colors.HexColor("#6E1F6F")
+MUTED = colors.HexColor("#64748b")
+
+# ---------- text: the standard PDF fonts cover Western European characters only ----------
+
+_SWAP = {"→": "->", "←": "<-", "⇒": "=>", "↔": "<->", "✓": "[yes]", "✔": "[yes]", "✗": "[no]", "✘": "[no]",
+         "≤": "<=", "≥": ">=", "≠": "!=", "−": "-", "‑": "-", "\u00a0": " ", "\t": "    "}
+
+
+def _safe(text: str) -> str:
+    """Keep what the standard fonts can draw; spell out common symbols and drop the rest (such as emoji)."""
+    out = []
+    for ch in text:
+        ch = _SWAP.get(ch, ch)
+        try:
+            ch.encode("cp1252")
+            out.append(ch)
+        except UnicodeEncodeError:
+            out.append(unicodedata.normalize("NFKD", ch).encode("ascii", "ignore").decode())
+    return "".join(out)
+
+
+def _esc(text: str) -> str:
+    return _safe(text).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
 def _inline(text: str) -> str:
-    out = html.escape(text)
-    out = re.sub(r"`([^`]+)`", r"<code>\1</code>", out)
-    return re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", out)
+    """**bold**, *italic* and `code` from the tutor's Markdown, as ReportLab paragraph markup (text escaped first)."""
+    out = _esc(text)
+    out = re.sub(r"`([^`]+)`", r'<font face="Courier" color="#9f1239">\1</font>', out)
+    out = re.sub(r"\*\*([^*]+)\*\*", r"<b>\1</b>", out)
+    return re.sub(r"(?<![*\w])\*([^*\n]+)\*(?![*\w])", r"<i>\1</i>", out)
 
 
-def markdown_to_html(text: str) -> str:
-    """The small Markdown subset the tutor writes: paragraphs, **bold**, `code`, code fences, - and 1. lists."""
-    parts: list[str] = []
+# ---------- styles ----------
+
+_base = getSampleStyleSheet()
+S = {
+    "title": ParagraphStyle("title", parent=_base["Title"], textColor=BRAND, alignment=TA_LEFT, fontSize=22, leading=26),
+    "meta": ParagraphStyle("meta", parent=_base["Normal"], textColor=MUTED, fontSize=9, leading=12, spaceAfter=10),
+    "topic": ParagraphStyle("topic", parent=_base["Heading1"], textColor=BRAND, fontSize=16, leading=20,
+                            spaceBefore=6, spaceAfter=6),
+    "h": ParagraphStyle("h", parent=_base["Heading3"], fontSize=11.5, leading=14, spaceBefore=8, spaceAfter=3),
+    "body": ParagraphStyle("body", parent=_base["Normal"], fontSize=10, leading=14, spaceAfter=4),
+    "why": ParagraphStyle("why", parent=_base["Normal"], fontSize=10, leading=14, textColor=colors.HexColor("#4c1d95"),
+                          backColor=colors.HexColor("#f5f3ff"), borderPadding=6, spaceBefore=4, spaceAfter=8),
+    "q": ParagraphStyle("q", parent=_base["Normal"], fontName="Helvetica-Bold", fontSize=10, leading=14,
+                        backColor=colors.HexColor("#eef2ff"), borderPadding=5, spaceBefore=8, spaceAfter=4),
+    "code": ParagraphStyle("code", parent=_base["Code"], fontSize=8.5, leading=11, backColor=colors.HexColor("#f1f5f9"),
+                           borderPadding=5, spaceBefore=3, spaceAfter=6),
+    "toc": ParagraphStyle("toc", parent=_base["Normal"], fontSize=10, leading=15),
+}
+
+
+def _code(text: str) -> Preformatted:
+    return Preformatted(_safe(text.rstrip()), S["code"], maxLineLength=95, newLineChars="")
+
+
+def _bullets(items: list[str], numbered: bool = False) -> ListFlowable:
+    kw = {"start": "1"} if numbered else {}
+    return ListFlowable([ListItem(Paragraph(_inline(i), S["body"]), leftIndent=12) for i in items],
+                        bulletType="1" if numbered else "bullet", bulletFontSize=8, leftIndent=14, **kw)
+
+
+_FENCE = re.compile(r"```[\w+-]*\n([\s\S]*?)```")
+
+
+def _markdown(text: str) -> list:
+    """The Markdown subset the tutor writes: paragraphs, headings, lists, **bold**, `code`, code fences."""
+    flow: list = []
     pos = 0
     for m in _FENCE.finditer(text):
-        parts.append(_blocks(text[pos:m.start()]))
-        parts.append(f"<pre><code>{html.escape(m.group(2).rstrip())}</code></pre>")
+        flow += _blocks(text[pos:m.start()])
+        flow.append(_code(m.group(1)))
         pos = m.end()
-    parts.append(_blocks(text[pos:]))
-    return "\n".join(p for p in parts if p)
+    return flow + _blocks(text[pos:])
 
 
-def _blocks(text: str) -> str:
-    out = []
+def _blocks(text: str) -> list:
+    flow: list = []
     for block in (b.strip() for b in re.split(r"\n{2,}", text)):
         if not block:
             continue
         lines = block.splitlines()
         if all(re.match(r"\s*[-*]\s+", ln) for ln in lines):
-            out.append("<ul>" + "".join(f"<li>{_inline(re.sub(r'^\s*[-*]\s+', '', ln))}</li>" for ln in lines) + "</ul>")
+            flow.append(_bullets([re.sub(r"^\s*[-*]\s+", "", ln) for ln in lines]))
         elif all(re.match(r"\s*\d+[.)]\s+", ln) for ln in lines):
-            out.append("<ol>" + "".join(f"<li>{_inline(re.sub(r'^\s*\d+[.)]\s+', '', ln))}</li>" for ln in lines) + "</ol>")
+            flow.append(_bullets([re.sub(r"^\s*\d+[.)]\s+", "", ln) for ln in lines], numbered=True))
         else:
-            out.append("<p>" + "<br>".join(_inline(ln) for ln in lines) + "</p>")
-    return "\n".join(out)
+            for ln in lines:
+                heading = re.match(r"^#{1,6}\s+(.*)", ln)
+                flow.append(Paragraph(_inline(heading.group(1)), S["h"]) if heading else Paragraph(_inline(ln), S["body"]))
+    return flow
 
 
-STYLE = """
-body{font-family:Segoe UI,Arial,sans-serif;max-width:820px;margin:32px auto;padding:0 20px;color:#1e293b;line-height:1.55}
-h1{color:#6E1F6F;margin-bottom:4px} .meta{color:#64748b;font-size:13px;margin-bottom:24px}
-h2{border-bottom:2px solid #e2e8f0;padding-bottom:6px;margin-top:36px} .tech{color:#64748b;font-size:14px;font-weight:normal}
-.why{background:#f5f3ff;border-left:4px solid #7c3aed;padding:8px 12px;margin:10px 0}
-.idea{background:#f8fafc;padding:8px 12px;margin:10px 0}
-.q{background:#eef2ff;border-radius:8px;padding:8px 12px;margin:18px 0 6px;font-weight:600}
-.a{padding:0 12px}
-pre{background:#0f172a;color:#e2e8f0;padding:12px;border-radius:6px;overflow-x:auto;font-size:13px}
-code{background:#e2e8f0;padding:1px 4px;border-radius:3px;font-size:.9em} pre code{background:none;padding:0}
-.toc li{margin:2px 0} @media print{.q{break-after:avoid} pre{white-space:pre-wrap}}
-"""
+# ---------- content ----------
+
+def _lesson(db: Session, user: User, concept: Concept, tech: Technology | None) -> list:
+    from app.core import studio  # imported here: studio imports many modules
+    language = catalog.studio_language(tech)[0] if tech else None
+    l = studio.lesson(db, user, concept, language)
+    flow: list = []
+    if l.get("why"):
+        flow.append(Paragraph("<b>Why we use it:</b> " + _inline(l["why"]), S["why"]))
+    flow += [Paragraph("What you will learn", S["h"]), Paragraph(_inline(l["objective"]), S["body"])]
+    if l.get("intro") or l.get("analogy") or l.get("theory"):
+        flow.append(Paragraph("Theory", S["h"]))
+        if l.get("intro"):
+            flow.append(Paragraph(_inline(l["intro"]), S["body"]))
+        if l.get("analogy"):
+            flow += _markdown(l["analogy"])
+        if l.get("theory"):
+            flow.append(Paragraph(_inline(l["theory"]), S["body"]))
+    for i, sec in enumerate(l.get("sections") or [], 1):
+        flow.append(Paragraph(f"Step {i}. {_inline(sec['heading'])}", S["h"]))
+        flow += _markdown(sec.get("body") or "")
+        if sec.get("code"):
+            flow.append(_code(sec["code"]))
+        if sec.get("output"):
+            flow += [Paragraph("<i>Output</i>", S["body"]), _code(sec["output"])]
+        if sec.get("notes"):
+            flow.append(_bullets(sec["notes"]))
+    if l.get("key_points"):
+        flow += [Paragraph("Key points", S["h"]), _bullets(l["key_points"])]
+    if l.get("example") and l["example"].get("code"):
+        flow += [Paragraph("Worked example", S["h"]), _code(l["example"]["code"])]
+    if l.get("watch_out"):
+        flow += [Paragraph("Watch out", S["h"]), _bullets(l["watch_out"])]
+    return flow
 
 
-def tutor_notes(db: Session, user: User, concept_id: str | None = None) -> dict:
-    """{filename, html, topics}: one topic's conversation, or every topic the learner has discussed."""
-    q = select(TutorMessage).where(TutorMessage.user_id == user.id)
-    if concept_id:
-        q = q.where(TutorMessage.concept_id == concept_id)
-    messages = list(db.scalars(q.order_by(TutorMessage.id)))
+def _discussion(messages: list[TutorMessage]) -> list:
     if not messages:
-        raise NotFound("Nothing discussed yet: ask the tutor a question first", code="no_notes")
-
-    by_topic: dict[str, list[TutorMessage]] = {}
+        return []
+    flow: list = [Paragraph("Your questions to the AI tutor", S["h"])]
     for m in messages:
-        by_topic.setdefault(m.concept_id, []).append(m)
+        if m.author == "user":
+            flow.append(Paragraph("Q: " + _inline(m.content), S["q"]))
+        else:
+            flow += _markdown(m.content)
+    return flow
 
-    sections, toc = [], []
-    for i, (cid, msgs) in enumerate(by_topic.items(), 1):
-        c = db.get(Concept, cid)
-        tech = db.get(Technology, c.technology_id) if c else None
-        name = c.name if c else cid
-        toc.append(f'<li><a href="#t{i}">{html.escape(name)}</a> <span class="tech">({html.escape(tech.name if tech else "")})</span></li>')
-        body = [f'<h2 id="t{i}">{i}. {html.escape(name)} <span class="tech">· {html.escape(tech.name if tech else "")}</span></h2>']
-        why = catalog.why(cid)
-        if why:
-            body.append(f'<div class="why"><strong>Why we use it:</strong> {_inline(why)}</div>')
-        if c and c.notes:
-            body.append(f'<div class="idea"><strong>Key idea:</strong> {_inline(c.notes)}</div>')
-        for m in msgs:
-            if m.author == "user":
-                body.append(f'<div class="q">Q: {_inline(m.content)}</div>')
-            else:
-                body.append(f'<div class="a">{markdown_to_html(m.content)}</div>')
-        sections.append("\n".join(body))
 
-    first = by_topic and db.get(Concept, next(iter(by_topic)))
-    title = (f"{first.name} — study notes" if concept_id and first else "My study notes")
-    when = datetime.now(timezone.utc).strftime("%d %b %Y")
-    doc = (f"<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>{html.escape(title)}</title>"
-           f"<style>{STYLE}</style></head><body>"
-           f"<h1>{html.escape(title)}</h1>"
-           f"<div class=\"meta\">TalentPath · {html.escape(user.name)} · {when} · {len(by_topic)} topic(s) discussed with the AI tutor</div>"
-           + (f"<h3>Topics</h3><ol class=\"toc\">{''.join(toc)}</ol>" if len(by_topic) > 1 else "")
-           + "\n".join(sections) + "</body></html>")
-    slug = re.sub(r"[^a-z0-9]+", "-", (first.name if concept_id and first else "all-topics").lower()).strip("-")
-    return {"filename": f"talentpath-notes-{slug}.html", "html": doc, "topics": len(by_topic)}
+def _topic(db: Session, user: User, concept: Concept, tech: Technology | None, number: int | None,
+           messages: list[TutorMessage]) -> list:
+    title = (f"{number}. " if number else "") + _esc(concept.name)
+    body = _lesson(db, user, concept, tech) + _discussion(messages)
+    return [KeepTogether([Paragraph(title, S["topic"])] + body[:2])] + body[2:]
+
+
+def notes_pdf(db: Session, user: User, concept_id: str, scope: str = "topic") -> dict:
+    """{filename, pdf, topics}: the topic's notes, or (scope "subject") every topic of its technology in order."""
+    if scope not in ("topic", "subject"):
+        raise Invalid("scope must be topic or subject")
+    concept = catalog.get_concept(db, concept_id)
+    tech = db.get(Technology, concept.technology_id)
+    concepts = catalog.concepts_of(db, concept.technology_id) if scope == "subject" else [concept]
+    ids = [c.id for c in concepts]
+    talk: dict[str, list[TutorMessage]] = {}
+    for m in db.scalars(select(TutorMessage).where(TutorMessage.user_id == user.id, TutorMessage.concept_id.in_(ids))
+                        .order_by(TutorMessage.id)):
+        talk.setdefault(m.concept_id, []).append(m)
+
+    subject = tech.name if tech else concept.technology_id
+    title = f"{subject}: complete notes" if scope == "subject" else f"{concept.name}: study notes"
+    when = datetime.now(IST).strftime("%d %b %Y, %I:%M %p").replace("AM", "am").replace("PM", "pm")
+    discussed = sum(1 for c in ids if c in talk)
+    story: list = [Paragraph(_esc(title), S["title"]),
+                   Paragraph(_esc(f"TalentPath · {user.name} · {when} (IST) · {len(concepts)} topic(s) · "
+                                  f"{discussed} discussed with the AI tutor"), S["meta"])]
+    if scope == "subject":
+        rows = [[Paragraph(f"{i}.", S["toc"]), Paragraph(_esc(c.name), S["toc"]),
+                 Paragraph("discussed" if c.id in talk else "", S["meta"])] for i, c in enumerate(concepts, 1)]
+        toc = Table(rows, colWidths=[10 * mm, 125 * mm, 30 * mm])
+        toc.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("BOTTOMPADDING", (0, 0), (-1, -1), 1)]))
+        story += [Paragraph("Topics", S["h"]), toc, PageBreak()]
+    for i, c in enumerate(concepts, 1):
+        if i > 1:
+            story.append(Spacer(1, 10))
+        story += _topic(db, user, c, tech, i if scope == "subject" else None, talk.get(c.id, []))
+
+    def footer(canvas, doc):
+        canvas.saveState()
+        canvas.setFont("Helvetica", 8)
+        canvas.setFillColor(MUTED)
+        canvas.drawString(18 * mm, 10 * mm, _safe(f"TalentPath · {title}"))
+        canvas.drawRightString(A4[0] - 18 * mm, 10 * mm, f"Page {doc.page}")
+        canvas.restoreState()
+
+    buf = BytesIO()
+    SimpleDocTemplate(buf, pagesize=A4, leftMargin=18 * mm, rightMargin=18 * mm, topMargin=16 * mm,
+                      bottomMargin=18 * mm, title=_safe(title), author="TalentPath").build(
+        story, onFirstPage=footer, onLaterPages=footer)
+    slug = re.sub(r"[^a-z0-9]+", "-", (subject if scope == "subject" else concept.name).lower()).strip("-")
+    name = f"talentpath-{slug}-{'complete-notes' if scope == 'subject' else 'notes'}.pdf"
+    return {"filename": name, "pdf": buf.getvalue(), "topics": len(concepts)}

@@ -9,19 +9,21 @@ import { Badge, Card, CardBody, CardHeader, ErrorNote, LoadState, Skeleton, Text
 import { api, levelName } from "@/lib/api";
 import { useApi } from "@/lib/auth";
 import { cn } from "@/lib/utils";
+import { speechRecognizer, transcriptOf, type SpeechRecognizer } from "@/lib/speech";
+import type { Verification, Viva, VivaStep, VivaSummary } from "@/types/assessment";
 
 /** Browser speech recognition (development STT). Production can post audio to /api/viva/transcribe (Whisper). */
 function useSpeechInput(onText: (t: string) => void) {
-  const recRef = useRef<any>(null);
+  const recRef = useRef<SpeechRecognizer | null>(null);
   const [listening, setListening] = useState(false);
-  const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+  const SR = speechRecognizer();
   const start = () => {
     if (!SR) return;
     const rec = new SR();
     rec.lang = "en-IN";
     rec.interimResults = false;
     rec.continuous = true;
-    rec.onresult = (e: any) => onText(Array.from(e.results).map((r: any) => r[0].transcript).join(" "));
+    rec.onresult = (e) => onText(transcriptOf(e));
     rec.onend = () => setListening(false);
     rec.onerror = () => setListening(false);
     rec.start();
@@ -41,8 +43,13 @@ const pct = (x: number) => `${Math.round(x * 100)}%`;
 /** Time on the current question, shown next to the progress line. */
 function useTimer(key: unknown) {
   const [secs, setSecs] = useState(0);
-  useEffect(() => {
+  // a new key restarts the count from zero (during render, not in an effect)
+  const [timing, setTiming] = useState(key);
+  if (timing !== key) {
+    setTiming(key);
     setSecs(0);
+  }
+  useEffect(() => {
     const t = window.setInterval(() => setSecs((s) => s + 1), 1000);
     return () => window.clearInterval(t);
   }, [key]);
@@ -50,7 +57,7 @@ function useTimer(key: unknown) {
 }
 
 /** Round scores against the pass rule: 85% overall and no round below 60%. */
-function RoundSummary({ s }: { s: any }) {
+function RoundSummary({ s }: { s: VivaSummary | null }) {
   if (!s) return null;
   return (
     <div className="space-y-2" data-testid="viva-rounds">
@@ -62,7 +69,7 @@ function RoundSummary({ s }: { s: any }) {
         <table className="w-full text-xs">
           <thead><tr className="text-left text-slate-500"><th className="py-1 font-normal">Round</th><th className="font-normal">Weight</th><th className="font-normal">Score</th><th /></tr></thead>
           <tbody>
-            {s.rounds.map((r: any) => (
+            {s.rounds.map((r) => (
               <tr key={r.round} className="border-t border-slate-100">
                 <td className="py-1">{r.name}</td><td>{pct(r.weight)}</td><td className="font-medium">{pct(r.score)}</td>
                 <td className="text-right"><Badge tone={r.passed ? "green" : "amber"}>{r.passed ? "strong" : "weak"}</Badge></td>
@@ -85,10 +92,10 @@ function speak(text: string) {
 
 export default function VivaPage() {
   const { id } = useParams();
-  const viva = useApi<any>(`/api/viva/${id}`, [id]);
+  const viva = useApi<Viva>(`/api/viva/${id}`, [id]);
   const [answer, setAnswer] = useState("");
   const [mode, setMode] = useState<"text" | "voice">("text");
-  const [report, setReport] = useState<any>(null);
+  const [report, setReport] = useState<Verification | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [sending, setSending] = useState(false);
   const [autoSpeak, setAutoSpeak] = useState(true);
@@ -127,7 +134,7 @@ export default function VivaPage() {
     setSending(true);
     setError(null);
     try {
-      const out = await api<any>(`/api/viva/${id}/answer`, { method: "POST", json: { text: answer, input_mode: mode } });
+      const out = await api<VivaStep>(`/api/viva/${id}/answer`, { method: "POST", json: { text: answer, input_mode: mode } });
       setAnswer("");
       setMode("text");
       if (out.verification) setReport(out.verification);
@@ -145,7 +152,7 @@ export default function VivaPage() {
     setEnding(true);
     setError(null);
     try {
-      const out = await api<any>(`/api/viva/${id}/end`, { method: "POST" });
+      const out = await api<VivaStep>(`/api/viva/${id}/end`, { method: "POST" });
       if (out.verification) setReport(out.verification);
       setConfirmEnd(false);
       await viva.reload();
@@ -156,7 +163,7 @@ export default function VivaPage() {
     }
   };
 
-  const body = (v: any) => (
+  const body = (v: Viva) => (
         <div>
           <PageHeader title="AI technical viva" back={v.status === "open" ? undefined : "/assessment"} subtitle={`15 questions in 6 rounds, generated from your own submission (${v.problem_id}), plus up to 5 follow-ups. Pass: 85% overall and every round at least 60%.`}
             action={v.status === "open" ? (confirmEnd ? (
@@ -177,7 +184,7 @@ export default function VivaPage() {
                   <label className="flex items-center gap-1.5 text-xs text-slate-600"><input type="checkbox" className="accent-brand-600" checked={autoSpeak} onChange={(e) => setAutoSpeak(e.target.checked)} /> Read questions aloud</label>
                 } />
                 <CardBody className="max-h-[45vh] space-y-2 overflow-auto text-sm" aria-live="polite">
-                  {v.transcript.map((t: any, i: number) => (
+                  {v.transcript.map((t, i) => (
                     t.role === "system" ? <div key={i} className="py-1 text-center text-xs text-slate-500">{t.text}</div> : (
                     <div key={i} className={cn("rounded-lg px-3 py-2", t.role === "examiner" ? "mr-8 bg-slate-100" : "ml-8 bg-brand-50")}>
                       <div className="text-xs text-slate-500">{t.role === "examiner" ? `Examiner${t.kind && t.kind !== "question" ? ` · ${t.kind === "deeper" ? "follow-up" : "simpler follow-up"}` : ""}` : "You"}</div>

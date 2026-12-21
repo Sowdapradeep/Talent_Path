@@ -9,6 +9,7 @@ import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import * as v from "@/lib/validate";
 import { NoAccess } from "@/components/NoAccess";
+import { formatDateTime } from "@/lib/dates";
 
 type College = { id: number; name: string; city: string; is_synthetic: boolean };
 type Invite = {
@@ -17,7 +18,7 @@ type Invite = {
 };
 type Person = {
   id: number; name: string; email: string; role: string; college_id: number | null;
-  manager_college_ids: number[]; disabled: boolean; is_synthetic: boolean
+  manager_college_ids: number[]; disabled: boolean; is_synthetic: boolean; last_login?: string | null
 };
 
 const STATE_TONE = { open: "blue", accepted: "green", revoked: "slate", expired: "amber" } as const;
@@ -259,16 +260,11 @@ function PeopleManager({ view }: { view: PeopleView }) {
   const [people, setPeople] = useState<Person[] | null>(null);
   const [loadError, setLoadError] = useState<unknown>(null);
 
-  const load = useCallback(async () => {
-    setLoadError(null);
-    try {
-      const [c, i, p, sc] = await Promise.all([api<College[]>("/api/colleges"), api<Invite[]>("/api/invites"),
-      api<Person[]>("/api/people"), api<{ roles: string[]; colleges: { id: number; name: string; city: string }[] }>("/api/invites/scope")]);
-      setColleges(c); setInvites(i); setPeople(p); setScope(sc); setLoadError(null);
-    } catch (e) {
-      setLoadError(e);
-    }
-  }, []);
+  // state changes only when the answers arrive
+  const load = useCallback(() =>
+    Promise.all([api<College[]>("/api/colleges"), api<Invite[]>("/api/invites"),
+    api<Person[]>("/api/people"), api<{ roles: string[]; colleges: { id: number; name: string; city: string }[] }>("/api/invites/scope")])
+      .then(([c, i, p, sc]) => { setColleges(c); setInvites(i); setPeople(p); setScope(sc); setLoadError(null); }, setLoadError), []);
   useEffect(() => { void load(); }, [load]);
 
   const collegeName = useMemo(() => new Map(colleges.map((c) => [c.id, c.name])), [colleges]);
@@ -287,7 +283,8 @@ function PeopleManager({ view }: { view: PeopleView }) {
   // ---- invite form ----
   const [email, setEmail] = useState("");
   const [role, setRole] = useState(user?.role === "mentor" ? "student" : user?.role === "manager" ? "associate" : "manager");
-  useEffect(() => { if (scope && !scope.roles.includes(role)) setRole(scope.roles[0]); }, [scope, role]);
+  // only roles this person may invite can be picked (adjusted during render, not in an effect)
+  if (scope && scope.roles.length > 0 && !scope.roles.includes(role)) setRole(scope.roles[0]);
   const needsCollege = role === "mentor" || role === "student";
   const [collegeId, setCollegeId] = useState("");
   const [newCollege, setNewCollege] = useState("");
@@ -582,6 +579,7 @@ function PeopleManager({ view }: { view: PeopleView }) {
                             {p.name}{p.id === user.id ? " (you)" : ""}<ChevronRight size={14} aria-hidden />
                           </Link>
                           <div className="break-all text-xs text-slate-500">{p.email}</div>
+                          <div className="text-xs text-slate-500" data-testid="person-last-login">Last sign-in: {p.last_login ? formatDateTime(p.last_login) : "not signed in yet"}</div>
                           {/* phones: role, college, access and actions under the name instead of in cut-off columns */}
                           <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-600 sm:hidden">
                             <span className="capitalize">{p.role}</span>

@@ -48,8 +48,11 @@ Use real models instead of the fake LLM: set `TALENTPATH_LLM=live`, `XAI_API_KEY
 ```bash
 cd backend && .venv/Scripts/python -m pytest -q       # domain, agents, API, access policy (real SQLite DB)
 cd frontend && npx playwright install chromium && npm run test:e2e   # 4 browser journeys, isolated ports 8001/5174
+cd frontend && npm run typecheck && npm run lint && npm test           # TypeScript, ESLint (no errors allowed), unit tests (Vitest)
 python scripts/check_sync.py                            # architecture document ↔ code consistency
 ```
+
+Website code conventions (API response types in `frontend/src/types/`, React hook rules, formatting) and the latest quality measurements: [frontend/FRONTEND_CODE_QUALITY_REPORT.md](frontend/FRONTEND_CODE_QUALITY_REPORT.md).
 
 ## Hosted deployment (Netlify + Render + Supabase)
 

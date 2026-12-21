@@ -11,8 +11,9 @@ import { Button } from "@/components/ui/button";
 import { PageSkeleton } from "@/components/ui/primitives";
 import { BrandLoader } from "@/components/BrandLoader";
 import LoginPage from "@/pages/LoginPage";
-import DashboardPage from "@/pages/DashboardPage";
 import { homePath } from "@/lib/home";
+// The dashboard is loaded on demand too: it brings the chart library, which sign-in does not need.
+const DashboardPage = lazyPage(() => import("@/pages/DashboardPage"));
 const InvitePage = lazyPage(() => import("@/pages/access/InvitePage"));
 const ForgotPage = lazyPage(() => import("@/pages/access/ForgotPage"));
 const ResetPage = lazyPage(() => import("@/pages/access/ResetPage"));
@@ -22,7 +23,8 @@ const PersonPage = lazyPage(() => import("@/pages/access/PersonPage"));
 const TestingPage = lazyPage(() => import("@/pages/TestingPage"));
 const QueriesPage = lazyPage(() => import("@/pages/access/QueriesPage"));
 const CatalogReviewPage = lazyPage(() => import("@/pages/access/CatalogReviewPage"));
-const MessagesPage = lazyPage(() => import("@/pages/access/MessagesPage"));
+// Everyone: chats along the reporting chain, plus announcements.
+const MessagesPage = lazyPage(() => import("@/features/chat/ChatPage"));
 const SendMessagePage = lazyPage(() => import("@/pages/access/MessagesPage").then((m) => ({ default: m.SendMessagePage })));
 const SentMessagesPage = lazyPage(() => import("@/pages/access/MessagesPage").then((m) => ({ default: m.SentMessagesPage })));
 const FollowUpPage = lazyPage(() => import("@/pages/access/FollowUpPage"));
@@ -60,6 +62,8 @@ function reloadForUpdate(): boolean {
 }
 window.addEventListener("vite:preloadError", (event) => { if (reloadForUpdate()) event.preventDefault(); });
 
+// Same constraint as React's own lazy<T extends ComponentType<any>>: a page of any props type fits and keeps it.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- mirrors React.lazy's signature; no narrower type is accepted by lazy()
 function lazyPage<T extends ComponentType<any>>(load: () => Promise<{ default: T }>) {
   return lazy(() => load().then((m) => { sessionStorage.removeItem(RELOAD_KEY); return m; }).catch((err) => {
     if (isUpdateError(err) && reloadForUpdate()) return new Promise<never>(() => { });

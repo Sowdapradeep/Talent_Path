@@ -7,9 +7,11 @@ import { Button } from "@/components/ui/button";
 import { Badge, Card, CardBody, CardHeader, Empty, LoadState } from "@/components/ui/primitives";
 import { levelName } from "@/lib/api";
 import { useApi } from "@/lib/auth";
-import { pct, utcDate } from "@/lib/utils";
+import { pct } from "@/lib/utils";
+import { formatDate } from "@/lib/dates";
+import type { PersonalAnalytics, SkillProfile } from "@/types/profile";
 
-export function SkillProfileView({ profile, analytics, own = false }: { profile: any; analytics: any; own?: boolean }) {
+export function SkillProfileView({ profile, analytics, own = false }: { profile: SkillProfile; analytics: Pick<PersonalAnalytics, "mastery_by_technology"> | null; own?: boolean }) {
   const series = useSeries();
   return (
     <div className="grid gap-6 lg:grid-cols-3">
@@ -21,13 +23,13 @@ export function SkillProfileView({ profile, analytics, own = false }: { profile:
               No verified competencies yet.
             </Empty>
           )}
-          {profile.verified.map((v: any) => (
+          {profile.verified.map((v) => (
             <div key={v.technology_id} className="rounded-lg border border-slate-200 p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="font-semibold">{v.technology}</div>
                 <Badge tone={v.met ? "green" : "amber"}>{v.met ? `L${v.level} · ${levelName[v.level]}` : "Not yet verified"}</Badge>
               </div>
-              <div className="mt-1 text-xs text-slate-500">Last verified {utcDate(v.last_verified).toLocaleDateString()} · score {v.score}</div>
+              <div className="mt-1 text-xs text-slate-500">Last verified {formatDate(v.last_verified)} · score {v.score}</div>
               {v.components?.values && (
                 <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1 text-xs sm:grid-cols-3">
                   {Object.entries(v.components.values).map(([k, val]) => (
@@ -50,14 +52,14 @@ export function SkillProfileView({ profile, analytics, own = false }: { profile:
           <CardHeader title="Claimed (self-reported)" subtitle="Decides what to assess, never verification" />
           <CardBody className="flex flex-wrap gap-1">
             {profile.claimed.length === 0 && <span className="text-sm text-slate-500">None</span>}
-            {profile.claimed.map((c: any) => <Badge key={c.technology_id}>{c.technology_id} · L{c.level}</Badge>)}
+            {profile.claimed.map((c) => <Badge key={c.technology_id}>{c.technology_id} · L{c.level}</Badge>)}
           </CardBody>
         </Card>
         <Card>
           <CardHeader title="Concept mastery" subtitle="From assessed evidence" />
           <CardBody className="space-y-3 text-sm">
             {profile.assessed.length === 0 && <span className="text-slate-500">Nothing assessed yet.</span>}
-            {profile.assessed.map((a: any) => (
+            {profile.assessed.map((a) => (
               <div key={a.technology_id}>
                 <div className="font-medium">{a.technology_id}</div>
                 <div className="mt-1 flex flex-wrap gap-1">
@@ -74,7 +76,7 @@ export function SkillProfileView({ profile, analytics, own = false }: { profile:
         <Card className="lg:col-span-3">
           <CardHeader title="Average concept mastery by technology" />
           <CardBody>
-            <ChartFrame label={`Average mastery: ${analytics.mastery_by_technology.map((r: any) => `${r.technology_id} ${pct(r.avg_mastery)}`).join(", ")}`}
+            <ChartFrame label={`Average mastery: ${analytics.mastery_by_technology.map((r) => `${r.technology_id} ${pct(r.avg_mastery)}`).join(", ")}`}
                         empty={analytics.mastery_by_technology.length === 0}>
               <ResponsiveContainer>
                 <BarChart data={analytics.mastery_by_technology} margin={{ top: 20, right: 8, left: -8, bottom: 0 }}>
@@ -96,8 +98,8 @@ export function SkillProfileView({ profile, analytics, own = false }: { profile:
 }
 
 export default function ProfilePage() {
-  const profile = useApi<any>("/api/me/skill-profile");
-  const analytics = useApi<any>("/api/analytics/me");
+  const profile = useApi<SkillProfile>("/api/me/skill-profile");
+  const analytics = useApi<PersonalAnalytics>("/api/analytics/me");
   return (
     <div>
       <PageHeader title="Verified skill profile" subtitle="Claimed vs assessed vs verified: every value is backed by evidence." />

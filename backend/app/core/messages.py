@@ -81,8 +81,10 @@ def inbox(db: Session, user: User) -> list[dict]:
 
 
 def unread_count(db: Session, user: User) -> int:
-    return db.scalar(select(func.count(MessageRecipient.id)).where(
-        MessageRecipient.user_id == user.id, MessageRecipient.read_at.is_(None))) or 0
+    """Unread announcements plus unread chat messages: the badge on Messages."""
+    from app.core import chat
+    return (db.scalar(select(func.count(MessageRecipient.id)).where(
+        MessageRecipient.user_id == user.id, MessageRecipient.read_at.is_(None))) or 0) + chat.unread_count(db, user)
 
 
 def mark_read(db: Session, user: User, message_id: int) -> None:

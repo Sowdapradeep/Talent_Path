@@ -2,7 +2,7 @@ import { useState } from "react";
 import Editor from "@monaco-editor/react";
 import { Link, useParams } from "react-router-dom";
 import { CheckCircle2, CircleAlert } from "lucide-react";
-import { ProblemSpec } from "@/components/ProblemSpec";
+import { ProblemSpec, type Spec } from "@/components/ProblemSpec";
 import { QuestionText } from "@/components/QuestionText";
 import { PageHeader } from "@/components/Layout";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,7 @@ import { api } from "@/lib/api";
 import { useApi } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 import { IoHint, languageName, phoneEditorOptions } from "@/lib/languages";
+import type { DiagnosticAnswer, DiagnosticFeedback, DiagnosticItem, DiagnosticState } from "@/types/learning";
 
 const RESULT_GROUPS = [
   { key: "mastered", label: "Mastered", tone: "green" },
@@ -19,10 +20,21 @@ const RESULT_GROUPS = [
   { key: "not_assessed", label: "Not assessed", tone: "slate" },
 ] as const;
 
+/** Diagnostic coding questions come without a ready-made spec: build it from the problem fields that are sent.
+ *  Parts the server leaves out (difficulty, explanations, edge cases, follow-up) stay empty and are not shown. */
+function specOf(item: DiagnosticItem): Spec {
+  return {
+    title: item.title ?? "", difficulty: "", description: item.prompt,
+    input_format: item.input_format ?? "", output_format: item.output_format ?? "",
+    examples: (item.examples ?? []).map((e) => ({ ...e, explanation: "" })),
+    constraints: item.constraints ?? [], edge_cases: [], follow_up: "",
+  };
+}
+
 export default function DiagnosticPage() {
   const { id } = useParams();
-  const state = useApi<any>(`/api/diagnostic/${id}`);
-  const [feedback, setFeedback] = useState<any>(null);
+  const state = useApi<DiagnosticState>(`/api/diagnostic/${id}`);
+  const [feedback, setFeedback] = useState<DiagnosticFeedback | null>(null);
   const [choice, setChoice] = useState<number | null>(null);
   const [code, setCode] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -37,11 +49,13 @@ export default function DiagnosticPage() {
     setError(null);
     try {
       const json = skip ? { item_id: item.id, skip: true } : coding ? { item_id: item.id, code: source } : { item_id: item.id, choice };
-      const out = await api<any>(`/api/diagnostic/${id}/answer`, { method: "POST", json });
+      const out = await api<DiagnosticAnswer>(`/api/diagnostic/${id}/answer`, { method: "POST", json });
       setFeedback(out.feedback);
       setChoice(null);
       setCode(null);
-      state.setData({ ...state.data, item: out.done ? null : out.next, progress: out.progress ?? state.data.progress, status: out.done ? "completed" : "open", result: out.result });
+      state.setData((prev) => prev && (out.done
+        ? { ...prev, item: null, status: "completed", result: out.result }
+        : { ...prev, item: out.next, progress: out.progress ?? prev.progress, status: "open" }));
     } catch (e) {
       setError(e);
     } finally {
@@ -73,7 +87,7 @@ export default function DiagnosticPage() {
         )}
         {item && (
           <Card>
-            <CardHeader title={<span>Question {progress.answered + 1}</span>}
+            <CardHeader title={<span>Question {(progress?.answered ?? 0) + 1}</span>}
               subtitle={`${item.tech_name ?? ""} · ${item.concept_name ?? item.concept}`}
               action={
                 <div className="flex flex-wrap gap-1">
@@ -85,12 +99,12 @@ export default function DiagnosticPage() {
               {coding ? (
                 <div className="grid gap-6 lg:grid-cols-2">
                   <div className="min-w-0 space-y-4">
-                  <ProblemSpec spec={item.spec} hiddenTests={item.hidden_tests} />
+                  <ProblemSpec spec={item.spec ?? specOf(item)} hiddenTests={item.hidden_tests} />
                   </div>
                   <section aria-label="Code editor" className="min-w-0 space-y-1 lg:sticky lg:top-4 lg:self-start">
                     <div className="flex items-center justify-between text-xs text-slate-500">
                       <span className="font-semibold uppercase tracking-wide">Your code · {languageName(item.language)}</span>
-                      <button type="button" className="text-brand-700 hover:underline" onClick={() => setCode(item.starter)}>Reset to starter code</button>
+                      <button type="button" className="text-brand-700 hover:underline" onClick={() => setCode(item.starter ?? null)}>Reset to starter code</button>
                     </div>
                     <div className="h-80 overflow-hidden rounded-md border-2 border-slate-300 focus-within:border-brand-500 lg:h-[30rem]" data-testid="diagnostic-editor">
                       <Editor height="100%" language={item.language} value={source} onChange={(v) => setCode(v ?? "")} theme="vs-dark"

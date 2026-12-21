@@ -5,12 +5,13 @@ import { barGap, barProps, ChartFrame, gridProps, legendProps, useSeries, toolti
 import { Card, CardBody, CardHeader, ErrorNote, Skeleton } from "@/components/ui/primitives";
 import { useApi } from "@/lib/auth";
 import { pct } from "@/lib/utils";
+import type { CollegeComparison } from "@/types/monitoring";
 
 const label = { position: "top" as const, style: { fontSize: 11 } };
 
 export default function AcademicPage() {
   const series = useSeries();
-  const rows = useApi<any[]>("/api/manager/colleges/compare");
+  const rows = useApi<CollegeComparison[]>("/api/manager/colleges/compare");
   const data = rows.data ?? [];
   return (
     <div>

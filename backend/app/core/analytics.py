@@ -6,7 +6,7 @@ from collections import Counter, defaultdict
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.core import access
+from app.core import access, activity
 from app.core.profiling import latest_verified
 from app.db.models import (College, Concept, ConceptMastery, Escalation, Evidence, Project, ProjectRequirement,
                            Roadmap, RoadmapItem, Technology, User)
@@ -55,7 +55,12 @@ def student_summary(db: Session, s: User) -> dict:
             "mastered_concepts": sum(m.state == "mastered" for m in masteries), "weak_concepts": weak,
             "verified": [{"technology_id": t, "level": v.level} for t, v in verified.items() if v.met],
             "roadmap_progress": _roadmap_progress(db, s.id), "open_escalations": open_esc or 0,
-            "needs_guidance": bool(open_esc) or weak >= 3, "is_synthetic": s.is_synthetic}
+            "needs_guidance": bool(open_esc) or weak >= 3, "is_synthetic": s.is_synthetic,
+            "last_login": _iso(activity.times(db, s.id)[0])}
+
+
+def _iso(t) -> str | None:
+    return t.isoformat() + "Z" if t else None
 
 
 def college(db: Session, viewer: User, college_id: int) -> dict:

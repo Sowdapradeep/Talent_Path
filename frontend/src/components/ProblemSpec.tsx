@@ -49,7 +49,7 @@ export function ProblemSpec({ spec, hiddenTests = 0, showTitle = true }: { spec:
               <div><div className="mb-1 text-slate-500">Input</div><pre tabIndex={0} className={PRE}>{ex.input}</pre></div>
               <div><div className="mb-1 text-slate-500">Output</div><pre tabIndex={0} className={PRE}>{ex.output}</pre></div>
             </div>
-            <p className="text-sm text-slate-700"><span className="font-semibold">Explanation: </span>{ex.explanation}</p>
+            {ex.explanation && <p className="text-sm text-slate-700"><span className="font-semibold">Explanation: </span>{ex.explanation}</p>}
           </div>
         ))}
         {hiddenTests > 0 && (
@@ -57,22 +57,23 @@ export function ProblemSpec({ spec, hiddenTests = 0, showTitle = true }: { spec:
         )}
       </section>
 
+      {/* every section is filled for assessment questions; a diagnostic question can leave some empty */}
       <div className="grid gap-3 sm:grid-cols-2">
-        <section aria-label="Constraints">
+        {spec.constraints.length > 0 && <section aria-label="Constraints">
           <h4 className={H}>Constraints</h4>
           <ul className="list-disc space-y-0.5 pl-5 text-sm text-slate-700">{spec.constraints.map((c) => <li key={c}>{c}</li>)}</ul>
-        </section>
-        <section aria-label="Edge cases">
+        </section>}
+        {spec.edge_cases.length > 0 && <section aria-label="Edge cases">
           <h4 className={H}>Edge cases</h4>
           <ul className="list-disc space-y-0.5 pl-5 text-sm text-slate-700">{spec.edge_cases.map((c) => <li key={c}>{c}</li>)}</ul>
-        </section>
+        </section>}
       </div>
 
-      <section aria-label="Follow-up" className="rounded-md bg-slate-50 p-3">
+      {spec.follow_up && <section aria-label="Follow-up" className="rounded-md bg-slate-50 p-3">
         <h4 className={H}>Follow-up</h4>
         <p className="text-sm text-slate-700">{spec.follow_up}</p>
         <p className="mt-1 text-xs text-slate-500">Optional: think about it once your solution works. It isn't marked.</p>
-      </section>
+      </section>}
     </div>
   );
 }

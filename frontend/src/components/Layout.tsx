@@ -12,6 +12,7 @@ import { useTheme, type ThemeChoice } from "@/lib/theme";
 import { agentName, describeEvent } from "@/lib/topics";
 import { cn } from "@/lib/utils";
 import { homePath } from "@/lib/home";
+import type { Goal } from "@/types/learning";
 
 interface Notice { id: string; topic: string; payload: Record<string, unknown>; source: string; read?: boolean }
 
@@ -102,7 +103,8 @@ function modesFor(user: User): Mode[] {
         id: "helpdesk", label: "Help desk", home: "/queries", icon: LifeBuoy, prefixes: ["/queries"],
         items: [{ to: "/queries", label: "Queries", icon: MessageCircleQuestion }]
       },
-      { id: "reach", label: "Messages & follow-up", home: "/follow-up", icon: Send, prefixes: REACH_PREFIXES, items: REACH_OUT },
+      { id: "reach", label: "Messages & follow-up", home: "/follow-up", icon: Send, prefixes: ["/messages", ...REACH_PREFIXES],
+        items: [{ to: "/messages", label: "Messages", icon: Inbox, end: true, badge: "messages" }, ...REACH_OUT] },
       {
         id: "agents", label: "Agent activity", home: "/activity", icon: Bot, prefixes: ["/activity"],
         items: [{ to: "/activity", label: "Agent activity", icon: Bot }]
@@ -166,8 +168,9 @@ export function Layout() {
   const notes = useNotifications();
   const theme = useTheme();
   const learner = !!user && user.role !== "admin" && user.role !== "tester";
-  const goals = useApi<any[]>(learner ? "/api/goals" : null, [location.pathname]);
-  const unreadMessages = useApi<{ unread: number }>(learner ? "/api/messages/unread" : null, [location.pathname]);
+  const goals = useApi<Goal[]>(learner ? "/api/goals" : null, [location.pathname]);
+  // Everyone with a Messages inbox (all but testers): announcements plus conversations.
+  const unreadMessages = useApi<{ unread: number }>(user && user.role !== "tester" ? "/api/messages/unread" : null, [location.pathname]);
   const unread = user?.message_alerts === false ? 0 : unreadMessages.data?.unread ?? 0;
   const [drawer, setDrawer] = useState(false);
   const [bell, setBell] = useState(false);
@@ -176,7 +179,13 @@ export function Layout() {
 
   // In a Studio topic the sidebar folds to an icon rail so the workspace gets the width; it can be opened for this visit.
   const [peek, setPeek] = useState(false);
-  useEffect(() => { setDrawer(false); setBell(false); setPeek(false); }, [location.pathname, location.search]);
+  // a new page closes the drawer, the bell list and the opened rail (adjusted during render, not in an effect)
+  const route = location.pathname + location.search;
+  const [shownRoute, setShownRoute] = useState(route);
+  if (shownRoute !== route) {
+    setShownRoute(route);
+    setDrawer(false); setBell(false); setPeek(false);
+  }
   useEffect(() => { localStorage.setItem("talentpath.sidebar", collapsed ? "collapsed" : "open"); }, [collapsed]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -215,7 +224,7 @@ export function Layout() {
     if (p === "/start") return path === p && !location.search.includes("tab=");
     return item.end ? path === p : path === p || path.startsWith(`${p}/`);
   };
-  const goalList: any[] = goals.data ?? [];
+  const goalList = goals.data ?? [];
   const goalLabel = goalList.length ? goalList.map((g) => g.label).join(", ") : null;
   const ThemeIcon = THEME_ICON[theme.choice];
   const signOut = () => { logout(); navigate("/login"); };
@@ -346,7 +355,7 @@ export function Layout() {
         )}
       </button>
       {bell && (
-        <div className={cn("absolute z-50 w-80 max-w-[calc(100vw-1.5rem)] rounded-lg border border-slate-200 bg-surface shadow-lg", popover)}>
+        <div data-testid="notification-list" className={cn("absolute z-50 w-80 max-w-[calc(100vw-1.5rem)] rounded-lg border border-slate-200 bg-surface shadow-lg", popover)}>
           <div className="flex items-center justify-between border-b border-slate-100 px-4 py-2.5 text-sm">
             <span className="font-semibold">Agent notifications</span>
             {user?.role === "admin" && <Link to="/activity" className="text-xs text-brand-600 hover:underline">All activity</Link>}

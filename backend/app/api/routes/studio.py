@@ -1,7 +1,7 @@
 """Interactive AI Learning Studio (Learning Mode)."""
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -93,9 +93,14 @@ class StartIn(BaseModel):
 
 
 @router.get("/tutor/notes")
-def tutor_notes(concept_id: str | None = None, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    """Download the topics discussed with the tutor (one topic, or all of them) as a printable HTML document."""
-    return notes_export.tutor_notes(db, user, concept_id)
+def tutor_notes(concept_id: str, scope: str = "topic", user: User = Depends(current_user),
+                db: Session = Depends(get_db)):
+    """Download notes as a PDF: this topic, or (scope=subject) every topic of its technology, each with the
+    lesson and the learner's own questions to the tutor."""
+    out = notes_export.notes_pdf(db, user, concept_id, scope)
+    return Response(out["pdf"], media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="{out["filename"]}"',
+                             "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"})
 
 
 @router.post("/tutor/start")

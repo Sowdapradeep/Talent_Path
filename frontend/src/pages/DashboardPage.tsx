@@ -8,6 +8,8 @@ import { Badge, Card, CardBody, CardHeader, Empty, ErrorNote, Progress, Skeleton
 import { levelName } from "@/lib/api";
 import { useApi, useAuth } from "@/lib/auth";
 import { pct } from "@/lib/utils";
+import type { Goal, Roadmap } from "@/types/learning";
+import type { PersonalAnalytics } from "@/types/profile";
 
 const STATES = [
   { key: "mastered", label: "Mastered", color: STATUS.good },
@@ -17,10 +19,10 @@ const STATES = [
 
 export default function DashboardPage() {
   const { user } = useAuth();
-  const goal = useApi<any>("/api/goals/active");
-  const roadmap = useApi<any>(goal.data ? "/api/roadmap" : null, [goal.data?.id]);
-  const analytics = useApi<any>("/api/analytics/me");
-  const next = roadmap.data?.items.find((i: any) => i.status !== "done");
+  const goal = useApi<Goal>("/api/goals/active");
+  const roadmap = useApi<Roadmap>(goal.data ? "/api/roadmap" : null, [goal.data?.id]);
+  const analytics = useApi<PersonalAnalytics>("/api/analytics/me");
+  const next = roadmap.data?.items.find((i) => i.status !== "done");
   const a = analytics.data;
   const firstLoad = analytics.loading && !a;
   const hasGoal = goal.data != null;
@@ -35,13 +37,13 @@ export default function DashboardPage() {
                 hint={roadmap.data ? `${roadmap.data.progress.done} of ${roadmap.data.progress.total} items` : "No roadmap yet"} />
           <Stat label="Mastered concepts" icon={<CheckCircle2 size={16} />} loading={firstLoad} value={a?.concept_states?.mastered ?? 0} />
           <Stat label="Weak concepts" icon={<TriangleAlert size={16} />} loading={firstLoad} value={a?.weak_concepts?.length ?? 0} hint="Detected from evidence" />
-          <Stat label="Verified technologies" icon={<ShieldCheck size={16} />} loading={firstLoad} value={a?.verified?.filter((v: any) => v.met).length ?? 0} />
+          <Stat label="Verified technologies" icon={<ShieldCheck size={16} />} loading={firstLoad} value={a?.verified?.filter((v) => v.met).length ?? 0} />
         </div>
 
         <div className="grid gap-6 lg:grid-cols-3">
           <Card className="lg:col-span-2">
             <CardHeader title="Continue learning"
-              subtitle={hasGoal ? `Goal: ${goal.data.label ?? goal.data.role_id ?? goal.data.technology_ids.join(", ")} · ${({ role: "career role", technology: "technology stack", recommendation: "AI recommendation" } as Record<string, string>)[goal.data.entry_option] ?? goal.data.entry_option}` : undefined} />
+              subtitle={goal.data ? `Goal: ${goal.data.label ?? goal.data.role_id ?? goal.data.technology_ids.join(", ")} · ${({ role: "career role", technology: "technology stack", recommendation: "AI recommendation" } as Record<string, string>)[goal.data.entry_option] ?? goal.data.entry_option}` : undefined} />
             <CardBody>
               {goal.loading && !goal.data && <Skeleton className="h-24" />}
               {!goal.loading && !hasGoal && (
@@ -101,11 +103,11 @@ export default function DashboardPage() {
           </Card>
         </div>
 
-        {a?.verified?.length > 0 && (
+        {a && a.verified.length > 0 && (
           <Card>
             <CardHeader title="Verified competencies" action={<Link to="/skills" className="text-sm text-brand-600 hover:underline">Full profile</Link>} />
             <CardBody className="flex flex-wrap gap-2">
-              {a.verified.map((v: any) => (
+              {a.verified.map((v) => (
                 <Badge key={v.technology_id} tone={v.met ? "green" : "amber"}>
                   {v.technology_id}: {v.met ? `L${v.level} ${levelName[v.level]}` : "not yet verified"}
                 </Badge>
@@ -151,7 +153,7 @@ function ActivityChart({ rows }: { rows: { date: string; events: number }[] }) {
     const d = new Date();
     d.setDate(d.getDate() - (13 - i));
     const key = d.toISOString().slice(0, 10);
-    return { date: key, label: d.toLocaleDateString(undefined, { day: "numeric", month: "short" }), events: byDay.get(key) ?? 0 };
+    return { date: key, label: d.toLocaleDateString("en-IN", { day: "numeric", month: "short" }), events: byDay.get(key) ?? 0 };
   });
   const total = days.reduce((s, d) => s + d.events, 0);
   return (

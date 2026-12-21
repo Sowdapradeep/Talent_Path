@@ -9,6 +9,7 @@ import { Badge, Card, CardBody, CardHeader, Empty, ErrorNote, Progress, Skeleton
 import { api } from "@/lib/api";
 import { useApi } from "@/lib/auth";
 import { cn, pct } from "@/lib/utils";
+import type { GapAnalysis, Roadmap, RoadmapItem } from "@/types/learning";
 
 const KIND_TONE: Record<string, "blue" | "amber" | "violet" | "green" | "slate"> = {
   learn: "blue", remediation: "amber", assessment: "violet", viva: "violet", checkpoint: "green",
@@ -25,16 +26,8 @@ function goalTab(g: Goal) {
   );
 }
 
-type Item = {
-  id: number; position: number; phase: string; kind: string; concept_id: string | null; technology_id: string | null;
-  title: string; est_hours: number; date: string; week: number; status: string; reason: string;
-  section?: number | null; locked?: boolean;
-};
-type Road = {
-  id: number; goal_id: number; goal: { id: number; label: string; entry_option: string }; version: number;
-  start_date: string; daily_hours: number; deadline: string | null; notes: string[];
-  progress: { done: number; total: number; ratio: number }; slip_days: number; items: Item[];
-};
+type Item = RoadmapItem;
+type Road = Roadmap;
 type Goal = { id: number; label: string; entry_option: string; diagnostic: { session_id: number; status: string } | null };
 type Roadmaps = { roadmaps: Road[]; daily_hours: number; overall: { done: number; total: number; ratio: number } };
 
@@ -164,7 +157,7 @@ function Overall({ goals, byGoal, overall, open }: { goals: Goal[]; byGoal: Map<
 function GoalRoadmap({ goal, road, onChange, onStopped }: { goal: Goal; road: Road | null; onChange: () => Promise<void>; onStopped: () => void }) {
   const toast = useToast();
   const navigate = useNavigate();
-  const gaps = useApi<any>(`/api/goals/${goal.id}/gaps`, [goal.id]);
+  const gaps = useApi<GapAnalysis>(`/api/goals/${goal.id}/gaps`, [goal.id]);
   const [busyItem, setBusyItem] = useState<number | null>(null);
   const [replanning, setReplanning] = useState(false);
   const [confirmStop, setConfirmStop] = useState(false);
@@ -296,7 +289,7 @@ function GoalRoadmap({ goal, road, onChange, onStopped }: { goal: Goal; road: Ro
           <CardBody className="space-y-3">
             <ErrorNote error={gaps.error} onRetry={gaps.reload} />
             {gaps.loading && !gaps.data && [0, 1].map((k) => <Skeleton key={k} className="h-8" />)}
-            {gaps.data?.technologies.map((t: any) => (
+            {gaps.data?.technologies.map((t) => (
               <div key={t.technology_id}>
                 <div className="mb-1 flex justify-between text-sm">
                   <span>{t.name} <span className="text-slate-500">· needs L{t.required_level}</span></span>
@@ -311,7 +304,7 @@ function GoalRoadmap({ goal, road, onChange, onStopped }: { goal: Goal; road: Ro
           <CardHeader title="Concept gaps" subtitle="What you will be taught, and why" />
           <CardBody className="max-h-96 space-y-3 overflow-auto text-sm">
             {gaps.data?.concept_gaps.length === 0 && <div className="text-slate-500">No concept gaps left.</div>}
-            {gaps.data?.concept_gaps.map((c: any) => (
+            {gaps.data?.concept_gaps.map((c) => (
               <div key={c.concept_id}>
                 <div className="font-medium">{c.name}</div>
                 <div className="text-xs text-slate-500">{c.reason}{c.is_prerequisite_outside_goal ? " · missing prerequisite" : ""}</div>

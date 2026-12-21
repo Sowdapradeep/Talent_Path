@@ -10,6 +10,8 @@ import { api } from "@/lib/api";
 import { useApi, useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 import * as v from "@/lib/validate";
+import type { Catalog } from "@/types/catalog";
+import type { CreatedGoal, Goal, Recommendations } from "@/types/learning";
 
 type Option = "role" | "technology" | "recommendation";
 type StartBody = { entry_option: Option; role_id?: string; technology_ids?: string[]; knows_it?: boolean };
@@ -40,7 +42,7 @@ const cardsSkeleton = <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
 export default function StartLearningPage() {
   const navigate = useNavigate();
   const { user, refresh } = useAuth();
-  const catalog = useApi<any>("/api/catalog");
+  const catalog = useApi<Catalog>("/api/catalog");
   const [params, setParams] = useSearchParams();
   const tab = params.get("tab");
   const option: Option = tab === "technology" || tab === "recommendation" ? tab : "role";
@@ -48,9 +50,14 @@ export default function StartLearningPage() {
   const focus = params.get("focus");
   const [techs, setTechs] = useState<string[]>(() => (tab === "technology" && focus ? [focus] : []));
   // Search can deep-link to a role or technology: bring it into view.
+  const picked = focus && catalog.data && option === "technology" ? focus : null;
+  const [addedFocus, setAddedFocus] = useState<string | null>(null);
+  if (picked && picked !== addedFocus) {
+    setAddedFocus(picked);
+    setTechs((s) => (s.includes(picked) ? s : [...s, picked]));
+  }
   useEffect(() => {
     if (!focus || !catalog.data) return;
-    if (option === "technology") setTechs((s) => (s.includes(focus) ? s : [...s, focus]));
     document.getElementById(`opt-${focus}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
   }, [focus, option, catalog.data]);
   const [error, setError] = useState<unknown>(null);
@@ -60,13 +67,13 @@ export default function StartLearningPage() {
   const query = queries[option];
   const setQuery = (q: string) => setQueries((s) => ({ ...s, [option]: q }));
   const [category, setCategory] = useState<string | null>(null);
-  const techName = (id: string) => catalog.data?.technologies.find((t: any) => t.id === id)?.name ?? id;
+  const techName = (id: string) => catalog.data?.technologies.find((t) => t.id === id)?.name ?? id;
 
   const toast = useToast();
   // Before a goal starts, ask whether the learner already knows it: only "I know it" runs the diagnostic.
   const [asking, setAsking] = useState<{ body: StartBody; key: string; label: string } | null>(null);
   const ask = (body: StartBody, key: string, label: string) => setAsking({ body, key, label });
-  const labelFor = (b: StartBody) => (b.role_id ? catalog.data?.roles.find((r: any) => r.id === b.role_id)?.name ?? b.role_id
+  const labelFor = (b: StartBody) => (b.role_id ? catalog.data?.roles.find((r) => r.id === b.role_id)?.name ?? b.role_id
     : (b.technology_ids ?? []).map(techName).join(", "));
   // A stack or role that is not listed: the AI creates it (yours at once, everyone's after an administrator approves it).
   const created = async (out: CreatedItem) => {
@@ -86,9 +93,9 @@ export default function StartLearningPage() {
     setError(null);
     try {
       // goals run side by side: this adds one next to the goals already in progress
-      const created = await api<any>("/api/goals", { method: "POST", json: body });
+      const created = await api<CreatedGoal>("/api/goals", { method: "POST", json: body });
       // the Assessment Agent prepares the diagnostic on goal.selected
-      const goal = (await api<any[]>("/api/goals")).find((g) => g.id === created.id) ?? created;
+      const goal = (await api<Goal[]>("/api/goals")).find((g) => g.id === created.id) ?? created;
       if (created.existing) toast.success(`You are already learning ${goal.label}.`);
       navigate(goal.diagnostic?.status === "open" ? `/diagnostic/${goal.diagnostic.session_id}` : `/roadmap?goal=${goal.id}`);
     } catch (e) {
@@ -104,7 +111,7 @@ export default function StartLearningPage() {
         onAnswer={(knows) => void start({ ...asking.body, knows_it: knows }, asking.key)} onCancel={() => setAsking(null)} />}
       <div className={pageBody}>
         {user && <AboutYouCard technologies={catalog.data?.technologies ?? []} user={user} onSaved={refresh} />}
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-col gap-3 xl:flex-row xl:flex-wrap xl:items-center">
           <Tabs<Option>
             value={option}
             onChange={setOption}
@@ -114,7 +121,11 @@ export default function StartLearningPage() {
               { id: "recommendation", label: <span className="flex items-center gap-1.5"><Sparkles size={14} /> <span className="sm:hidden">AI pick</span><span className="hidden sm:inline">3 · AI recommendation</span></span> },
             ]}
           />
-          <div className="relative w-full lg:w-80">
+          {/* Not listed? Create it with AI, right beside the tabs (careers and stacks only). */}
+          {option !== "recommendation" && (
+            <div className="min-w-0 xl:min-w-[24rem] xl:flex-1"><CreateWithAI key={option} kind={option} initial={query} onCreated={created} /></div>
+          )}
+          <div className="relative w-full xl:w-72">
             <Search size={15} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-500" aria-hidden />
             <Input type="search" className="pl-8" aria-label={PLACEHOLDER[option]} placeholder={PLACEHOLDER[option]} value={query}
                    onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") setQuery(""); }} />
@@ -125,13 +136,12 @@ export default function StartLearningPage() {
         {option === "role" && (
           <LoadState state={catalog} skeleton={cardsSkeleton}>
             {(c) => {
-              const roles = c.roles.filter((r: any) => matches(query, r.name, r.description, ...Object.keys(r.technologies).map(techName)));
-              const create = <CreateWithAI kind="role" initial={query} onCreated={created} />;
-              if (roles.length === 0) return <div className="space-y-4"><NoMatch query={query} onClear={() => setQuery("")} />{create}</div>;
+              const roles = c.roles.filter((r) => matches(query, r.name, r.description, ...Object.keys(r.technologies).map(techName)));
+              if (roles.length === 0) return <NoMatch query={query} onClear={() => setQuery("")} />;
               return (
               <div className="space-y-4">
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                {roles.map((r: any) => (
+                {roles.map((r) => (
                   <Card key={r.id} id={`opt-${r.id}`} className={cn("flex flex-col transition-shadow hover:shadow-md", focus === r.id && "ring-2 ring-brand-500")}>
                     <CardBody className="flex-1">
                       <div className="flex items-start justify-between gap-2"><div className="font-semibold">{r.name}</div><AiBadge status={r.ai} /></div>
@@ -146,7 +156,6 @@ export default function StartLearningPage() {
                   </Card>
                 ))}
               </div>
-              {create}
               </div>
               );
             }}
@@ -159,10 +168,10 @@ export default function StartLearningPage() {
               <Button disabled={!techs.length || !!busy} loading={busy === "tech"} onClick={() => ask({ entry_option: "technology", technology_ids: techs }, "tech", techs.map(techName).join(", "))}>Start with {techs.length || "…"}</Button>
             } />
             <CardBody>
-              <LoadState state={catalog} skeleton={<Skeleton className="h-20" />}>
+              <LoadState state={catalog} skeleton={cardsSkeleton}>
                 {(c) => {
-                  const categories = [...new Set<string>(c.technologies.map((t: any) => t.category).filter(Boolean))].sort();
-                  const shown = c.technologies.filter((t: any) => (!category || t.category === category) && matches(query, t.name, t.category));
+                  const categories = [...new Set(c.technologies.map((t) => t.category).filter((x): x is string => !!x))].sort();
+                  const shown = c.technologies.filter((t) => (!category || t.category === category) && matches(query, t.name, t.category));
                   return (
                   <div className="space-y-4">
                   <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter by category">
@@ -177,22 +186,42 @@ export default function StartLearningPage() {
                     <div className="text-xs text-slate-500">Selected: {techs.map(techName).join(", ")}</div>
                   )}
                   {shown.length === 0 && <NoMatch query={query || category || ""} onClear={() => { setQuery(""); setCategory(null); }} />}
-                  <div className="flex flex-wrap gap-2" role="group" aria-label="Technologies">
-                    {shown.map((t: any) => {
+                  {/* The same card as a career role; the button toggles, so several stacks can start together. */}
+                  <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" role="group" aria-label="Technologies">
+                    {shown.map((t) => {
                       const on = techs.includes(t.id);
+                      const topics = c.concepts.filter((x) => x.technology_id === t.id);
+                      const hours = Math.round(topics.reduce((h, x) => h + x.est_hours, 0));
                       return (
-                        <button key={t.id} id={`opt-${t.id}`} aria-pressed={on} onClick={() => setTechs((s) => (on ? s.filter((x) => x !== t.id) : [...s, t.id]))}
-                                className={cn("flex items-center gap-1 rounded-full border px-3 py-1.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500",
-                                  on ? "border-brand-500 bg-brand-50 text-brand-700" : "border-slate-300 bg-surface hover:border-slate-400")}>
-                          {on && <Check size={13} aria-hidden />}
-                          {t.name}
-                          {t.practical_verification && <span className="ml-1 text-xs text-emerald-700">● coding verified</span>}
-                          {t.ai && <span className="ml-1 text-xs text-violet-700">✦ AI-created{t.ai === "pending" ? " · in review" : ""}</span>}
-                        </button>
+                        <Card key={t.id} id={`opt-${t.id}`} className={cn("flex flex-col transition-shadow hover:shadow-md", (on || focus === t.id) && "ring-2 ring-brand-500")}>
+                          <CardBody className="flex-1">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="font-semibold">{t.name}</div>
+                              <div className="flex shrink-0 flex-wrap justify-end gap-1">
+                                {t.practical_verification && <Badge tone="green">Coding verified</Badge>}
+                                <AiBadge status={t.ai} />
+                              </div>
+                            </div>
+                            <p className="mt-1 text-sm text-slate-500">
+                              {[t.category, topics.length ? `${topics.length} topic${topics.length === 1 ? "" : "s"}` : null, hours ? `about ${hours} h` : null].filter(Boolean).join(" · ")}
+                            </p>
+                            {topics.length > 0 && (
+                              <div className="mt-3 flex flex-wrap gap-1">
+                                {topics.slice(0, 6).map((x) => <Badge key={x.id}>{x.name}</Badge>)}
+                                {topics.length > 6 && <Badge>+{topics.length - 6} more</Badge>}
+                              </div>
+                            )}
+                          </CardBody>
+                          <div className="border-t border-slate-100 p-3">
+                            <Button className="w-full" variant={on ? "outline" : "default"} aria-pressed={on} disabled={!!busy}
+                                    onClick={() => setTechs((s) => (on ? s.filter((x) => x !== t.id) : [...s, t.id]))}>
+                              {on ? <><Check size={15} aria-hidden /> {t.name} selected</> : `Choose ${t.name}`}
+                            </Button>
+                          </div>
+                        </Card>
                       );
                     })}
                   </div>
-                  <CreateWithAI kind="technology" initial={query} onCreated={created} />
                   </div>
                   );
                 }}
@@ -214,14 +243,14 @@ function matchLabel(score: number) {
 }
 
 function Recommendations({ busy, onPick, query, onClear }: { busy: string | null; onPick: (b: StartBody, key: string) => void; query: string; onClear: () => void }) {
-  const recs = useApi<any>("/api/recommendations");
+  const recs = useApi<Recommendations>("/api/recommendations");
   const [rejected, setRejected] = useState<string[]>([]);
   const column = (i: number) => <div className="space-y-3"><Skeleton className="h-5 w-48" />{[0, 1].map((k) => <Skeleton key={`${i}${k}`} className="h-36 rounded-xl" />)}</div>;
   return (
     <LoadState state={recs} skeleton={<div className="space-y-3"><div className="text-sm text-slate-500">Analysing your knowledge, interests and goals…</div><div className="grid gap-6 lg:grid-cols-2">{column(0)}{column(1)}</div></div>}>
       {(data) => {
-        const techs = data.technologies.filter((t: any) => !rejected.includes(`t:${t.technology_id}`) && matches(query, t.name, ...t.reasons));
-        const roles = data.roles.filter((r: any) => !rejected.includes(`r:${r.role_id}`) && matches(query, r.name, ...r.reasons));
+        const techs = data.technologies.filter((t) => !rejected.includes(`t:${t.technology_id}`) && matches(query, t.name, ...t.reasons));
+        const roles = data.roles.filter((r) => !rejected.includes(`r:${r.role_id}`) && matches(query, r.name, ...r.reasons));
         if (query && techs.length === 0 && roles.length === 0) return <NoMatch query={query} onClear={onClear} />;
         const reject = (key: string) => setRejected((x) => [...x, key]);
         const restore = (prefix: string) => setRejected((x) => x.filter((k) => !k.startsWith(prefix)));
@@ -232,7 +261,7 @@ function Recommendations({ busy, onPick, query, onClear }: { busy: string | null
             <div className="grid items-start gap-6 lg:grid-cols-2">
               <RecColumn title="Recommended technologies" subtitle="Learn one technology or stack" count={techs.length}
                          empty={query ? "No technology matches your search." : data.technologies.length ? <>You declined every technology. <button className="text-brand-600 underline" onClick={() => restore("t:")}>Show them again</button></> : "No technology suggestions yet."}>
-                {techs.map((t: any) => (
+                {techs.map((t) => (
                   <RecCard key={t.technology_id} kind="technology" name={t.name} score={t.score} reasons={t.reasons}
                            meta={`≈ ${t.estimated_hours} h · ${t.estimated_days_at_your_pace} days at your pace`}
                            busy={busy} busyKey={`t:${t.technology_id}`}
@@ -242,7 +271,7 @@ function Recommendations({ busy, onPick, query, onClear }: { busy: string | null
               </RecColumn>
               <RecColumn title="Suggested career roles" subtitle="Work towards a whole role" count={roles.length}
                          empty={query ? "No role matches your search." : data.roles.length ? <>You declined every role. <button className="text-brand-600 underline" onClick={() => restore("r:")}>Show them again</button></> : "No role suggestions yet."}>
-                {roles.map((r: any) => (
+                {roles.map((r) => (
                   <RecCard key={r.role_id} kind="role" name={r.name} score={r.score} reasons={r.reasons}
                            busy={busy} busyKey={`r:${r.role_id}`}
                            onAccept={() => onPick({ entry_option: "recommendation", role_id: r.role_id }, `r:${r.role_id}`)}
@@ -348,7 +377,11 @@ function CreateWithAI({ kind, initial, onCreated }: { kind: "technology" | "role
   const [wish, setWish] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
-  useEffect(() => { if (initial) setWish(initial); }, [initial]);
+  const [seenInitial, setSeenInitial] = useState(initial);
+  if (seenInitial !== initial) {
+    setSeenInitial(initial);
+    if (initial) setWish(initial);
+  }
   const wishErr = v.shown(wish, v.wish(wish));
   const submit = async () => {
     if (wishErr || !wish.trim()) return;
@@ -365,21 +398,24 @@ function CreateWithAI({ kind, initial, onCreated }: { kind: "technology" | "role
     }
   };
   const what = kind === "technology" ? "technology stack" : "career role";
+  const about = `${kind === "technology" ? "The AI writes the topics in learning order, short notes, why each one matters and quiz questions."
+    : "The AI lists the technologies this role needs; any that are missing are created too."} You can start straight away; it is added for everyone after an administrator reviews it.`;
   return (
-    <div className="rounded-xl border border-dashed border-violet-300 bg-violet-50/40 p-4" data-testid={`create-${kind}`}>
-      <div className="flex items-center gap-2 text-sm font-semibold text-slate-900"><WandSparkles size={16} className="text-violet-600" aria-hidden /> Can't find your {what}? Create it with AI</div>
-      <p className="mt-1 text-xs text-slate-600">
-        {kind === "technology" ? "The AI writes the topics in learning order, short notes, why each one matters and quiz questions."
-          : "The AI lists the technologies this role needs; any that are missing are created too."}
-        {" "}You can start straight away; it is added for everyone after an administrator reviews it.
-      </p>
-      <form className="mt-3 flex flex-col gap-2 sm:flex-row" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
-        <Input aria-label={`New ${what}`} value={wish} maxLength={120} disabled={busy}
-          placeholder={kind === "technology" ? "e.g. Svelte, Rust, Snowflake" : "e.g. Site Reliability Engineer"} onChange={(e) => setWish(e.target.value)} />
-        <Button type="submit" loading={busy} disabled={Boolean(wishErr) || !wish.trim()} className="shrink-0"><WandSparkles size={15} aria-hidden /> {busy ? "Creating…" : "Create with AI"}</Button>
+    <div data-testid={`create-${kind}`}>
+      <form className="flex items-center gap-2 rounded-lg border border-dashed border-violet-300 bg-violet-50/40 py-1 pl-3 pr-1"
+            title={about} onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+        <WandSparkles size={16} className="shrink-0 text-violet-600" aria-hidden />
+        <span className="sr-only">Can't find your {what}? Create it with AI. {about}</span>
+        <input aria-label={`New ${what}`} value={wish} maxLength={120} disabled={busy}
+          className="h-8 min-w-[8rem] flex-1 bg-transparent text-sm outline-none placeholder:text-slate-500"
+          placeholder={kind === "technology" ? "Not listed? Create a stack with AI, e.g. Svelte" : "Not listed? Create a role with AI, e.g. SRE"}
+          onChange={(e) => setWish(e.target.value)} />
+        <Button type="submit" size="sm" loading={busy} disabled={Boolean(wishErr) || !wish.trim()} className="shrink-0">
+          <WandSparkles size={14} aria-hidden /> {busy ? "Creating…" : "Create with AI"}
+        </Button>
       </form>
-      {wishErr && <p role="alert" className="mt-2 text-xs font-medium text-red-600 dark:text-red-400">{wishErr}</p>}
-      {busy && <p className="mt-2 text-xs text-slate-500">The AI is writing it. This can take up to a minute.</p>}
+      {wishErr && <p role="alert" className="mt-1 text-xs font-medium text-red-600 dark:text-red-400">{wishErr}</p>}
+      {busy && <p className="mt-1 text-xs text-slate-500">The AI is writing it. This can take up to a minute.</p>}
       <ErrorNote error={error} />
     </div>
   );

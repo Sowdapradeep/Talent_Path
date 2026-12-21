@@ -7,6 +7,10 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
+    "lint": "eslint src e2e qa *.config.ts",
+    "test": "vitest run",
+    "format": "prettier --write src e2e qa",
+    "format:check": "prettier --check src e2e qa",
     "preview": "vite preview",
     "test:e2e": "playwright test",
     "test:qa": "playwright test -c playwright.qa.config.ts"
@@ -26,14 +30,22 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
+    "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.49.0",
     "@tailwindcss/vite": "^4.0.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^4.3.4",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.8",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.3",
     "tailwindcss": "^4.0.0",
     "typescript": "~5.7.2",
-    "vite": "^6.0.0"
+    "typescript-eslint": "^8.76.0",
+    "vite": "^6.0.0",
+    "vitest": "^5.1.2"
   },
   "overrides": {
     "dompurify": "^3.5.1"

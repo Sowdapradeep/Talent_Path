@@ -198,3 +198,19 @@ def test_project_demand_counts_only_the_managers_own_projects(client, db, as_use
     assert mine.get("sql", 0) == before.get("sql", 0) + 1
     own_projects = db.scalars(select(Project).where(Project.manager_id == own.id)).all()
     assert sum(1 for _ in own_projects) == len(client.get("/api/manager/projects", headers=h).json())
+
+
+# ---------- last sign-in on lists ----------
+
+def test_student_lists_show_last_sign_in(client, as_user):
+    from app.seed import DEMO_PASSWORD
+    r = client.post("/api/auth/login", json={"email": "student@demo.talentpath.dev", "password": DEMO_PASSWORD})
+    assert r.status_code == 200, r.text
+    mentor = as_user("mentor@demo.talentpath.dev")
+    students = {s["name"]: s for s in client.get("/api/college/students", headers=mentor).json()}
+    signed_in = [s for s in students.values() if s["last_login"]]
+    assert signed_in and all(s["last_login"].endswith("Z") for s in signed_in)
+    people = client.get("/api/people", headers=mentor).json()
+    me = next(p for p in people if p["email"] == "student@demo.talentpath.dev")
+    assert me["last_login"] and me["last_login"].endswith("Z")
+    assert all("last_login" in p for p in people)

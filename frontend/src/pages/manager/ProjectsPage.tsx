@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Briefcase, MapPin, Plus, Trash2, Users } from "lucide-react";
 import { PageHeader } from "@/components/Layout";
 import { useToast } from "@/components/toast";
@@ -7,11 +7,13 @@ import { Badge, Card, CardBody, CardHeader, Empty, ErrorNote, Field, Input, Load
 import { api } from "@/lib/api";
 import { useApi } from "@/lib/auth";
 import { cn } from "@/lib/utils";
+import type { Catalog } from "@/types/catalog";
+import type { Candidates, Project } from "@/types/monitoring";
 import * as v from "@/lib/validate";
 
 export default function ProjectsPage() {
-  const projects = useApi<any[]>("/api/manager/projects");
-  const catalog = useApi<any>("/api/catalog");
+  const projects = useApi<Project[]>("/api/manager/projects");
+  const catalog = useApi<Catalog>("/api/catalog");
   const [active, setActive] = useState<number | null>(null);
   const current = active ?? projects.data?.[0]?.id ?? null;
   return (
@@ -50,7 +52,7 @@ export default function ProjectsPage() {
   );
 }
 
-function NewProject({ catalog, onCreated }: { catalog: any; onCreated: (id: number) => void }) {
+function NewProject({ catalog, onCreated }: { catalog: Catalog | null; onCreated: (id: number) => void }) {
   const toast = useToast();
   // number boxes are kept as typed, so clearing one leaves it empty instead of showing 0
   const blank: { name: string; start_date: string; duration_weeks: number | ""; location: string; headcount: number | "" } =
@@ -59,7 +61,7 @@ function NewProject({ catalog, onCreated }: { catalog: any; onCreated: (id: numb
   const [reqs, setReqs] = useState<{ technology_id: string; required_level: number }[]>([{ technology_id: "python", required_level: 2 }]);
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
-  const techs: any[] = catalog?.technologies ?? [];
+  const techs = catalog?.technologies ?? [];
   const unused = techs.find((t) => !reqs.some((r) => r.technology_id === t.id));
   const duplicate = new Set(reqs.map((r) => r.technology_id)).size !== reqs.length;
   const errs = {
@@ -70,14 +72,18 @@ function NewProject({ catalog, onCreated }: { catalog: any; onCreated: (id: numb
     headcount: form.headcount === "" ? null : wholeIn(form.headcount, 1, 100, "Headcount is 1 to 100 people"),
   };
   // an old server error no longer applies once the form changes
-  useEffect(() => { setError(null); }, [form, reqs]);
+  const [checked, setChecked] = useState({ form, reqs });
+  if (checked.form !== form || checked.reqs !== reqs) {
+    setChecked({ form, reqs });
+    setError(null);
+  }
   const valid = !Object.values(errs).some(Boolean) && form.name.trim().length >= 2 && form.start_date && form.duration_weeks !== "" && form.duration_weeks >= 1 && form.headcount !== "" && form.headcount >= 1 && reqs.length > 0 && !duplicate;
 
   const create = async () => {
     setBusy(true);
     setError(null);
     try {
-      const p = await api<any>("/api/manager/projects", { method: "POST", json: { ...form, requirements: reqs } });
+      const p = await api<Project>("/api/manager/projects", { method: "POST", json: { ...form, requirements: reqs } });
       toast.success(`Created ${p.name ?? form.name}; candidates ranked`);
       setForm(blank);
       onCreated(p.id);
@@ -129,7 +135,7 @@ function NewProject({ catalog, onCreated }: { catalog: any; onCreated: (id: numb
 
 function Candidates({ projectId }: { projectId: number }) {
   const toast = useToast();
-  const data = useApi<any>(`/api/manager/projects/${projectId}/candidates`, [projectId]);
+  const data = useApi<Candidates>(`/api/manager/projects/${projectId}/candidates`, [projectId]);
   const [picked, setPicked] = useState<number[]>([]);
   const [saving, setSaving] = useState(false);
   const save = async () => {
@@ -148,9 +154,9 @@ function Candidates({ projectId }: { projectId: number }) {
               <Button disabled={!picked.length} loading={saving} onClick={save}>Select {picked.length || ""}</Button>
             } />
             <CardBody className="space-y-3">
-              <div className="flex flex-wrap gap-1 text-xs">{d.project.requirements.map((r: any) => <Badge key={r.technology_id} tone="blue">{r.technology_id} ≥ L{r.required_level}</Badge>)}</div>
+              <div className="flex flex-wrap gap-1 text-xs">{d.project.requirements.map((r) => <Badge key={r.technology_id} tone="blue">{r.technology_id} ≥ L{r.required_level}</Badge>)}</div>
               {d.candidates.length === 0 && <Empty>No associates to rank yet.</Empty>}
-              {d.candidates.map((c: any, rank: number) => (
+              {d.candidates.map((c, rank) => (
                 <div key={c.user_id} className={cn("rounded-lg border p-4 transition-colors", selected.includes(c.user_id) ? "border-emerald-400 bg-emerald-50/30" : picked.includes(c.user_id) ? "border-brand-400" : "border-slate-200")}>
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <label className="flex cursor-pointer items-center gap-2 font-medium">
@@ -167,7 +173,7 @@ function Candidates({ projectId }: { projectId: number }) {
                     </div>
                   </div>
                   <div className="mt-3 grid gap-2 text-xs sm:grid-cols-2 xl:grid-cols-3">
-                    {c.requirements.map((r: any) => (
+                    {c.requirements.map((r) => (
                       <div key={r.technology_id} className={cn("rounded-md px-2.5 py-1.5", r.met ? "bg-emerald-50" : "bg-amber-50")}>
                         <b>{r.technology_id}</b>: verified L{r.verified_level} / need L{r.required_level}
                         {r.claimed_level_unverified > r.verified_level && <div className="text-slate-500">claims L{r.claimed_level_unverified} (unverified)</div>}

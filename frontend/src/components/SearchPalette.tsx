@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { BookOpen, Briefcase, Code2, CornerDownLeft, Search } from "lucide-react";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import type { Catalog, CatalogGraph } from "@/types/catalog";
 
 export interface SearchTarget { label: string; hint: string; to: string; kind: "page" | "role" | "technology" | "topic" }
 
@@ -11,16 +12,16 @@ let catalogCache: SearchTarget[] | null = null;
 
 async function loadCatalog(): Promise<SearchTarget[]> {
   if (catalogCache) return catalogCache;
-  const [cat, graph] = await Promise.all([api<any>("/api/catalog"), api<any>("/api/catalog/graph")]);
-  const techName: Record<string, string> = Object.fromEntries(cat.technologies.map((t: any) => [t.id, t.name]));
+  const [cat, graph] = await Promise.all([api<Catalog>("/api/catalog"), api<CatalogGraph>("/api/catalog/graph")]);
+  const techName: Record<string, string> = Object.fromEntries(cat.technologies.map((t) => [t.id, t.name]));
   catalogCache = [
-    ...cat.roles.map((r: any) => ({ label: r.name, hint: "Career role", to: `/start?tab=role&focus=${r.id}`, kind: "role" as const })),
-    ...cat.technologies.map((t: any) => ({ label: t.name, hint: `Technology · ${t.category ?? ""}`, to: `/start?tab=technology&focus=${t.id}`, kind: "technology" as const })),
+    ...cat.roles.map((r) => ({ label: r.name, hint: "Career role", to: `/start?tab=role&focus=${r.id}`, kind: "role" as const })),
+    ...cat.technologies.map((t) => ({ label: t.name, hint: `Technology · ${t.category ?? ""}`, to: `/start?tab=technology&focus=${t.id}`, kind: "technology" as const })),
     ...graph.nodes
-      .filter((n: any) => String(n.id).startsWith("concept:"))
-      .map((n: any) => {
+      .filter((n) => String(n.id).startsWith("concept:"))
+      .map((n) => {
         const id = String(n.id).slice("concept:".length);
-        return { label: n.name ?? id, hint: `Topic · ${techName[n.tech] ?? n.tech}`, to: `/studio/${id}`, kind: "topic" as const };
+        return { label: n.name ?? id, hint: `Topic · ${(n.tech && techName[n.tech]) ?? n.tech ?? ""}`, to: `/studio/${id}`, kind: "topic" as const };
       }),
   ];
   return catalogCache;
@@ -38,10 +39,15 @@ export function SearchPalette({ open, onClose, pages, learning = true }: {
   const [active, setActive] = useState(0);
   const input = useRef<HTMLInputElement>(null);
 
+  // every opening starts with an empty search (adjusted during render, not in an effect)
+  const [wasOpen, setWasOpen] = useState(open);
+  if (wasOpen !== open) {
+    setWasOpen(open);
+    if (open) { setQ(""); setActive(0); }
+  }
+
   useEffect(() => {
     if (!open) return;
-    setQ("");
-    setActive(0);
     requestAnimationFrame(() => input.current?.focus());
     if (!learning) return;
     void loadCatalog().then(setCatalog).catch(() => setCatalog([]));

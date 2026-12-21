@@ -2,11 +2,12 @@ import { useParams } from "react-router-dom";
 import { PageHeader, pageBody } from "@/components/Layout";
 import { LoadState } from "@/components/ui/primitives";
 import { useApi } from "@/lib/auth";
+import type { LearnerDetail } from "@/types/monitoring";
 import { SkillProfileView } from "./ProfilePage";
 
 export default function StudentDetailPage() {
   const { id } = useParams();
-  const data = useApi<any>(`/api/college/students/${id}`, [id]);
+  const data = useApi<LearnerDetail>(`/api/college/students/${id}`, [id]);
   const s = data.data?.summary;
   return (
     <div>

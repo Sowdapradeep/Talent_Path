@@ -1,66 +1,20 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Inbox, Mail, Send } from "lucide-react";
+import { Mail, Send } from "lucide-react";
 import { PageHeader, pageBody } from "@/components/Layout";
 import { Button } from "@/components/ui/button";
 import { Badge, Card, CardBody, CardHeader, Empty, ErrorNote, Field, Input, PageSkeleton, Textarea } from "@/components/ui/primitives";
 import { useToast } from "@/components/toast";
 import { api } from "@/lib/api";
 import { useApi } from "@/lib/auth";
+import { formatDateTime } from "@/lib/dates";
 
-type Received = { id: number; kind: "message" | "nudge"; subject: string; body: string; sent_at: string; read: boolean;
-  from: { id: number; name: string; role: string } };
 type Sent = { id: number; kind: "message" | "nudge"; subject: string; body: string; emailed: boolean; sent_at: string;
   recipients: number; read: number; to: string[] };
 type Person = { id: number; name: string; email: string; role: string; college_id: number | null };
 
 const ROLE = { admin: "Administrator", manager: "Manager", mentor: "Mentor", associate: "Associate", student: "Student", tester: "Tester" } as Record<string, string>;
-const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
-
-/** Everyone: messages from their mentor, manager or the administrators. */
-export default function MessagesPage() {
-  const { data, error, loading, reload, setData } = useApi<Received[]>("/api/messages/inbox");
-  const [open, setOpen] = useState<number | null>(null);
-  const toggle = async (m: Received) => {
-    setOpen(open === m.id ? null : m.id);
-    if (!m.read) {
-      setData((prev) => prev?.map((x) => (x.id === m.id ? { ...x, read: true } : x)) ?? prev);
-      try { await api(`/api/messages/${m.id}/read`, { method: "POST" }); } catch { /* read state is cosmetic */ }
-    }
-  };
-  return (
-    <>
-      <PageHeader title="Messages" subtitle="Reminders and announcements from your mentor, manager or the TalentPath administrators." />
-      <div className={pageBody}>
-        {loading && !data ? <PageSkeleton rows={3} /> : error ? <ErrorNote error={error} onRetry={() => void reload()} /> : !data?.length ? (
-          <Empty icon={<Inbox size={28} />}>No messages yet. When your mentor or manager writes to you, it appears here and in your email.</Empty>
-        ) : (
-          <Card>
-            <ul className="divide-y divide-slate-100" data-testid="inbox">
-              {data.map((m) => (
-                <li key={m.id}>
-                  <button type="button" onClick={() => void toggle(m)} aria-expanded={open === m.id}
-                    className="flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
-                    <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${m.read ? "bg-transparent" : "bg-brand-600"}`} aria-hidden />
-                    <span className="min-w-0 flex-1">
-                      <span className="flex flex-wrap items-center gap-2">
-                        <span className={`truncate ${m.read ? "text-slate-700" : "font-semibold text-slate-900"}`}>{m.subject}</span>
-                        {m.kind === "nudge" && <Badge tone="amber">Reminder</Badge>}
-                        {!m.read && <span className="sr-only">unread</span>}
-                      </span>
-                      <span className="block text-xs text-slate-500">{m.from.name} · {ROLE[m.from.role] ?? "TalentPath"} · {when(m.sent_at)}</span>
-                      {open === m.id && <span className="mt-2 block whitespace-pre-line text-sm text-slate-700">{m.body}</span>}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </Card>
-        )}
-      </div>
-    </>
-  );
-}
+const when = (iso: string) => formatDateTime(iso);
 
 /** Administrators, managers and mentors: write to everyone they manage, or to chosen people. */
 export function SendMessagePage() {
@@ -74,13 +28,18 @@ export function SendMessagePage() {
   const [email, setEmail] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
-  const list = people.data ?? [];
+  const list = useMemo(() => people.data ?? [], [people.data]);
   const shown = useMemo(() => {
     const f = filter.trim().toLowerCase();
     return f ? list.filter((p) => `${p.name} ${p.email} ${p.role}`.toLowerCase().includes(f)) : list;
   }, [list, filter]);
   const count = everyone ? list.length : chosen.size;
-  const toggle = (id: number) => setChosen((prev) => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  const toggle = (id: number) => setChosen((prev) => {
+    const next = new Set(prev);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    return next;
+  });
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();

@@ -83,7 +83,6 @@ test("Navigation and routing", async ({ page }) => {
 });
 
 test("Buttons and interaction", async ({ page }) => {
-  const S = "Buttons";
   await signIn(page, "Student");
   await tc(page, { id: "TC-BTN-01", category: "13 Buttons", screen: "Sidebar", scenario: "Collapse and expand the sidebar", data: "click Collapse twice", expected: "Sidebar narrows, then widens" }, async () => {
     const aside = page.locator("aside").first();

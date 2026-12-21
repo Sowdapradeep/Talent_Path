@@ -7,13 +7,15 @@ import { barGap, barProps, ChartFrame, gridProps, legendProps, useSeries, toolti
 import { Badge, Card, CardBody, CardHeader, ErrorNote, Input, Skeleton, Stat } from "@/components/ui/primitives";
 import { useApi } from "@/lib/auth";
 import { pct } from "@/lib/utils";
+import type { AssociateSummary } from "@/types/monitoring";
+import type { Workforce } from "@/types/profile";
 
 const label = { position: "top" as const, style: { fontSize: 11 } };
 
 export default function AssociatesPage() {
   const series = useSeries();
-  const people = useApi<any[]>("/api/manager/associates");
-  const wf = useApi<any>("/api/manager/workforce");
+  const people = useApi<AssociateSummary[]>("/api/manager/associates");
+  const wf = useApi<Workforce>("/api/manager/workforce");
   const [query, setQuery] = useState("");
   const [benchOnly, setBenchOnly] = useState(false);
   const q = query.trim().toLowerCase();
@@ -36,7 +38,7 @@ export default function AssociatesPage() {
           <CardHeader title="Demand vs verified supply" subtitle="Your projects requiring each technology, compared with associates holding a verified level" />
           <CardBody>
             {!w ? <Skeleton className="h-64" /> : (
-              <ChartFrame label={`Demand vs supply: ${w.demand_vs_supply.map((r: any) => `${r.name} ${r.projects_requiring} projects, ${r.verified_associates} verified`).join("; ")}`}
+              <ChartFrame label={`Demand vs supply: ${w.demand_vs_supply.map((r) => `${r.name} ${r.projects_requiring} projects, ${r.verified_associates} verified`).join("; ")}`}
                           empty={w.demand_vs_supply.length === 0}>
                 <ResponsiveContainer>
                   <BarChart data={w.demand_vs_supply} margin={{ top: 20, right: 8, left: -12, bottom: 0 }} {...barGap}>
@@ -81,7 +83,7 @@ export default function AssociatesPage() {
                       <td className="px-3">{a.skill_cluster}</td>
                       <td className="px-3">{a.current_project ? <span className="text-xs text-slate-600">{a.current_project}</span> : <Badge tone="blue">{a.resource_status==="Bench" ? (a.bench_days??0)+" days":a.resource_status}</Badge>}</td>
                       <td className="px-3">{a.current_location}</td>
-                      <td className="px-3"><div className="flex flex-wrap gap-1">{a.verified.map((v: any) => <Badge key={v.technology_id} tone="green">{v.technology_id} L{v.level}</Badge>)}</div></td>
+                      <td className="px-3"><div className="flex flex-wrap gap-1">{a.verified.map((v) => <Badge key={v.technology_id} tone="green">{v.technology_id} L{v.level}</Badge>)}</div></td>
                       <td className="px-5 text-right tabular-nums">{pct(a.roadmap_progress)}</td>
                     </tr>
                   ))}

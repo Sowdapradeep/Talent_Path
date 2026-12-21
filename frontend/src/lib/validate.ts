@@ -31,9 +31,11 @@ export function collegeName(value: string): string | null {
 }
 
 /** Optional descriptive text such as a city, department or project: empty, or real words. */
-export function place(value: string): string | null {
+/** Optional descriptive text: empty, or real words of at most `max` characters (the database column size). */
+export function place(value: string, max = 200): string | null {
   const v = tidy(value);
   if (!v) return null;
+  if (v.length > max) return `Keep this to ${max} characters`;
   if (letters(v) < 1) return "Use words here, not only numbers or symbols";
   if (/[<>]/.test(v)) return "The characters < and > aren't allowed here";
   return null;

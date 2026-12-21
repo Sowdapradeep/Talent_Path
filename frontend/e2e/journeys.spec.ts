@@ -36,7 +36,7 @@ test("student: choose a technology, take the diagnostic, get a roadmap", async (
   await expect(page.getByText("Welcome,")).toBeVisible();
   await page.getByRole("link", { name: "Explore technologies" }).click();
   await page.getByRole("tab", { name: /Technology stack/ }).click();
-  await page.getByRole("button", { name: /^Python/ }).click();
+  await page.getByRole("button", { name: "Choose Python" }).click();
   await page.getByRole("button", { name: /Start with 1/ }).click();
   await page.getByTestId("know-it-yes").click();
   await expect(page.getByRole("heading", { name: "Diagnostic assessment" })).toBeVisible();
@@ -103,7 +103,7 @@ test("student: a Java beginner gets step-by-step syntax and the quiz moves on", 
   // the topics discussed with the tutor download as notes
   await page.getByTestId("notes-download").click();
   const [file] = await Promise.all([page.waitForEvent("download"), page.getByTestId("notes-topic").click()]);
-  expect(file.suggestedFilename()).toBe("talentpath-notes-java-syntax-and-types.html");
+  expect(file.suggestedFilename()).toBe("talentpath-java-syntax-and-types-notes.pdf");
 });
 
 test("manager: candidates are ranked on verified skills", async ({ page }) => {
@@ -176,7 +176,7 @@ test("student: two goals run side by side, each with its own roadmap", async ({ 
   await expect(page.getByText("Welcome,")).toBeVisible();
   for (const tech of ["Python", "JavaScript"]) {
     await page.goto("/start?tab=technology");
-    await page.getByRole("button", { name: new RegExp(`^${tech}`) }).click();
+    await page.getByRole("button", { name: `Choose ${tech}` }).click();
     await page.getByRole("button", { name: /Start with 1/ }).click();
     await page.getByTestId("know-it-yes").click();
     // a new goal opens its diagnostic; a goal already in progress opens its roadmap instead of starting twice
@@ -198,7 +198,7 @@ test("student: asking the chatbot in a topic check makes it practice, with an an
   await page.getByTestId("demo-student").click();
   await expect(page.getByText("Welcome,")).toBeVisible();
   await page.goto("/start?tab=technology");
-  await page.getByRole("button", { name: /^Python/ }).click();
+  await page.getByRole("button", { name: "Choose Python" }).click();
   await page.getByRole("button", { name: /Start with 1/ }).click();
   await page.getByTestId("know-it-yes").click();
   await expect(page.getByRole("heading", { name: "Diagnostic assessment" }).or(page.getByRole("heading", { name: "My roadmaps" }))).toBeVisible();
@@ -439,7 +439,7 @@ test("student: new to a stack skips the diagnostic and gets a roadmap from the b
   await expect(page.getByText("Welcome,")).toBeVisible();
   await page.getByRole("link", { name: "Explore technologies" }).click();
   await page.getByRole("tab", { name: /Technology stack/ }).click();
-  await page.getByRole("button", { name: /^Django/ }).click();
+  await page.getByRole("button", { name: "Choose Django" }).click();
   await page.getByRole("button", { name: /Start with 1/ }).click();
   await expect(page.getByTestId("know-it-dialog")).toContainText("Do you already know Django?");
   await page.getByTestId("know-it-no").click();
@@ -458,7 +458,7 @@ test("student: Create with AI matches a listed stack instead of creating it twic
   await box.getByLabel("New technology stack").fill("python");
   await box.getByRole("button", { name: /Create with AI/ }).click();
   await expect(page.getByText("Python is already listed")).toBeVisible();
-  await expect(page.getByRole("button", { name: /^Python/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: "Python selected" })).toHaveAttribute("aria-pressed", "true");
 });
 
 test("mentor messages a student, who reads it in Messages; follow-up lists who needs attention", async ({ page, browser }) => {
@@ -491,6 +491,45 @@ test("mentor messages a student, who reads it in Messages; follow-up lists who n
   await student.getByTestId("inbox").getByRole("button", { name: new RegExp(subject) }).click();
   await expect(student.getByText("Please finish the Python checkpoint by Friday.")).toBeVisible();
   await ctx.close();
+});
+
+test("chat: a student starts a chat with their mentor, who replies; both see one conversation", async ({ page, browser }) => {
+  await page.goto("/login");
+  await page.getByTestId("demo-student").click();
+  await expect(page.getByText("Welcome,")).toBeVisible();
+  await page.getByRole("link", { name: /Messages/ }).click();
+  await page.getByTestId("new-chat").click();
+  // a student can write to their college's mentor, never to another student
+  const contacts = page.getByTestId("contact-list");
+  await expect(contacts.getByText("Mentor", { exact: true }).first()).toBeVisible();
+  await expect(contacts.getByText("Student", { exact: true })).toHaveCount(0);
+  const mentorName = (await contacts.getByRole("button").first().locator("span span").first().textContent())!.trim();
+  await contacts.getByRole("button").first().click();
+  await expect(page.getByTestId("chat-with")).toHaveText(mentorName);
+  const question = `Can you check my roadmap? ${Date.now()}`;
+  await page.getByTestId("chat-input").fill(question);
+  await page.getByTestId("chat-input").press("Enter");
+  await expect(page.getByTestId("chat-thread").getByText(question)).toBeVisible();
+  await expect(page.getByTestId("chat-input")).toHaveValue("");
+
+  const ctx = await browser.newContext();
+  const mentor = await ctx.newPage();
+  await mentor.goto("/login");
+  await mentor.getByTestId("demo-mentor").click();
+  await expect(mentor.getByText("Welcome,")).toBeVisible();
+  await mentor.goto("/messages");
+  const row = mentor.getByTestId("chat-list").getByRole("button", { name: new RegExp(question.replace(/[?]/g, "\\?")) });
+  await expect(row).toBeVisible();
+  await row.click();
+  await expect(mentor.getByTestId("chat-thread").getByText(question)).toBeVisible();
+  await mentor.getByTestId("chat-input").fill("Yes, after class today.");
+  await mentor.getByTestId("chat-send").click();
+  await expect(mentor.getByTestId("chat-thread").getByText("Yes, after class today.")).toBeVisible();
+  await ctx.close();
+
+  // the student's open chat picks up the reply without a reload, and their message shows as read
+  await expect(page.getByTestId("chat-thread").getByText("Yes, after class today.")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId("chat-thread").getByLabel("Read").first()).toBeVisible();
 });
 
 test("tester: view as a student, report an issue with a marked-up screenshot, see it in Help & queries", async ({ page }) => {
@@ -763,4 +802,41 @@ test("a skill claimed from a certificate gets an uploaded or existing certificat
   await page.getByTestId("certificate-choose").click();
   await expect(page.getByTestId("certificate-use")).toHaveCount(1);
   await expect(page.getByTestId("certificate-use")).toHaveText("Selected");
+});
+
+test("studio: lesson on the left, tutor on the right, and a thin Code strip on a theory-only topic", async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto("/login");
+  await page.getByTestId("demo-student").click();
+  await expect(page.getByText("Welcome,")).toBeVisible();
+  await page.goto("/studio/aws.core");
+  const learn = page.locator('section[aria-label="Learn & practise"]');
+  const tutor = page.locator('section[aria-label="AI Tutor"]');
+  await expect(learn).toBeVisible();
+  await expect(tutor).toBeVisible();
+  const [l, t] = [await learn.boundingBox(), await tutor.boundingBox()];
+  expect(l!.x).toBeLessThan(t!.x);
+  // The Code panel is a strip that can still be opened.
+  await expect(page.locator('section[aria-label="Code"]')).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Show Code" })).toBeVisible();
+  // Theory only: no worked example code.
+  await expect(learn.getByText("Worked example")).toHaveCount(0);
+  await page.getByRole("button", { name: "Show Code" }).click();
+  await expect(page.locator('section[aria-label="Code"]')).toContainText("No code editor for AWS");
+  // ...and hidden again with its own button
+  await page.getByRole("button", { name: "Hide Code" }).click();
+  await expect(page.getByRole("button", { name: "Show Code" })).toBeVisible();
+});
+
+test("studio: the Code strip opens on a theory topic even when Code was hidden on an earlier topic", async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto("/login");
+  await page.getByTestId("demo-student").click();
+  await expect(page.getByText("Welcome,")).toBeVisible();
+  // the Studio remembers panel layout in this browser: Code hidden earlier, e.g. on a Python topic
+  await page.evaluate(() => localStorage.setItem("talentpath.studio.layout",
+    JSON.stringify({ widths: { tutor: 0.28, code: 0.42, learn: 0.3 }, collapsed: ["code"] })));
+  await page.goto("/studio/aws.core");
+  await page.getByRole("button", { name: "Show Code" }).click();
+  await expect(page.locator('section[aria-label="Code"]')).toContainText("No code editor for AWS");
 });

@@ -6,7 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Badge, Card, CardBody, Empty, Input, LoadState, Skeleton, Tabs } from "@/components/ui/primitives";
 import { api } from "@/lib/api";
 import { useApi } from "@/lib/auth";
-import { utcDate } from "@/lib/utils";
+import type { Catalog } from "@/types/catalog";
+import { formatDateTime } from "@/lib/dates";
 
 type Quiz = { id: string; prompt: string; options: string[]; answer: number; explanation: string };
 type Topic = { id: string; name: string; notes: string; why: string | null; difficulty: number; hours: number; quiz: Quiz[] };
@@ -25,8 +26,8 @@ const LEVEL = ["", "Fundamental", "Intermediate", "Advanced"];
 export default function CatalogReviewPage() {
   const [status, setStatus] = useState<Status>("pending");
   const items = useApi<Item[]>(`/api/catalog/requests?status=${status}`, [status]);
-  const catalog = useApi<any>("/api/catalog");
-  const techName = (id: string) => catalog.data?.technologies.find((t: any) => t.id === id)?.name ?? id;
+  const catalog = useApi<Catalog>("/api/catalog");
+  const techName = (id: string) => catalog.data?.technologies.find((t) => t.id === id)?.name ?? id;
   return (
     <>
       <PageHeader title="AI-created items" subtitle="Technology stacks and career roles the AI created for learners. Check the content, then approve it for everyone or reject it." />
@@ -69,7 +70,7 @@ function ReviewCard({ item, techName, onDone }: { item: Item; techName: (id: str
             </div>
             {item.description && <p className="mt-1 text-sm text-slate-600">{item.description}</p>}
             <p className="mt-1 text-xs text-slate-500">
-              Asked for as “{item.wish}” by {item.requested_by.map((u) => `${u.name} (${u.role})`).join(", ")} · {utcDate(item.created_at).toLocaleString()}
+              Asked for as “{item.wish}” by {item.requested_by.map((u) => `${u.name} (${u.role})`).join(", ")} · {formatDateTime(item.created_at)}
             </p>
           </div>
         </div>

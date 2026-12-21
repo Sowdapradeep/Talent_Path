@@ -9,12 +9,15 @@ import { Button } from "@/components/ui/button";
 import { Badge, Card, CardBody, CardHeader, Empty, ErrorNote, Input, Select, Skeleton, Stat } from "@/components/ui/primitives";
 import { api } from "@/lib/api";
 import { useApi, useAuth } from "@/lib/auth";
-import { pct, utcDate } from "@/lib/utils";
+import { pct } from "@/lib/utils";
+import { formatDateTime } from "@/lib/dates";
+import type { CollegeAnalytics, Escalation, ManagedCollege, StudentSummary } from "@/types/monitoring";
 
-function MasteryChart({ data, dataKey, label }: { data: any[]; dataKey: string; label: string }) {
+/** one bar per row, labelled by dataKey (department or technology) */
+function MasteryChart<R extends { avg_mastery: number | null }>({ data, dataKey, label }: { data: R[]; dataKey: keyof R & string; label: string }) {
   const series = useSeries();
   return (
-    <ChartFrame label={`${label}: ${data.map((r) => `${r[dataKey]} ${pct(r.avg_mastery)}`).join(", ")}`} empty={data.length === 0} height="h-60">
+    <ChartFrame label={`${label}: ${data.map((r) => `${String(r[dataKey])} ${pct(r.avg_mastery)}`).join(", ")}`} empty={data.length === 0} height="h-60">
       <ResponsiveContainer>
         <BarChart data={data} margin={{ top: 20, right: 8, left: -8, bottom: 0 }}>
           <CartesianGrid {...gridProps} />
@@ -33,14 +36,14 @@ function MasteryChart({ data, dataKey, label }: { data: any[]; dataKey: string; 
 export default function CollegePage() {
   const { user } = useAuth();
   const isManager = user?.role === "manager";
-  const managerColleges = useApi<any[]>(isManager ? "/api/manager/colleges" : null);
+  const managerColleges = useApi<ManagedCollege[]>(isManager ? "/api/manager/colleges" : null);
   const [picked, setPicked] = useState<number | null>(null);
   const [query, setQuery] = useState("");
   const [onlyGuidance, setOnlyGuidance] = useState(false);
   const collegeId = user?.role === "mentor" ? user.college_id : picked ?? managerColleges.data?.[0]?.id ?? null;
-  const analytics = useApi<any>(collegeId ? `/api/college/analytics/${collegeId}` : null, [collegeId]);
-  const students = useApi<any[]>("/api/college/students");
-  const escalations = useApi<any[]>("/api/college/escalations");
+  const analytics = useApi<CollegeAnalytics>(collegeId ? `/api/college/analytics/${collegeId}` : null, [collegeId]);
+  const students = useApi<StudentSummary[]>("/api/college/students");
+  const escalations = useApi<Escalation[]>("/api/college/escalations");
   const a = analytics.data;
 
   const q = query.trim().toLowerCase();
@@ -105,24 +108,25 @@ export default function CollegePage() {
           <CardBody className="p-0">
             <ErrorNote error={students.error} onRetry={students.reload} />
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[720px] text-sm">
+              <table className="w-full min-w-[880px] text-sm">
                 <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
                   <tr>
-                    <th className="px-5 py-2.5 font-medium">Name</th><th className="px-3 font-medium">Dept</th><th className="px-3 font-medium">Goal</th>
+                    <th className="px-5 py-2.5 font-medium">Name</th><th className="px-3 font-medium">Last sign-in</th><th className="px-3 font-medium">Dept</th><th className="px-3 font-medium">Goal</th>
                     <th className="px-3 text-right font-medium">Mastery</th><th className="px-3 text-right font-medium">Roadmap</th><th className="px-3 font-medium">Verified</th><th className="px-5" />
                   </tr>
                 </thead>
                 <tbody>
-                  {students.loading && !students.data && [0, 1, 2].map((i) => <tr key={i}><td colSpan={7} className="px-5 py-2"><Skeleton className="h-6" /></td></tr>)}
-                  {students.data && rows.length === 0 && <tr><td colSpan={7} className="px-5 py-6 text-center text-slate-500">No students match.</td></tr>}
+                  {students.loading && !students.data && [0, 1, 2].map((i) => <tr key={i}><td colSpan={8} className="px-5 py-2"><Skeleton className="h-6" /></td></tr>)}
+                  {students.data && rows.length === 0 && <tr><td colSpan={8} className="px-5 py-6 text-center text-slate-500">No students match.</td></tr>}
                   {rows.map((s) => (
                     <tr key={s.user_id} className="border-t border-slate-100 hover:bg-slate-50/70">
                       <td className="px-5 py-2.5"><span className="font-medium">{s.name}</span> {s.needs_guidance && <Badge tone="amber">needs guidance</Badge>}</td>
+                      <td className="whitespace-nowrap px-3 text-slate-600" data-testid="student-last-login">{s.last_login ? formatDateTime(s.last_login) : "Not signed in yet"}</td>
                       <td className="px-3">{s.department}</td>
                       <td className="px-3 text-slate-600">{s.career_goal}</td>
                       <td className="px-3 text-right tabular-nums">{pct(s.avg_mastery)}</td>
                       <td className="px-3 text-right tabular-nums">{pct(s.roadmap_progress)}</td>
-                      <td className="px-3"><div className="flex flex-wrap gap-1">{s.verified.map((v: any) => <Badge key={v.technology_id} tone="green">{v.technology_id} L{v.level}</Badge>)}</div></td>
+                      <td className="px-3"><div className="flex flex-wrap gap-1">{s.verified.map((v) => <Badge key={v.technology_id} tone="green">{v.technology_id} L{v.level}</Badge>)}</div></td>
                       <td className="px-5 text-right"><Link className="font-medium text-brand-600 hover:underline" to={`/college/students/${s.user_id}`}>Open</Link></td>
                     </tr>
                   ))}
@@ -136,7 +140,7 @@ export default function CollegePage() {
   );
 }
 
-function EscalationRow({ e, onDone }: { e: any; onDone: () => void }) {
+function EscalationRow({ e, onDone }: { e: Escalation; onDone: () => void }) {
   const toast = useToast();
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
@@ -150,7 +154,7 @@ function EscalationRow({ e, onDone }: { e: any; onDone: () => void }) {
     <div className="rounded-lg border border-slate-200 p-3 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div><b>{e.student}</b> · {e.concept} <Badge tone={e.status === "open" ? "red" : "green"}>{e.status}</Badge></div>
-        <span className="text-xs text-slate-500">{utcDate(e.created_at).toLocaleString()} · {e.evidence_count} evidence items</span>
+        <span className="text-xs text-slate-500">{formatDateTime(e.created_at)} · {e.evidence_count} evidence items</span>
       </div>
       <div className="mt-1 text-slate-600">{e.reason}</div>
       {e.feedback && <div className="mt-1 text-xs">Your feedback: {e.feedback}</div>}

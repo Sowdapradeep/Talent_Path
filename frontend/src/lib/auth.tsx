@@ -20,8 +20,27 @@ const AuthContext = createContext<AuthState | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
-  const [loading, setLoading] = useState(true);
+  // no saved token: signed out from the first render, nothing to check
+  const [loading, setLoading] = useState(() => !!tokenStore.get());
   const [unreachable, setUnreachable] = useState(false);
+
+  // Asks the server who holds the saved token. State changes only once the answer arrives.
+  const checkSession = useCallback(() =>
+    api<User>("/api/me").then(
+      (me) => {
+        setUser(me);
+        setUnreachable(false);
+      },
+      (e) => {
+        // Only a refused session signs the user out. No network or a server fault keeps the session for a retry.
+        if (e instanceof ApiError && (e.status === 401 || e.status === 403)) {
+          setUser(null);
+          setUnreachable(false);
+        } else {
+          setUnreachable(true);
+        }
+      },
+    ).finally(() => setLoading(false)), []);
 
   const refresh = useCallback(async () => {
     if (!tokenStore.get()) {
@@ -29,25 +48,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setLoading(false);
       return;
     }
-    try {
-      setUser(await api<User>("/api/me"));
-      setUnreachable(false);
-    } catch (e) {
-      // Only a refused session signs the user out. No network or a server fault keeps the session for a retry.
-      if (e instanceof ApiError && (e.status === 401 || e.status === 403)) {
-        setUser(null);
-        setUnreachable(false);
-      } else {
-        setUnreachable(true);
-      }
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+    await checkSession();
+  }, [checkSession]);
 
   useEffect(() => {
-    void refresh();
-  }, [refresh]);
+    if (tokenStore.get()) void checkSession();
+  }, [checkSession]);
 
   // An expired or revoked token anywhere in the app returns the user to sign-in.
   useEffect(() => {
@@ -105,42 +111,52 @@ export function useAuth() {
 }
 
 /** Small data hook: load(path) with reload. A response for a path that is no longer current is ignored. */
-export function useApi<T>(path: string | null, deps: unknown[] = []) {
+export function useApi<T>(path: string | null, deps: ReadonlyArray<string | number | boolean | null | undefined> = []) {
+  // deps are plain values (ids, paths), so their JSON text is a stable key for reloading
+  const depsKey = JSON.stringify(deps);
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [loading, setLoading] = useState(!!path);
   const latest = useRef(0);
   // A new path (e.g. /people/1 -> /people/2) must not show the previous path's data or error while it loads.
   const [shownPath, setShownPath] = useState(path);
+  const [shownDeps, setShownDeps] = useState(depsKey);
   if (shownPath !== path) {
     setShownPath(path);
     setData(null);
     setError(null);
     setLoading(!!path);
   }
-  const load = useCallback(async () => {
-    if (!path) {
-      ++latest.current; // a request still in flight for the old path is ignored
-      setLoading(false);
-      return;
-    }
-    const call = ++latest.current;
-    setLoading(true);
-    try {
-      const out = await api<T>(path);
-      if (call !== latest.current) return;
-      setData(out);
-      setError(null);
-    } catch (e) {
-      if (call !== latest.current) return;
-      setError(e);
-    } finally {
-      if (call === latest.current) setLoading(false);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [path, ...deps]);
+  if (shownDeps !== depsKey) {
+    // same path, new deps: keep the data on screen while it reloads
+    setShownDeps(depsKey);
+    setLoading(!!path);
+  }
+  // fetch sets state only after the response, so the effect below never updates state synchronously
+  const fetchLatest = useCallback((): Promise<void> => {
+    const call = ++latest.current; // a request still in flight for an older path or deps is ignored
+    if (!path) return Promise.resolve();
+    return api<T>(path).then(
+      (out) => {
+        if (call !== latest.current) return;
+        setData(out);
+        setError(null);
+        setLoading(false);
+      },
+      (e) => {
+        if (call !== latest.current) return;
+        setError(e);
+        setLoading(false);
+      },
+    );
+  }, [path]);
+  // deps are the reload trigger: a change in them loads the same path again
   useEffect(() => {
-    void load();
-  }, [load]);
-  return { data, error, loading, reload: load, setData };
+    void fetchLatest();
+  }, [fetchLatest, depsKey]);
+  const reload = useCallback(async () => {
+    setLoading(!!path);
+    await fetchLatest();
+  }, [path, fetchLatest]);
+  return { data, error, loading, reload, setData };
 }

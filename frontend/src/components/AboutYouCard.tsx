@@ -37,16 +37,15 @@ export function AboutYouCard({ technologies, user, onSaved }: {
   const hours = Number(hoursText);
   const [dirty, setDirty] = useState(false);
   useUnsavedWarning(dirty);
-  const goalErr = v.place(goal) ?? (goal.length > 300 ? "Career goal is too long (at most 300 characters)" : null);
+  const goalErr = v.place(goal, 200); // the career_goal column holds 200 characters
   const [saving, setSaving] = useState(false);
   // Once someone has told us about themselves, show a one-line summary so the three ways in stay in view.
   const [open, setOpen] = useState<boolean | null>(null);
-  useEffect(() => {
-    if (open === null && saved.data) setOpen(!(saved.data.length > 0 || user.interests.length > 0 || user.career_goal));
-  }, [saved.data, open, user]);
+  // decided once, when the saved skills first arrive (set during render: no extra effect pass)
+  if (open === null && saved.data) setOpen(!(saved.data.length > 0 || user.interests.length > 0 || user.career_goal));
 
   // Start from what this user saved before, so saving never drops skills they already added.
-  useEffect(() => { if (saved.data && claims === null) setClaims(saved.data.filter((c) => c.level > 0)); }, [saved.data, claims]);
+  if (saved.data && claims === null) setClaims(saved.data.filter((c) => c.level > 0));
 
   const name = (id: string) => technologies.find((t) => t.id === id)?.name ?? id;
   const hoursEmpty = hoursText.trim() === "";
@@ -93,7 +92,7 @@ export function AboutYouCard({ technologies, user, onSaved }: {
       <CardBody className="space-y-5">
         <div className="grid gap-4 md:grid-cols-3">
           <Field label="Interests" hint="Press Enter or comma to add">{(id) => <TagInput id={id} tags={interests} onChange={touch(setInterests)} placeholder="e.g. web apps, data, AI" />}</Field>
-          <Field label="Career goal" error={goalErr}>{(id) => <Input id={id} value={goal} placeholder="e.g. Backend developer" onChange={(e) => touch(setGoal)(e.target.value)} />}</Field>
+          <Field label="Career goal" error={goalErr}>{(id) => <Input id={id} value={goal} maxLength={200} placeholder="e.g. Backend developer" onChange={(e) => touch(setGoal)(e.target.value)} />}</Field>
           <Field label="Learning hours per day" hint={hoursValid || hoursEmpty ? "Between 1 and 24" : <span className="text-red-600">Enter a value between 1 and 24</span>}>
             {(id) => <Input id={id} type="number" min={1} max={24} step={1} aria-invalid={!hoursValid && !hoursEmpty} value={hoursText} onChange={(e) => touch(setHoursText)(e.target.value)} />}
           </Field>

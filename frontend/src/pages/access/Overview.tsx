@@ -1,16 +1,22 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, BookOpen, ShieldCheck, Award, Target, Flame, FileBadge } from "lucide-react";
 import { Card, CardBody, Progress } from "@/components/ui/primitives";
+import type { PersonProfile } from "@/types/people";
+import type { PassportView } from "@/types/profile";
 
-export function Overview({d,data,mine,open,edit}:any){
+export function Overview({d,data,mine,open,edit}:{
+  d:PersonProfile; data:PassportView; mine:boolean; open:(tab:string)=>void; edit:()=>void;
+}){
   const r=data.report;
   const intro=data.data.Introduction?.[0];
+  const [now]=useState(()=>Date.now()); // fixed for this view, so renders stay pure
   const stage=d.progress?.stage;
-  const goal=stage?.goal || d.learning?.goals.find((g:any)=>g.status==="active")?.label;
-  const verified=r?.skills.verified.filter((v:any)=>v.met)??[];
+  const goal=stage?.goal || d.learning?.goals.find((g)=>g.status==="active")?.label;
+  const verified=r?.skills.verified.filter((v)=>v.met)??[];
   const activity=Array.from({length:7},(_,i)=>{
-    const day=new Date(Date.now()-(6-i)*86400000);
-    return {label:day.toLocaleDateString(undefined,{weekday:"short",timeZone:"UTC"}),count:r?.days[day.toISOString().slice(0,10)]??0};
+    const day=new Date(now-(6-i)*86400000);
+    return {label:day.toLocaleDateString("en-IN",{weekday:"short",timeZone:"UTC"}),count:r?.days[day.toISOString().slice(0,10)]??0};
   });
   const peak=Math.max(1,...activity.map(a=>a.count));
   const events=activity.reduce((total,a)=>total+a.count,0);
@@ -52,7 +58,7 @@ export function Overview({d,data,mine,open,edit}:any){
       </CardBody></Card>
     </div>}
     {mine&&<div className="grid gap-3 md:grid-cols-2">
-      <button onClick={()=>["Location","Department","Year","Name"].includes(next)?edit():open("Professional details")} className="flex items-center gap-3 rounded-xl border border-slate-200 bg-surface p-4 text-left text-sm hover:border-brand-400">
+      <button onClick={()=>next&&["Location","Department","Year","Name"].includes(next)?edit():open("Professional details")} className="flex items-center gap-3 rounded-xl border border-slate-200 bg-surface p-4 text-left text-sm hover:border-brand-400">
         <FileBadge className="shrink-0 text-brand-600" size={22}/><span className="flex-1"><b className="block">{next?"Complete your profile":"Professional details"}</b>
         <span className="text-slate-500">{next?"Next up · "+next:"Review your introduction and role details"}</span></span><ArrowRight size={16}/></button>
       <button onClick={()=>open("Privacy & security")} className="flex items-center gap-3 rounded-xl border border-slate-200 bg-surface p-4 text-left text-sm hover:border-brand-400">

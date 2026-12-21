@@ -5,14 +5,16 @@ import { Badge, Card, CardBody, CardHeader, Empty, ErrorNote, Skeleton } from "@
 import { Navigate } from "react-router-dom";
 import { useApi, useAuth } from "@/lib/auth";
 import { describeEvent, timeAgo } from "@/lib/topics";
-import { cn, utcDate } from "@/lib/utils";
+import { cn } from "@/lib/utils";
+import { formatDateTime } from "@/lib/dates";
+import type { AgentCard, AgentEvent } from "@/types/learning";
 
 /** Section 19, administrators only: the seven agents and the real events they produced, for every user (event log). */
 export default function ActivityPage() {
   const { user } = useAuth();
   const admin = user?.role === "admin";
-  const cards = useApi<any[]>(admin ? "/a2a/agents" : null);
-  const events = useApi<any[]>(admin ? "/api/agent-activity" : null);
+  const cards = useApi<AgentCard[]>(admin ? "/a2a/agents" : null);
+  const events = useApi<AgentEvent[]>(admin ? "/api/agent-activity" : null);
   const [agent, setAgent] = useState<string | null>(null);
 
   const agents = (cards.data ?? []).map((c) => ({ ...c, id: String(c.url).split("/a2a/")[1] }));
@@ -58,7 +60,7 @@ export default function ActivityPage() {
                     <div>{describeEvent(e.topic, e.payload)}</div>
                     <div className="mt-0.5 text-xs text-slate-500">{nameOf(e.source)}{e.user ? <> · for {e.user.name} ({e.user.role})</> : null} · <code>{e.topic}</code></div>
                   </div>
-                  <time className="shrink-0 text-xs text-slate-500" dateTime={e.at} title={utcDate(e.at).toLocaleString()}>{timeAgo(e.at)}</time>
+                  <time className="shrink-0 text-xs text-slate-500" dateTime={e.at} title={formatDateTime(e.at)}>{timeAgo(e.at)}</time>
                 </li>
               ))}
             </ol>
