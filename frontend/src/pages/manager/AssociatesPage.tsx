@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { useState } from "react";
 import { Bar, BarChart, CartesianGrid, LabelList, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Search } from "lucide-react";
@@ -17,7 +18,7 @@ export default function AssociatesPage() {
   const [benchOnly, setBenchOnly] = useState(false);
   const q = query.trim().toLowerCase();
   const rows = (people.data ?? [])
-    .filter((a) => !benchOnly || !a.current_project)
+    .filter((a) => !benchOnly || a.resource_status==="Bench")
     .filter((a) => !q || [a.name, a.employee_id, a.skill_cluster, a.current_location].some((v) => String(v ?? "").toLowerCase().includes(q)));
   const w = wf.data;
 
@@ -32,7 +33,7 @@ export default function AssociatesPage() {
           <Stat label="Skill gaps vs project demand" loading={!w} value={w?.skill_gaps.length} />
         </div>
         <Card>
-          <CardHeader title="Demand vs verified supply" subtitle="Projects requiring each technology, compared with associates holding a verified level" />
+          <CardHeader title="Demand vs verified supply" subtitle="Your projects requiring each technology, compared with associates holding a verified level" />
           <CardBody>
             {!w ? <Skeleton className="h-64" /> : (
               <ChartFrame label={`Demand vs supply: ${w.demand_vs_supply.map((r: any) => `${r.name} ${r.projects_requiring} projects, ${r.verified_associates} verified`).join("; ")}`}
@@ -76,9 +77,9 @@ export default function AssociatesPage() {
                   {people.data && rows.length === 0 && <tr><td colSpan={6} className="px-5 py-6 text-center text-slate-500">No associates match.</td></tr>}
                   {rows.map((a) => (
                     <tr key={a.user_id} className="border-t border-slate-100 hover:bg-slate-50/70">
-                      <td className="px-5 py-2.5"><div className="font-medium">{a.name}</div><div className="text-xs text-slate-500">{a.employee_id}</div></td>
+                      <td className="px-5 py-2.5"><Link className="font-medium text-brand-700 hover:underline" to={"/people/"+a.user_id}>{a.name}</Link><div className="text-xs text-slate-500">{a.employee_id}</div></td>
                       <td className="px-3">{a.skill_cluster}</td>
-                      <td className="px-3">{a.current_project ? <span className="text-xs text-slate-600">{a.current_project}</span> : <Badge tone="blue">{a.bench_days} days</Badge>}</td>
+                      <td className="px-3">{a.current_project ? <span className="text-xs text-slate-600">{a.current_project}</span> : <Badge tone="blue">{a.resource_status==="Bench" ? (a.bench_days??0)+" days":a.resource_status}</Badge>}</td>
                       <td className="px-3">{a.current_location}</td>
                       <td className="px-3"><div className="flex flex-wrap gap-1">{a.verified.map((v: any) => <Badge key={v.technology_id} tone="green">{v.technology_id} L{v.level}</Badge>)}</div></td>
                       <td className="px-5 text-right tabular-nums">{pct(a.roadmap_progress)}</td>

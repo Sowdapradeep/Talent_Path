@@ -33,10 +33,12 @@ def password_stamp(password_hash: str) -> str:
     return hashlib.sha256(f"{settings.jwt_secret}:{password_hash}".encode()).hexdigest()[:16]
 
 
-def create_token(user_id: int, role: str, college_id: int | None, password_hash: str | None = None) -> str:
+def create_token(user_id: int, role: str, college_id: int | None, password_hash: str | None = None, sid: str | None = None) -> str:
     now = datetime.now(timezone.utc)
     payload = {"sub": str(user_id), "role": role, "college_id": college_id, "iat": now,
                "exp": now + timedelta(minutes=settings.jwt_minutes)}
+    if sid:
+        payload["sid"] = sid
     if password_hash is not None:
         payload["pwd"] = password_stamp(password_hash)
     return jwt.encode(payload, settings.jwt_secret, algorithm="HS256")

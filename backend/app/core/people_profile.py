@@ -8,7 +8,7 @@ from __future__ import annotations
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.core import accounts, analytics, profiling
+from app.core import accounts, activity, analytics, learner_progress, profiling
 from app.core.errors import Forbidden
 from app.db.models import (College, ConsentRecord, Escalation, Evidence, Invite, LearningGoal, ManagerCollegeGrant,
                            SupportMessage, SupportQuery, User, utcnow)
@@ -38,7 +38,7 @@ def profile(db: Session, viewer: User, target: User) -> dict:
              consent.accepted_at if consent else None]
     last_active = max((t for t in times if t), default=None)
     about = {k: v for k, v in {
-        "department": target.department, "year_of_study": target.year_of_study, "employee_id": target.employee_id,
+        "daily_learning_hours": target.daily_learning_hours, "department": target.department, "year_of_study": target.year_of_study, "employee_id": target.employee_id,
         "experience_years": target.experience_years, "skill_cluster": target.skill_cluster,
         "current_project": target.current_project, "current_location": target.current_location,
         "permanent_location": target.permanent_location, "career_goal": target.career_goal,
@@ -46,7 +46,8 @@ def profile(db: Session, viewer: User, target: User) -> dict:
     }.items() if v not in (None, "", [])}
     out = {
         "person": accounts.person_out(db, target) | {"role_title": ROLE_TITLES.get(target.role, target.role),
-                                                    "college": college.name if college else None},
+                                                    "college": college.name if college else None,
+                                                    "avatar": activity.avatar_url(db, target.id)},
         "about": about,
         "account": {
             "joined": _when(invite.accepted_at if invite and invite.accepted_at else target.created_at),
@@ -77,6 +78,9 @@ def profile(db: Session, viewer: User, target: User) -> dict:
                           "score": v["score"], "when": v["last_verified"]} for v in skills["verified"]],
             "weak_topics": analytics.personal(db, target)["weak_concepts"][:8],
         }
+    if target.role in ("student", "associate"):
+        # activity, stage, mistakes and improvement: what a mentor follows up on
+        out["progress"] = learner_progress.for_mentor(db, target)
     if target.role == "mentor":
         students = db.scalar(select(func.count(User.id)).where(User.role == "student",
                                                               User.college_id == (target.college_id or -1))) or 0

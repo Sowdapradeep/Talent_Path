@@ -608,3 +608,159 @@ test("admin re-invites a removed account with a new role, and changes a role", a
   await expect(row).toContainText(/tester/i);
   await expect(row).toContainText("active");
 });
+
+test("the TalentPath logo opens each role's home page, also from Testing and on a phone", async ({ page, browser }) => {
+  // a student: Overview
+  await page.goto("/login");
+  await page.getByTestId("demo-student").click();
+  await expect(page.getByText("Welcome,")).toBeVisible();
+  await page.goto("/profile");
+  await page.getByTestId("brand-home").click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByText("Welcome,")).toBeVisible();
+
+  // a tester: Testing, even when already on Testing or another page
+  const t = await (await browser.newContext()).newPage();
+  await t.goto("/login");
+  await t.getByTestId("demo-tester").click();
+  await expect(t).toHaveURL(/\/testing$/);
+  await t.goto("/queries");
+  await t.getByTestId("brand-home").click();
+  await expect(t).toHaveURL(/\/testing$/);
+  await t.getByTestId("brand-home").click();
+  await expect(t).toHaveURL(/\/testing$/);
+  await expect(t.getByRole("heading", { name: "Choose a view to test" })).toBeVisible();
+
+  // a phone: the header logo is a link too
+  const m = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+  await m.goto("/login");
+  await m.getByTestId("demo-mentor").click();
+  await expect(m.getByText("Welcome,")).toBeVisible();
+  await m.goto("/college");
+  await m.getByTestId("brand-home-mobile").click();
+  await expect(m).toHaveURL(/\/$/);
+});
+
+test("mentor sees a student's activity, stage, mistakes and improvement, with empty states for a new student", async ({ page, browser }) => {
+  await page.goto("/login");
+  await page.getByTestId("demo-mentor").click();
+  await expect(page.getByText("Welcome,")).toBeVisible();
+  // a student with practice history
+  await page.goto("/people/directory");
+  await page.getByTestId("people-search").fill("Bala");
+  await page.getByTestId("person-row").first().getByTestId("view-profile").click();
+  const activity = page.getByTestId("activity-card");
+  await expect(activity).toBeVisible();
+  await expect(activity.getByText("Last practice")).toBeVisible();
+  await expect(activity.getByText("No practice yet")).toHaveCount(0);
+  const progress = page.getByTestId("progress-card");
+  await expect(progress.getByTestId("stage-detail")).toBeVisible();
+  await expect(progress.getByTestId("mistakes")).toContainText(/Dictionar/i);
+  await expect(progress.getByTestId("improvement-empty")).toBeVisible(); // practice in one week only
+
+  // a student who has just joined: clear empty states
+  await page.goto("/people");
+  const email = `quiet.${Date.now()}@college.example`;
+  await page.getByTestId("invite-email").fill(email);
+  await page.getByTestId("send-invite").click();
+  const link = await page.getByTestId("one-time-link").inputValue();
+  const s = await (await browser.newContext()).newPage();
+  await s.goto(new URL(link).pathname);
+  await s.getByLabel("Full name").fill("Quiet Student");
+  await s.getByLabel("Password", { exact: true }).fill("quiet-pass-1");
+  await s.getByLabel("Confirm password").fill("quiet-pass-1");
+  await s.getByTestId("consent").check();
+  await s.getByRole("button", { name: "Create account" }).click();
+  await expect(s.getByText("Welcome,")).toBeVisible();
+  await page.goto("/people/directory");
+  await page.getByTestId("people-search").fill(email);
+  await page.getByTestId("person-row").first().getByTestId("view-profile").click();
+  await expect(page.getByTestId("activity-card").getByText("No practice yet")).toBeVisible();
+  await expect(page.getByTestId("activity-card").getByText("Last sign-in")).toBeVisible();
+  await expect(page.getByTestId("progress-card").getByText("Not started")).toBeVisible();
+  await expect(page.getByTestId("mistakes-empty")).toBeVisible();
+  await expect(page.getByTestId("improvement-empty")).toBeVisible();
+});
+
+test("mentor changes their profile picture: wrong files are refused, the picture is previewed, saved and kept after reload", async ({ page }) => {
+  // a 4×4 red PNG
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEElEQVR4nGM4o+QCRwzEcQD6AxMhC4g1TwAAAABJRU5ErkJggg==", "base64");
+  await page.goto("/login");
+  await page.getByTestId("demo-mentor").click();
+  await expect(page.getByText("Welcome,")).toBeVisible();
+  await page.goto("/profile");
+  await page.getByTestId("edit-profile").click();
+  const editor = page.getByTestId("avatar-editor");
+  await page.getByTestId("avatar-file").setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("hello") });
+  await expect(editor.getByText("Choose a PNG, JPEG or WebP image")).toBeVisible();
+  await page.getByTestId("avatar-file").setInputFiles({ name: "broken.png", mimeType: "image/png", buffer: Buffer.from("not an image") });
+  await expect(editor.getByText(/could not be read/)).toBeVisible();
+  await page.getByTestId("avatar-file").setInputFiles({ name: "me.png", mimeType: "image/png", buffer: png });
+  await expect(editor.getByText("Preview only")).toBeVisible();
+  await expect(editor.getByTestId("avatar-image")).toBeVisible();
+  await page.getByTestId("avatar-save").click();
+  await expect(page.getByText("Profile picture saved")).toBeVisible();
+  await page.reload();
+  await expect(page.getByTestId("avatar-image").first()).toBeVisible();
+  await expect(page.getByTestId("sidebar-avatar")).toBeVisible();
+  // remove it again so other tests see the initials
+  await page.getByTestId("edit-profile").click();
+  await page.getByTestId("avatar-remove").click();
+  await expect(page.getByText("Profile picture removed")).toBeVisible();
+  await expect(page.getByTestId("sidebar-avatar")).toHaveCount(0);
+});
+
+test("clearing a number box leaves it empty instead of showing 0", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByTestId("demo-student").click();
+  await expect(page.getByText("Welcome,")).toBeVisible();
+  await page.goto("/start?tab=recommendation");
+  const hours = page.getByLabel("Learning hours per day");
+  if (!(await hours.isVisible().catch(() => false))) await page.getByRole("button", { name: "Edit", exact: true }).first().click();
+  await hours.fill("");
+  await expect(hours).toHaveValue("");
+  await expect(page.getByText("Enter a value between 1 and 24")).toHaveCount(0);
+  await expect(hours).not.toHaveAttribute("aria-invalid", "true");
+  await hours.fill("30");
+  await expect(page.getByText("Enter a value between 1 and 24")).toBeVisible();
+  await hours.fill("3");
+  await expect(page.getByText("Enter a value between 1 and 24")).toHaveCount(0);
+});
+
+test("a skill claimed from a certificate gets an uploaded or existing certificate", async ({ page }) => {
+  const pdf = Buffer.from("JVBERi0xLjMKJeLjz9MKMSAwIG9iago8PAovUHJvZHVjZXIgKHB5cGRmKQo+PgplbmRvYmoKMiAwIG9iago8PAovVHlwZSAvUGFnZXMKL0NvdW50IDEKL0tpZHMgWyA0IDAgUiBdCj4+CmVuZG9iagozIDAgb2JqCjw8Ci9UeXBlIC9DYXRhbG9nCi9QYWdlcyAyIDAgUgo+PgplbmRvYmoKNCAwIG9iago8PAovVHlwZSAvUGFnZQovUmVzb3VyY2VzIDw8Cj4+Ci9NZWRpYUJveCBbIDAuMCAwLjAgMTAwIDEwMCBdCi9QYXJlbnQgMiAwIFIKPj4KZW5kb2JqCnhyZWYKMCA1CjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDAxNSAwMDAwMCBuIAowMDAwMDAwMDU0IDAwMDAwIG4gCjAwMDAwMDAxMTMgMDAwMDAgbiAKMDAwMDAwMDE2MiAwMDAwMCBuIAp0cmFpbGVyCjw8Ci9TaXplIDUKL1Jvb3QgMyAwIFIKL0luZm8gMSAwIFIKPj4Kc3RhcnR4cmVmCjI1NgolJUVPRgo=", "base64");
+  await page.goto("/login");
+  await page.getByTestId("demo-student").click();
+  await expect(page.getByText("Welcome,")).toBeVisible();
+  await page.goto("/start?tab=recommendation");
+  const add = page.getByRole("combobox", { name: "Add a skill" });
+  if (!(await add.isVisible().catch(() => false))) await page.getByRole("button", { name: "Edit", exact: true }).first().click();
+  const source = page.getByLabel("Angular source");
+  if (!(await source.isVisible().catch(() => false))) {
+    await add.fill("Angular");
+    await add.press("Enter");
+  }
+  await source.selectOption("certificate");
+  await expect(page.getByText("No certificate attached yet")).toBeVisible();
+  await page.getByTestId("certificate-choose").click();
+  const panel = page.getByTestId("certificate-panel");
+  // Nothing filled in: each field says what's missing.
+  await panel.getByTestId("certificate-upload").click();
+  await expect(panel.getByText("Choose a certificate file")).toBeVisible();
+  await expect(panel.getByText("Enter the certificate name")).toBeVisible();
+  await panel.getByTestId("certificate-file").setInputFiles({ name: "angular-cert.pdf", mimeType: "application/pdf", buffer: pdf });
+  await panel.getByTestId("certificate-name").fill("Angular Developer");
+  await panel.getByTestId("certificate-issuer").fill("Google");
+  await panel.getByTestId("certificate-date").fill("2026-05-10");
+  await panel.getByTestId("certificate-upload").click();
+  await expect(page.getByTestId("certificate-summary")).toContainText("angular-cert.pdf");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText("Profile saved")).toBeVisible();
+  // After a reload the link is kept, and the same file can be picked again from the profile's certificates.
+  await page.reload();
+  if (!(await source.isVisible().catch(() => false))) await page.getByRole("button", { name: "Edit", exact: true }).first().click();
+  await expect(page.getByTestId("certificate-summary")).toContainText("angular-cert.pdf");
+  await page.getByTestId("certificate-choose").click();
+  await expect(page.getByTestId("certificate-use")).toHaveCount(1);
+  await expect(page.getByTestId("certificate-use")).toHaveText("Selected");
+});

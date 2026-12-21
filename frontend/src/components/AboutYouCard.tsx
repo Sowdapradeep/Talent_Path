@@ -8,8 +8,9 @@ import { useApi } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 import * as v from "@/lib/validate";
 import { useUnsavedWarning } from "@/lib/unsaved";
+import { CertificatePicker, type CertificateRef } from "@/components/CertificatePicker";
 
-type Claim = { technology_id: string; level: number; source: "self" | "certificate" | "experience" };
+type Claim = { technology_id: string; level: number; source: "self" | "certificate" | "experience"; certificate?: CertificateRef | null };
 const SOURCES: { id: Claim["source"]; label: string }[] = [
   { id: "self", label: "Self-assessed" },
   { id: "certificate", label: "Certificate" },
@@ -31,7 +32,9 @@ export function AboutYouCard({ technologies, user, onSaved }: {
   const [claims, setClaims] = useState<Claim[] | null>(null);
   const [interests, setInterests] = useState<string[]>(user.interests);
   const [goal, setGoal] = useState(user.career_goal ?? "");
-  const [hours, setHours] = useState(user.daily_learning_hours);
+  // kept as typed: clearing the box leaves it empty instead of turning it into 0
+  const [hoursText, setHoursText] = useState(String(user.daily_learning_hours));
+  const hours = Number(hoursText);
   const [dirty, setDirty] = useState(false);
   useUnsavedWarning(dirty);
   const goalErr = v.place(goal) ?? (goal.length > 300 ? "Career goal is too long (at most 300 characters)" : null);
@@ -46,14 +49,17 @@ export function AboutYouCard({ technologies, user, onSaved }: {
   useEffect(() => { if (saved.data && claims === null) setClaims(saved.data.filter((c) => c.level > 0)); }, [saved.data, claims]);
 
   const name = (id: string) => technologies.find((t) => t.id === id)?.name ?? id;
-  const hoursValid = hours >= 1 && hours <= 24;
+  const hoursEmpty = hoursText.trim() === "";
+  const hoursValid = !hoursEmpty && hours >= 1 && hours <= 24;
   const touch = <T,>(set: (v: T) => void) => (v: T) => { set(v); setDirty(true); };
 
   const save = async () => {
     setSaving(true);
     const ok = await toast.run(async () => {
       await api("/api/me/profile", { method: "PUT", json: { interests, career_goal: goal, daily_learning_hours: hours } });
-      await api("/api/me/claims", { method: "PUT", json: claims ?? [] });
+      await api("/api/me/claims", { method: "PUT", json: (claims ?? []).map((c) => ({
+        technology_id: c.technology_id, level: c.level, source: c.source,
+        certificate_id: c.source === "certificate" ? c.certificate?.id ?? null : null })) });
       return true;
     }, "Profile saved");
     setSaving(false);
@@ -88,8 +94,8 @@ export function AboutYouCard({ technologies, user, onSaved }: {
         <div className="grid gap-4 md:grid-cols-3">
           <Field label="Interests" hint="Press Enter or comma to add">{(id) => <TagInput id={id} tags={interests} onChange={touch(setInterests)} placeholder="e.g. web apps, data, AI" />}</Field>
           <Field label="Career goal" error={goalErr}>{(id) => <Input id={id} value={goal} placeholder="e.g. Backend developer" onChange={(e) => touch(setGoal)(e.target.value)} />}</Field>
-          <Field label="Learning hours per day" hint={hoursValid ? "Between 1 and 24" : <span className="text-red-600">Enter a value between 1 and 24</span>}>
-            {(id) => <Input id={id} type="number" min={1} max={24} step={1} aria-invalid={!hoursValid} value={hours} onChange={(e) => touch(setHours)(Number(e.target.value))} />}
+          <Field label="Learning hours per day" hint={hoursValid || hoursEmpty ? "Between 1 and 24" : <span className="text-red-600">Enter a value between 1 and 24</span>}>
+            {(id) => <Input id={id} type="number" min={1} max={24} step={1} aria-invalid={!hoursValid && !hoursEmpty} value={hoursText} onChange={(e) => touch(setHoursText)(e.target.value)} />}
           </Field>
         </div>
 
@@ -123,6 +129,12 @@ export function AboutYouCard({ technologies, user, onSaved }: {
                           onChange={(e) => touch(setClaims)(claims.map((x, j) => (j === i ? { ...x, source: e.target.value as Claim["source"] } : x)))}>
                     {SOURCES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
                   </Select>
+                  {c.source === "certificate" && (
+                    <div className="col-span-full pb-1 pr-2">
+                      <CertificatePicker skill={name(c.technology_id)} value={c.certificate}
+                        onChange={(cert) => touch(setClaims)(claims.map((x, j) => (j === i ? { ...x, certificate: cert } : x)))} />
+                    </div>
+                  )}
                 </div>
               ))}
               </div>

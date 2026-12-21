@@ -11,6 +11,7 @@ import { useApi, useAuth } from "@/lib/auth";
 import { useTheme, type ThemeChoice } from "@/lib/theme";
 import { agentName, describeEvent } from "@/lib/topics";
 import { cn } from "@/lib/utils";
+import { homePath } from "@/lib/home";
 
 interface Notice { id: string; topic: string; payload: Record<string, unknown>; source: string; read?: boolean }
 
@@ -23,22 +24,26 @@ function useNotifications() {
     let retry = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let closed = false;
+    const seenIds = new Set<string>(); // recent replay dedupe
     const connect = () => {
       const token = tokenStore.get();
       if (!token || closed) return;
       // Netlify cannot forward WebSockets, so a deployed frontend connects to the backend directly (VITE_WS_URL).
       const proto = location.protocol === "https:" ? "wss" : "ws";
       const base = (import.meta.env.VITE_WS_URL as string | undefined)?.replace(/\/$/, "") || `${proto}://${location.host}/ws`;
-      ws = new WebSocket(`${base}?token=${encodeURIComponent(token)}`);
-      ws.onopen = () => { retry = 0; };
+      const socket = new WebSocket(base); ws = socket;
+      socket.onopen = () => { if (!closed) { socket.send(token); retry = 0; } };
       ws.onmessage = (e) => {
         const n = JSON.parse(e.data) as Notice;
+        if (seenIds.has(n.id)) return;
+        seenIds.add(n.id);
+        if (seenIds.size > 4096) seenIds.delete(seenIds.values().next().value!);
         setItems((prev) => [n, ...prev].slice(0, 30));
         setToasts((prev) => [n, ...prev].slice(0, 3));
         setTimeout(() => setToasts((prev) => prev.filter((t) => t.id !== n.id)), 7000);
       };
-      ws.onclose = () => {
-        if (closed) return;
+      ws.onclose = (event) => {
+        if (closed || event.code === 4401) return;
         timer = setTimeout(connect, Math.min(30_000, 1000 * 2 ** retry++));
       };
     };
@@ -87,44 +92,64 @@ function modesFor(user: User): Mode[] {
   const personal: Mode = { id: "learning", label: "Personal learning", home: "/", icon: GraduationCap, prefixes: [], items: PERSONAL };
   if (user.role === "admin") {
     return [
-      { id: "access", label: "Access management", home: "/people", icon: Users, prefixes: ["/people"],
+      {
+        id: "access", label: "Access management", home: "/people", icon: Users, prefixes: ["/people"],
         items: [{ to: "/people", label: "Invite & colleges", icon: UserPlus, end: true },
-                { to: "/people/invites", label: "Invites", icon: Mail },
-                { to: "/people/directory", label: "People", icon: Users }] },
-      { id: "helpdesk", label: "Help desk", home: "/queries", icon: LifeBuoy, prefixes: ["/queries"],
-        items: [{ to: "/queries", label: "Queries", icon: MessageCircleQuestion }] },
+        { to: "/people/invites", label: "Invites", icon: Mail },
+        { to: "/people/directory", label: "People", icon: Users }]
+      },
+      {
+        id: "helpdesk", label: "Help desk", home: "/queries", icon: LifeBuoy, prefixes: ["/queries"],
+        items: [{ to: "/queries", label: "Queries", icon: MessageCircleQuestion }]
+      },
       { id: "reach", label: "Messages & follow-up", home: "/follow-up", icon: Send, prefixes: REACH_PREFIXES, items: REACH_OUT },
-      { id: "agents", label: "Agent activity", home: "/activity", icon: Bot, prefixes: ["/activity"],
-        items: [{ to: "/activity", label: "Agent activity", icon: Bot }] },
-      { id: "catalog", label: "AI catalog review", home: "/catalog-review", icon: WandSparkles, prefixes: ["/catalog-review"],
-        items: [{ to: "/catalog-review", label: "AI-created items", icon: WandSparkles }] },
+      {
+        id: "agents", label: "Agent activity", home: "/activity", icon: Bot, prefixes: ["/activity"],
+        items: [{ to: "/activity", label: "Agent activity", icon: Bot }]
+      },
+      {
+        id: "catalog", label: "AI catalog review", home: "/catalog-review", icon: WandSparkles, prefixes: ["/catalog-review"],
+        items: [{ to: "/catalog-review", label: "AI-created items", icon: WandSparkles }]
+      },
     ];
   }
   if (user.role === "tester") {
-    return [{ id: "testing", label: "Testing", home: "/testing", icon: FlaskConical, prefixes: ["/testing", "/queries"],
+    return [{
+      id: "testing", label: "Testing", home: "/testing", icon: FlaskConical, prefixes: ["/testing", "/queries"],
       items: [{ to: "/testing", label: "Choose a view", icon: FlaskConical },
-              { to: "/queries", label: "My reports", icon: MessageCircleQuestion }] }];
+      { to: "/queries", label: "My reports", icon: MessageCircleQuestion }]
+    }];
   }
   if (user.role === "mentor") {
-    return [personal, { id: "college", label: "College monitoring", home: "/college", icon: Building2, prefixes: ["/college", "/people", ...REACH_PREFIXES],
+    return [personal, {
+      id: "college", label: "College monitoring", home: "/college", icon: Building2, prefixes: ["/college", "/people", ...REACH_PREFIXES],
       items: [{ to: "/college", label: "College overview", icon: Building2, end: true },
-        { to: "/people", label: "Invite students", icon: UserPlus, end: true },
-        { to: "/people/invites", label: "Invites", icon: Mail },
-        { to: "/people/directory", label: "My students", icon: Users }, ...REACH_OUT] }];
+      { to: "/people", label: "Invite students", icon: UserPlus, end: true },
+      { to: "/people/invites", label: "Invites", icon: Mail },
+      { to: "/people/directory", label: "My students", icon: Users }, ...REACH_OUT]
+    }];
   }
   if (user.role === "manager") {
     return [
       personal,
-      { id: "academic", label: "Academic analytics", home: "/manager/academic", icon: BookOpen, prefixes: ["/manager/academic", "/college"],
-        items: [{ to: "/manager/academic", label: "College comparison", icon: BookOpen }, { to: "/college", label: "College drill-down", icon: Building2, end: true }] },
-      { id: "associates", label: "Associate analytics", home: "/manager/associates", icon: Users, prefixes: ["/manager/associates"],
-        items: [{ to: "/manager/associates", label: "Associate directory", icon: Users }] },
-      { id: "projects", label: "Project talent selection", home: "/manager/projects", icon: Briefcase, prefixes: ["/manager/projects"],
-        items: [{ to: "/manager/projects", label: "Projects & candidates", icon: Briefcase }] },
-      { id: "mentors", label: "People access", home: "/people", icon: UserPlus, prefixes: ["/people", ...REACH_PREFIXES],
+      {
+        id: "academic", label: "Academic analytics", home: "/manager/academic", icon: BookOpen, prefixes: ["/manager/academic", "/college"],
+        items: [{ to: "/manager/academic", label: "College comparison", icon: BookOpen }, { to: "/college", label: "College drill-down", icon: Building2, end: true }]
+      },
+      {
+        id: "associates", label: "Associate analytics", home: "/manager/associates", icon: Users, prefixes: ["/manager/associates"],
+        items: [{ to: "/manager/associates", label: "Associate directory", icon: Users }]
+      },
+      {
+        id: "projects", label: "Project talent selection", home: "/manager/projects", icon: Briefcase, prefixes: ["/manager/projects"],
+        items: [{ to: "/manager/projects", label: "Projects & candidates", icon: Briefcase }]
+      },
+      {
+        id: "mentors", label: "People access", home: "/people", icon: UserPlus, prefixes: ["/people", ...REACH_PREFIXES],
         items: [{ to: "/people", label: "Invite people", icon: UserPlus, end: true },
-                { to: "/people/invites", label: "Invites", icon: Mail },
-                { to: "/people/directory", label: "Associates & mentors", icon: Users }, ...REACH_OUT] },
+        { to: "/people/invites", label: "Invites", icon: Mail },
+        { to: "/people/directory", label: "Associates & mentors", icon: Users }, ...REACH_OUT]
+      },
     ];
   }
   return [personal];
@@ -143,7 +168,7 @@ export function Layout() {
   const learner = !!user && user.role !== "admin" && user.role !== "tester";
   const goals = useApi<any[]>(learner ? "/api/goals" : null, [location.pathname]);
   const unreadMessages = useApi<{ unread: number }>(learner ? "/api/messages/unread" : null, [location.pathname]);
-  const unread = unreadMessages.data?.unread ?? 0;
+  const unread = user?.message_alerts === false ? 0 : unreadMessages.data?.unread ?? 0;
   const [drawer, setDrawer] = useState(false);
   const [bell, setBell] = useState(false);
   const [search, setSearch] = useState(false);
@@ -220,7 +245,8 @@ export function Layout() {
   );
 
   const brand = (compact: boolean) => (
-    <Link to="/" aria-label={compact ? "TalentPath home" : undefined} className={cn("mb-6 flex items-center gap-2 px-2.5", compact && "justify-center px-0")}>
+    <Link to={homePath(user?.role)} aria-label={compact ? "TalentPath home" : undefined} data-testid="brand-home"
+      onClick={() => setDrawer(false)} className={cn("mb-6 flex items-center gap-2 px-2.5", compact && "justify-center px-0")}>
       <img src="/logo-mark.png" alt="" aria-hidden className={cn("shrink-0 object-contain", compact ? "h-10 w-10" : "h-12 w-12")} />
       {!compact && (
         <div>
@@ -233,24 +259,27 @@ export function Layout() {
 
   const userBlock = (compact: boolean) => (
     <>
-    {!compact && <div className="px-2 pb-1"><BackToTester /></div>}
-    <div className={cn("flex items-center gap-2.5 border-t border-slate-100 px-2 pt-3", compact && "flex-col px-0")}>
-      {compact && <BackToTester compact />}
-      <Link to="/profile" onClick={() => setDrawer(false)} title="My profile" data-testid="my-profile"
-        className={cn("flex min-w-0 items-center gap-2.5 rounded-md p-1 -m-1 hover:bg-slate-100", compact ? "justify-center" : "flex-1")}>
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-semibold text-slate-600">{compact && <span className="sr-only">My profile: </span>}{initials(user.name)}</div>
-        {!compact && (
-          <div className="min-w-0 flex-1 text-sm">
-            <span className="sr-only">My profile: </span>
-            <div className="truncate font-medium">{user.name}</div>
-            <div className="text-xs text-slate-500"><span className="capitalize">{user.role}</span>{user.is_synthetic ? " · demo" : ""}</div>
-          </div>
-        )}
-      </Link>
-      <button className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900" onClick={signOut} aria-label="Sign out" title="Sign out">
-        <LogOut size={16} />
-      </button>
-    </div>
+      {!compact && <div className="px-2 pb-1"><BackToTester /></div>}
+      <div className={cn("flex items-center gap-2.5 border-t border-slate-100 px-2 pt-3", compact && "flex-col px-0")}>
+        {compact && <BackToTester compact />}
+        <Link to="/profile" onClick={() => setDrawer(false)} title="My profile" data-testid="my-profile"
+          className={cn("flex min-w-0 items-center gap-2.5 rounded-md p-1 -m-1 hover:bg-slate-100", compact ? "justify-center" : "flex-1")}>
+          {compact && <span className="sr-only">My profile: </span>}
+          {user.avatar
+            ? <img src={user.avatar} alt="" aria-hidden className="h-9 w-9 shrink-0 rounded-full object-cover" data-testid="sidebar-avatar" />
+            : <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-semibold text-slate-600" aria-hidden>{initials(user.name)}</div>}
+          {!compact && (
+            <div className="min-w-0 flex-1 text-sm">
+              <span className="sr-only">My profile: </span>
+              <div className="truncate font-medium">{user.name}</div>
+              <div className="text-xs text-slate-500"><span className="capitalize">{user.role}</span>{user.is_synthetic ? " · demo" : ""}</div>
+            </div>
+          )}
+        </Link>
+        <button className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900" onClick={signOut} aria-label="Sign out" title="Sign out">
+          <LogOut size={16} />
+        </button>
+      </div>
     </>
   );
 
@@ -263,9 +292,9 @@ export function Layout() {
       {!compact && <div className="mb-1 px-2.5 text-xs font-semibold uppercase tracking-wide text-slate-500">Mode</div>}
       {modes.map((m) => (
         <Link key={m.id} to={m.home} title={m.label} aria-current={m.id === mode.id ? "true" : undefined}
-              className={cn("flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors",
-                compact && "justify-center px-0 py-2 w-10",
-                m.id === mode.id ? "bg-slate-100 text-slate-900" : "text-slate-500 hover:bg-slate-50 hover:text-slate-900")}>
+          className={cn("flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors",
+            compact && "justify-center px-0 py-2 w-10",
+            m.id === mode.id ? "bg-slate-100 text-slate-900" : "text-slate-500 hover:bg-slate-50 hover:text-slate-900")}>
           <m.icon size={15} aria-hidden className="shrink-0" />{compact ? <span className="sr-only">{m.label}</span> : <span className="truncate">{m.label}</span>}
         </Link>
       ))}
@@ -274,8 +303,8 @@ export function Layout() {
 
   const searchButton = (compact: boolean) => (
     <button onClick={() => setSearch(true)} aria-label={compact ? "Search" : undefined} aria-keyshortcuts="Control+K" title="Search (Ctrl+K)"
-            className={cn("mb-2 flex h-9 items-center gap-2 rounded-md border border-slate-200 text-sm text-slate-500 hover:bg-slate-50",
-              compact ? "mx-auto w-10 justify-center" : "w-full px-2.5")}>
+      className={cn("mb-2 flex h-9 items-center gap-2 rounded-md border border-slate-200 text-sm text-slate-500 hover:bg-slate-50",
+        compact ? "mx-auto w-10 justify-center" : "w-full px-2.5")}>
       <Search size={15} aria-hidden className="shrink-0" />
       {!compact && <><span className="flex-1 text-left">Search…</span><kbd className="rounded border border-slate-200 px-1 text-[10px]">Ctrl K</kbd></>}
     </button>
@@ -283,8 +312,8 @@ export function Layout() {
 
   const goalChip = (compact: boolean) => goalLabel && (
     <Link to="/roadmap" title={`Goals in progress: ${goalLabel}`}
-          className={cn("mb-3 flex items-center gap-2 rounded-md border border-slate-200 text-xs text-slate-600 hover:bg-slate-50",
-            compact ? "mx-auto h-9 w-10 justify-center" : "px-2.5 py-1.5")}>
+      className={cn("mb-3 flex items-center gap-2 rounded-md border border-slate-200 text-xs text-slate-600 hover:bg-slate-50",
+        compact ? "mx-auto h-9 w-10 justify-center" : "px-2.5 py-1.5")}>
       <Target size={14} className="shrink-0 text-brand-600" aria-hidden />
       {compact ? <span className="sr-only">Goals in progress: {goalLabel}</span> : (
         <span className="min-w-0">
@@ -297,7 +326,7 @@ export function Layout() {
 
   const themeButton = (
     <button onClick={() => theme.setTheme(THEME_NEXT[theme.choice])} className="rounded-md p-2 text-slate-600 hover:bg-slate-100"
-            aria-label={`Switch to ${THEME_NEXT[theme.choice]} theme`} title={`Switch to ${THEME_NEXT[theme.choice]} theme`}>
+      aria-label={`Switch to ${THEME_NEXT[theme.choice]} theme`} title={`Switch to ${THEME_NEXT[theme.choice]} theme`}>
       <ThemeIcon size={17} />
     </button>
   );
@@ -351,7 +380,7 @@ export function Layout() {
           {themeButton}
           {bellButton("bottom-0 left-full ml-2")}
           <button onClick={toggleRail} aria-label={rail ? "Expand sidebar" : "Collapse sidebar"} title={rail ? "Expand sidebar" : "Collapse sidebar"}
-                  className={cn("flex items-center gap-1.5 rounded-md p-2 text-xs text-slate-500 hover:bg-slate-100", !rail && "ml-auto")}>
+            className={cn("flex items-center gap-1.5 rounded-md p-2 text-xs text-slate-500 hover:bg-slate-100", !rail && "ml-auto")}>
             {rail ? <ChevronsRight size={16} /> : <><ChevronsLeft size={16} /> Collapse</>}
           </button>
         </div>
@@ -377,7 +406,7 @@ export function Layout() {
         {/* Phones and tablets only: on wide screens everything lives in the sidebar. */}
         <header className="flex h-14 shrink-0 items-center gap-1 border-b border-slate-200 bg-surface px-3 sm:px-4 lg:hidden">
           <button className="rounded-md p-2 text-slate-600 hover:bg-slate-100" onClick={() => setDrawer(true)} aria-label="Open navigation"><Menu size={20} /></button>
-          <div className="flex items-center gap-1.5"><img src="/logo-mark.png" alt="" aria-hidden className="h-9 w-9 object-contain" /><span className="font-logo text-lg font-bold text-[#6E1F6F] dark:text-[#E7B6E8]">TalentPath</span></div>
+          <Link to={homePath(user?.role)} data-testid="brand-home-mobile" className="flex items-center gap-1.5 rounded-md"><img src="/logo-mark.png" alt="" aria-hidden className="h-9 w-9 object-contain" /><span className="font-logo text-lg font-bold text-[#6E1F6F] dark:text-[#E7B6E8]">TalentPath</span></Link>
           <button onClick={() => setSearch(true)} aria-label="Search" aria-keyshortcuts="Control+K" className="ml-auto rounded-md p-2 text-slate-600 hover:bg-slate-100"><Search size={18} /></button>
           {themeButton}
           {!drawer && bellButton("right-0 mt-2")}
@@ -391,7 +420,7 @@ export function Layout() {
       <ReportIssue />
 
       <div className={cn("pointer-events-none fixed right-4 top-16 z-50 flex w-[min(24rem,calc(100vw-2rem))] flex-col gap-2 sm:top-auto [&>*:not(:first-child)]:hidden sm:[&>*:not(:first-child)]:flex", testerMode ? "sm:bottom-20" : "sm:bottom-4")} aria-live="polite">
-        {notes.toasts.map((n) => (
+        {user?.learning_alerts !== false && notes.toasts.map((n) => (
           <div key={n.id} className="pointer-events-auto flex items-start gap-3 rounded-lg border border-slate-200 bg-surface p-2.5 text-sm shadow-lg sm:p-3">
             <Bell size={16} className="mt-0.5 shrink-0 text-brand-600" aria-hidden />
             <div className="flex-1">
@@ -424,7 +453,7 @@ export function PageHeader({ title, subtitle, action, back }: { title: string; s
       <div className="flex min-w-0 items-center gap-3">
         {back && (
           <button onClick={goBack} aria-label="Back" title="Back" data-testid="page-back"
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-slate-900">
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-slate-900">
             <ArrowLeft size={16} />
           </button>
         )}

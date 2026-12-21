@@ -145,7 +145,8 @@ function Overall({ goals, byGoal, overall, open }: { goals: Goal[]; byGoal: Map<
               {upNext.map((i) => (
                 <li key={i.id} className="flex flex-wrap items-center justify-between gap-2 px-5 py-3">
                   <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2 text-sm font-medium">{i.title} <Badge tone={KIND_TONE[i.kind]}>{i.kind}</Badge></div>
+                    <div className="flex flex-wrap items-center gap-2 text-sm font-medium">{i.title} <Badge tone={KIND_TONE[i.kind]}>{i.kind}</Badge>
+                      {i.locked && <span className="inline-flex items-center gap-1 text-xs font-normal text-slate-500" data-testid="upnext-locked"><Lock size={11} aria-hidden /> read ahead · checks locked</span>}</div>
                     <div className="text-xs text-slate-500">{i.goal} · {i.date} · {i.est_hours} h</div>
                   </div>
                   {i.concept_id ? <Link to={`/studio/${i.concept_id}`}><Button size="sm" variant="outline">Learn</Button></Link>
@@ -251,7 +252,7 @@ function GoalRoadmap({ goal, road, onChange, onStopped }: { goal: Goal; road: Ro
                       {newSection && (
                         <li className="flex items-center gap-2 bg-slate-50 px-5 py-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500" data-testid="roadmap-section">
                           {i.locked && <Lock size={12} aria-hidden />} Section {i.section}
-                          <span className="font-normal normal-case tracking-normal">· {sectionDone(i.section!)} of {sectionSize(i.section!)} done{i.locked ? " · unlocks after the checkpoint before it" : ""}</span>
+                          <span className="font-normal normal-case tracking-normal">· {sectionDone(i.section!)} of {sectionSize(i.section!)} done{i.locked ? " · checks unlock after the checkpoint before it; you can read ahead" : ""}</span>
                         </li>
                       )}
                       <li className={cn("flex flex-col gap-2 px-5 py-3 sm:flex-row sm:items-center sm:gap-3", isDone && "bg-slate-50/60", i.locked && "opacity-60")}>

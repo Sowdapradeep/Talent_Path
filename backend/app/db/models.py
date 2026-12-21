@@ -109,6 +109,23 @@ class AccountStatus(Base):
     disabled_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
 
 
+class UserActivity(Base):
+    """When someone last signed in and last used TalentPath. Its own table, so no column is added to users."""
+    __tablename__ = "user_activity"
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class UserAvatar(Base):
+    """A profile picture: a small PNG, JPEG or WebP image stored in the database, like issue-report screenshots."""
+    __tablename__ = "user_avatars"
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    content_type: Mapped[str] = mapped_column(String(40))
+    data: Mapped[bytes] = mapped_column(LargeBinary)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
 class ConsentRecord(Base):
     """The privacy notice version a user accepted, and when."""
     __tablename__ = "consent_records"
@@ -271,6 +288,14 @@ class SkillClaim(Base):
     claimed_level: Mapped[int] = mapped_column(Integer)
     source: Mapped[str] = mapped_column(String(30), default="self")  # self | certificate | experience
     __table_args__ = (UniqueConstraint("user_id", "technology_id", "source"),)
+
+
+class SkillCertificate(Base):
+    """The uploaded certificate a learner attached to a skill they claimed from a certificate."""
+    __tablename__ = "skill_certificates"
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    technology_id: Mapped[str] = mapped_column(ForeignKey("technologies.id"), primary_key=True)
+    file_id: Mapped[int] = mapped_column(ForeignKey("profile_files.id", ondelete="CASCADE"), index=True)
 
 
 class Evidence(Base):
@@ -501,3 +526,45 @@ class BankQuestion(Base):
     explanation: Mapped[str] = mapped_column(Text, default="")
     difficulty: Mapped[int] = mapped_column(Integer, default=1)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+class Passport(Base):
+    __tablename__ = "passports"
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    sections: Mapped[dict] = mapped_column(JSON, default=dict)
+    registration: Mapped[str | None] = mapped_column(String(100), unique=True)
+    employee: Mapped[str | None] = mapped_column(String(50), unique=True)
+    verified_email: Mapped[str | None] = mapped_column(String(200))
+    verified_phone: Mapped[str | None] = mapped_column(String(30))
+    secret: Mapped[str | None] = mapped_column(String(64))
+    pending: Mapped[dict] = mapped_column(JSON, default=dict)
+    revision: Mapped[int] = mapped_column(default=1)
+    __mapper_args__ = {"version_id_col": revision}
+
+
+class ProfileFile(Base):
+    __tablename__ = "profile_files"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    name: Mapped[str] = mapped_column(String(150))
+    kind: Mapped[str] = mapped_column(String(30))
+    mime: Mapped[str] = mapped_column(String(60))
+    data: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)
+
+
+class ProfileEvent(Base):
+    __tablename__ = "profile_events"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    actor_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    action: Mapped[str] = mapped_column(String(150))
+    created: Mapped[datetime] = mapped_column(default=utcnow)
+    session_id: Mapped[str | None] = mapped_column(String(64), unique=True)
+    expires: Mapped[datetime | None]
+
+
+class NotificationState(Base):
+    """How far each user has read their notifications (the highest EventLog id marked read)."""
+    __tablename__ = "notification_states"
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    last_read_seq: Mapped[int] = mapped_column(Integer, default=0)
+    updated_at: Mapped[datetime] = mapped_column(default=utcnow)

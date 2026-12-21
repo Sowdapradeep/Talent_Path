@@ -6,7 +6,7 @@ interface AuthState {
   loading: boolean;
   /** Signed in, but TalentPath could not be reached to check the session (no network or the server is down). */
   unreachable: boolean;
-  login: (email: string, password: string) => Promise<void>;
+  login: (email: string, password: string, otp?: string) => Promise<void>;
   signInWith: (token: string, user: User) => void;
   logout: () => void;
   refresh: () => Promise<void>;
@@ -56,8 +56,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
   }, []);
 
-  const login = async (email: string, password: string) => {
-    const res = await api<{ token: string; user: User }>("/api/auth/login", { method: "POST", json: { email, password } });
+  const login = async (email: string, password: string, otp?: string) => {
+    const res = await api<{ token: string; user: User }>("/api/auth/login", { method: "POST", json: { email, password, otp } });
     testerTokenStore.clear();
     tokenStore.set(res.token);
     setUser(res.user);
@@ -70,6 +70,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const logout = () => {
+    const token = tokenStore.get();
+    if (token) void fetch("/api/passport/sign-out",{method:"POST",headers:{Authorization:"Bearer "+token},keepalive:true}).catch(()=>{});
     tokenStore.clear();
     testerTokenStore.clear();
     setUser(null);

@@ -3,6 +3,7 @@ colleges; mentors for their students),
 and the public invite acceptance."""
 from __future__ import annotations
 
+from app.core import sessions
 from fastapi import APIRouter, BackgroundTasks, Depends, Request
 from pydantic import BaseModel, EmailStr, Field, field_validator
 from sqlalchemy.orm import Session
@@ -12,7 +13,7 @@ from app.api.ratelimit import RateLimiter, client_ip, get_limiter
 from app.api.routes.auth import _email_fits, user_out
 from app.api.security import create_token
 from app.config import settings
-from app.core import accounts, emails, mailer, people_profile
+from app.core import accounts, activity, emails, mailer, people_profile
 from app.core.errors import NotFound
 from app.core.validation import CollegeName, EmployeeId, NewPassword, PersonName, place
 from app.db.models import College, User
@@ -135,7 +136,8 @@ def accept_invite(token: str, body: AcceptIn, request: Request, db: Session = De
     except NotFound:
         limiter.hit(key)
         raise
-    return {"token": create_token(u.id, u.role, u.college_id, u.password_hash), "user": user_out(u)}
+    activity.record_login(db, u)
+    return {"token": sessions.issue(db, u), "user": user_out(u, db)}
 
 
 @router.get("/people")

@@ -15,6 +15,7 @@ export interface User {
   career_goal: string | null;
   daily_learning_hours: number;
   is_synthetic: boolean;
+  avatar?: string | null;
   [key: string]: unknown;
 }
 

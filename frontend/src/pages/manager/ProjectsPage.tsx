@@ -52,7 +52,9 @@ export default function ProjectsPage() {
 
 function NewProject({ catalog, onCreated }: { catalog: any; onCreated: (id: number) => void }) {
   const toast = useToast();
-  const blank = { name: "", start_date: "", duration_weeks: 12, location: "Chennai", headcount: 1 };
+  // number boxes are kept as typed, so clearing one leaves it empty instead of showing 0
+  const blank: { name: string; start_date: string; duration_weeks: number | ""; location: string; headcount: number | "" } =
+    { name: "", start_date: "", duration_weeks: 12, location: "Chennai", headcount: 1 };
   const [form, setForm] = useState(blank);
   const [reqs, setReqs] = useState<{ technology_id: string; required_level: number }[]>([{ technology_id: "python", required_level: 2 }]);
   const [error, setError] = useState<unknown>(null);
@@ -64,12 +66,12 @@ function NewProject({ catalog, onCreated }: { catalog: any; onCreated: (id: numb
     name: v.shown(form.name, v.required(form.name, 2, "Project name")),
     location: v.required(form.location, 1, "Location") ?? v.place(form.location),
     start_date: v.startDate(form.start_date),
-    weeks: wholeIn(form.duration_weeks, 1, 260, "A project lasts 1 to 260 weeks (up to 5 years)"),
-    headcount: wholeIn(form.headcount, 1, 100, "Headcount is 1 to 100 people"),
+    weeks: form.duration_weeks === "" ? null : wholeIn(form.duration_weeks, 1, 260, "A project lasts 1 to 260 weeks (up to 5 years)"),
+    headcount: form.headcount === "" ? null : wholeIn(form.headcount, 1, 100, "Headcount is 1 to 100 people"),
   };
   // an old server error no longer applies once the form changes
   useEffect(() => { setError(null); }, [form, reqs]);
-  const valid = !Object.values(errs).some(Boolean) && form.name.trim().length >= 2 && form.start_date && form.duration_weeks >= 1 && form.headcount >= 1 && reqs.length > 0 && !duplicate;
+  const valid = !Object.values(errs).some(Boolean) && form.name.trim().length >= 2 && form.start_date && form.duration_weeks !== "" && form.duration_weeks >= 1 && form.headcount !== "" && form.headcount >= 1 && reqs.length > 0 && !duplicate;
 
   const create = async () => {
     setBusy(true);
@@ -94,8 +96,8 @@ function NewProject({ catalog, onCreated }: { catalog: any; onCreated: (id: numb
           <div className="grid grid-cols-2 gap-3 [&>*]:min-w-0">
             <Field label="Start date" error={errs.start_date}>{(id) => <Input id={id} type="date" value={form.start_date} onChange={(e) => setForm({ ...form, start_date: e.target.value })} />}</Field>
             <Field label="Location" error={errs.location}>{(id) => <Input id={id} maxLength={100} value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} />}</Field>
-            <Field label="Weeks" error={errs.weeks}>{(id) => <Input id={id} type="number" min={1} max={260} step={1} value={form.duration_weeks} onChange={(e) => setForm({ ...form, duration_weeks: Number(e.target.value) })} />}</Field>
-            <Field label="Headcount" error={errs.headcount}>{(id) => <Input id={id} type="number" min={1} max={100} step={1} value={form.headcount} onChange={(e) => setForm({ ...form, headcount: Number(e.target.value) })} />}</Field>
+            <Field label="Weeks" error={errs.weeks}>{(id) => <Input id={id} type="number" min={1} max={260} step={1} value={form.duration_weeks} onChange={(e) => setForm({ ...form, duration_weeks: e.target.value === "" ? "" : Number(e.target.value) })} />}</Field>
+            <Field label="Headcount" error={errs.headcount}>{(id) => <Input id={id} type="number" min={1} max={100} step={1} value={form.headcount} onChange={(e) => setForm({ ...form, headcount: e.target.value === "" ? "" : Number(e.target.value) })} />}</Field>
           </div>
           <div className="space-y-2">
             <div className="text-sm font-medium text-slate-700">Required verified levels</div>

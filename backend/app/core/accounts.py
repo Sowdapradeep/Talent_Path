@@ -289,6 +289,8 @@ def accept_invite(db: Session, raw: str, name: str, password: str, consent: bool
         if not (is_disabled(db, existing.id) and inviter is not None and inviter.role == "admin"):
             raise Conflict("This email already has an account")
         return _restore(db, inv, existing, name, password, department, year_of_study, employee_id)
+    if employee_id and db.scalar(select(User.id).where(func.lower(User.employee_id) == employee_id.lower())):
+        raise Conflict("Employee ID already assigned")
     _not_email(password, inv.email)
     u = User(email=inv.email, name=" ".join(name.split()), password_hash=hash_password(password), role=inv.role,
              college_id=inv.college_id, department=department if inv.role in ("student", "mentor") else None,
@@ -296,6 +298,9 @@ def accept_invite(db: Session, raw: str, name: str, password: str, consent: bool
              employee_id=employee_id if inv.role in ("associate", "manager") else None, is_synthetic=False)
     db.add(u)
     db.flush()
+    if u.employee_id:
+        from app.db.models import Passport
+        db.add(Passport(user_id=u.id, employee=u.employee_id.lower()))
     for cid in inv.manager_college_ids or []:
         db.add(ManagerCollegeGrant(manager_id=u.id, college_id=cid))
     db.add(ConsentRecord(user_id=u.id, version=PRIVACY_VERSION))
@@ -306,6 +311,14 @@ def accept_invite(db: Session, raw: str, name: str, password: str, consent: bool
 
 def _apply_role(db: Session, u: User, role: str, college_id: int | None, grants: list[int]) -> None:
     """Set the role and the fields that go with it; the details of other roles are cleared."""
+    from app.db.models import Passport
+    record = db.get(Passport, u.id)
+    if record and (role != u.role or college_id != u.college_id):
+        record.sections = {k:v for k,v in record.sections.items() if k not in {
+            "Education", "Education review", "Career", "Allocation", "Assignment", "Employment", "Leadership", "Teaching"}}
+        record.registration = None
+        if role not in ("manager","associate"):
+            record.employee = None
     u.role = role
     u.college_id = college_id if role in ("student", "mentor") else None
     if role not in ("student", "mentor"):
@@ -334,7 +347,14 @@ def _restore(db: Session, inv: Invite, u: User, name: str, password: str, depart
     if inv.role == "student":
         u.year_of_study = year_of_study
     if inv.role in ("associate", "manager"):
+        if employee_id and db.scalar(select(User.id).where(User.id!=u.id, func.lower(User.employee_id)==employee_id.lower())):
+            raise Conflict("Employee ID already assigned")
         u.employee_id = employee_id
+        from app.core.passport import get_record
+        record = get_record(db, u)
+        record.employee = employee_id.lower() if employee_id else None
+        record.sections = {k:v for k,v in record.sections.items() if k != "Employment"}
+        db.add(record)
     row = db.get(AccountStatus, u.id)
     if row is not None:
         db.delete(row)

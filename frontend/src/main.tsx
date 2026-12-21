@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import "./index.css";
 import { AuthProvider, useAuth } from "@/lib/auth";
+import { tokenStore } from "@/lib/api";
 import { Layout } from "@/components/Layout";
 import { ToastProvider } from "@/components/toast";
 import { Button } from "@/components/ui/button";
@@ -11,6 +12,7 @@ import { PageSkeleton } from "@/components/ui/primitives";
 import { BrandLoader } from "@/components/BrandLoader";
 import LoginPage from "@/pages/LoginPage";
 import DashboardPage from "@/pages/DashboardPage";
+import { homePath } from "@/lib/home";
 const InvitePage = lazyPage(() => import("@/pages/access/InvitePage"));
 const ForgotPage = lazyPage(() => import("@/pages/access/ForgotPage"));
 const ResetPage = lazyPage(() => import("@/pages/access/ResetPage"));
@@ -60,7 +62,7 @@ window.addEventListener("vite:preloadError", (event) => { if (reloadForUpdate())
 
 function lazyPage<T extends ComponentType<any>>(load: () => Promise<{ default: T }>) {
   return lazy(() => load().then((m) => { sessionStorage.removeItem(RELOAD_KEY); return m; }).catch((err) => {
-    if (isUpdateError(err) && reloadForUpdate()) return new Promise<never>(() => {});
+    if (isUpdateError(err) && reloadForUpdate()) return new Promise<never>(() => { });
     throw err;
   }));
 }
@@ -125,7 +127,8 @@ function Protected() {
   if (loading) return <BrandLoader />;
   if (!user && unreachable) return <Unreachable onRetry={() => void refresh()} />;
   if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
-  return <Layout />;
+  // Reset account-scoped state and live connections when the session changes.
+  return <Layout key={tokenStore.get() ?? user.id} />;
 }
 
 /** Signed in, but the server could not be reached when the app opened: say so instead of showing Sign in. */
@@ -160,8 +163,8 @@ function Splash({ children }: { children: ReactNode }) {
 /** Administrators manage access and do not learn here, so their home is People & access; a tester's is Testing. */
 function Home() {
   const { user } = useAuth();
-  if (user?.role === "admin") return <Navigate to="/people" replace />;
-  if (user?.role === "tester") return <Navigate to="/testing" replace />;
+  const home = homePath(user?.role);
+  if (home !== "/") return <Navigate to={home} replace />;
   return <DashboardPage />;
 }
 
@@ -176,47 +179,47 @@ createRoot(document.getElementById("root")!).render(
     <AuthProvider>
       <ToastProvider>
         <Splash>
-        <BrowserRouter>
-          <Routes>
-            <Route path="/login" element={<LoginPage />} />
-            <Route path="/invite/:token" element={s(<InvitePage />)} />
-            <Route path="/forgot" element={s(<ForgotPage />)} />
-            <Route path="/reset/:token" element={s(<ResetPage />)} />
-            <Route path="/privacy" element={s(<PrivacyPage />)} />
-            <Route element={<Protected />}>
-              <Route index element={s(<Home />)} />
-              <Route path="people" element={s(<PeoplePage view="invite" />)} />
-              <Route path="people/invites" element={s(<PeoplePage key="invites" view="invites" />)} />
-              <Route path="people/directory" element={s(<PeoplePage key="people" view="people" />)} />
-              <Route path="people/:id" element={s(<PersonPage />)} />
-              <Route path="profile" element={s(<PersonPage />)} />
-              <Route path="queries" element={s(<QueriesPage />)} />
-              <Route path="testing" element={s(<TesterGate><TestingPage /></TesterGate>)} />
-              <Route path="catalog-review" element={s(<RoleGate roles={ADMINS} title="AI-created items"><CatalogReviewPage /></RoleGate>)} />
-              <Route path="messages" element={s(<MessagesPage />)} />
-              <Route path="messages/send" element={s(<RoleGate roles={SENDERS} title="Send a message"><SendMessagePage /></RoleGate>)} />
-              <Route path="messages/sent" element={s(<RoleGate roles={SENDERS} title="Sent messages"><SentMessagesPage /></RoleGate>)} />
-              <Route path="follow-up" element={s(<RoleGate roles={SENDERS} title="Follow-up"><FollowUpPage /></RoleGate>)} />
-              <Route path="queries/:id" element={s(<QueryDetailPage />)} />
-              <Route path="start" element={s(<RoleGate roles={LEARNERS} title="Start learning"><StartLearningPage /></RoleGate>)} />
-              <Route path="diagnostic/:id" element={s(<RoleGate roles={LEARNERS} title="Diagnostic"><DiagnosticPage /></RoleGate>)} />
-              <Route path="check/:id" element={s(<RoleGate roles={LEARNERS} title="Check"><CheckPage /></RoleGate>)} />
-              <Route path="roadmap" element={s(<RoleGate roles={LEARNERS} title="Learning roadmap"><RoadmapPage /></RoleGate>)} />
-              <Route path="studio" element={s(<RoleGate roles={LEARNERS} title="Learning Studio"><StudioLauncher /></RoleGate>)} />
-              <Route path="studio/:conceptId" element={s(<RoleGate roles={LEARNERS} title="Learning Studio"><StudioPage /></RoleGate>)} />
-              <Route path="activity" element={s(<RoleGate roles={ADMINS} title="Agent activity"><ActivityPage /></RoleGate>)} />
-              <Route path="assessment" element={s(<RoleGate roles={LEARNERS} title="Assessment & viva"><AssessmentPage /></RoleGate>)} />
-              <Route path="viva/:id" element={s(<RoleGate roles={LEARNERS} title="Viva"><VivaPage /></RoleGate>)} />
-              <Route path="skills" element={s(<RoleGate roles={LEARNERS} title="My skills"><ProfilePage /></RoleGate>)} />
-              <Route path="college" element={s(<RoleGate roles={MONITORS} title="College overview"><CollegePage /></RoleGate>)} />
-              <Route path="college/students/:id" element={s(<RoleGate roles={MONITORS} title="Student"><StudentDetailPage /></RoleGate>)} />
-              <Route path="manager/academic" element={s(<RoleGate roles={MANAGERS} title="College comparison"><AcademicPage /></RoleGate>)} />
-              <Route path="manager/associates" element={s(<RoleGate roles={MANAGERS} title="Associate directory"><AssociatesPage /></RoleGate>)} />
-              <Route path="manager/projects" element={s(<RoleGate roles={MANAGERS} title="Projects & candidates"><ProjectsPage /></RoleGate>)} />
-              <Route path="*" element={<NotFound />} />
-            </Route>
-          </Routes>
-        </BrowserRouter>
+          <BrowserRouter>
+            <Routes>
+              <Route path="/login" element={<LoginPage />} />
+              <Route path="/invite/:token" element={s(<InvitePage />)} />
+              <Route path="/forgot" element={s(<ForgotPage />)} />
+              <Route path="/reset/:token" element={s(<ResetPage />)} />
+              <Route path="/privacy" element={s(<PrivacyPage />)} />
+              <Route element={<Protected />}>
+                <Route index element={s(<Home />)} />
+                <Route path="people" element={s(<PeoplePage view="invite" />)} />
+                <Route path="people/invites" element={s(<PeoplePage key="invites" view="invites" />)} />
+                <Route path="people/directory" element={s(<PeoplePage key="people" view="people" />)} />
+                <Route path="people/:id" element={s(<PersonPage />)} />
+                <Route path="profile" element={s(<PersonPage />)} />
+                <Route path="queries" element={s(<QueriesPage />)} />
+                <Route path="testing" element={s(<TesterGate><TestingPage /></TesterGate>)} />
+                <Route path="catalog-review" element={s(<RoleGate roles={ADMINS} title="AI-created items"><CatalogReviewPage /></RoleGate>)} />
+                <Route path="messages" element={s(<MessagesPage />)} />
+                <Route path="messages/send" element={s(<RoleGate roles={SENDERS} title="Send a message"><SendMessagePage /></RoleGate>)} />
+                <Route path="messages/sent" element={s(<RoleGate roles={SENDERS} title="Sent messages"><SentMessagesPage /></RoleGate>)} />
+                <Route path="follow-up" element={s(<RoleGate roles={SENDERS} title="Follow-up"><FollowUpPage /></RoleGate>)} />
+                <Route path="queries/:id" element={s(<QueryDetailPage />)} />
+                <Route path="start" element={s(<RoleGate roles={LEARNERS} title="Start learning"><StartLearningPage /></RoleGate>)} />
+                <Route path="diagnostic/:id" element={s(<RoleGate roles={LEARNERS} title="Diagnostic"><DiagnosticPage /></RoleGate>)} />
+                <Route path="check/:id" element={s(<RoleGate roles={LEARNERS} title="Check"><CheckPage /></RoleGate>)} />
+                <Route path="roadmap" element={s(<RoleGate roles={LEARNERS} title="Learning roadmap"><RoadmapPage /></RoleGate>)} />
+                <Route path="studio" element={s(<RoleGate roles={LEARNERS} title="Learning Studio"><StudioLauncher /></RoleGate>)} />
+                <Route path="studio/:conceptId" element={s(<RoleGate roles={LEARNERS} title="Learning Studio"><StudioPage /></RoleGate>)} />
+                <Route path="activity" element={s(<RoleGate roles={ADMINS} title="Agent activity"><ActivityPage /></RoleGate>)} />
+                <Route path="assessment" element={s(<RoleGate roles={LEARNERS} title="Assessment & viva"><AssessmentPage /></RoleGate>)} />
+                <Route path="viva/:id" element={s(<RoleGate roles={LEARNERS} title="Viva"><VivaPage /></RoleGate>)} />
+                <Route path="skills" element={s(<RoleGate roles={LEARNERS} title="My skills"><ProfilePage /></RoleGate>)} />
+                <Route path="college" element={s(<RoleGate roles={MONITORS} title="College overview"><CollegePage /></RoleGate>)} />
+                <Route path="college/students/:id" element={s(<RoleGate roles={MONITORS} title="Student"><StudentDetailPage /></RoleGate>)} />
+                <Route path="manager/academic" element={s(<RoleGate roles={MANAGERS} title="College comparison"><AcademicPage /></RoleGate>)} />
+                <Route path="manager/associates" element={s(<RoleGate roles={MANAGERS} title="Associate directory"><AssociatesPage /></RoleGate>)} />
+                <Route path="manager/projects" element={s(<RoleGate roles={MANAGERS} title="Projects & candidates"><ProjectsPage /></RoleGate>)} />
+                <Route path="*" element={<NotFound />} />
+              </Route>
+            </Routes>
+          </BrowserRouter>
         </Splash>
       </ToastProvider>
     </AuthProvider>

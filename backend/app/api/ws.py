@@ -24,15 +24,29 @@ def _user_id(app, token: str) -> int | None:
 
 
 @router.websocket("/ws")
-async def notifications(ws: WebSocket, token: str):
+async def notifications(ws: WebSocket):
     app = ws.app
-    # database work runs in the thread pool: a blocking query here would stall every other request
+    if ws.url.query:
+        await ws.close(code=4401)
+        return
+    await ws.accept()
+    try:
+        message = await asyncio.wait_for(ws.receive(), timeout=5.0)
+    except asyncio.TimeoutError:
+        await ws.close(code=4401)
+        return
+    if message["type"] == "websocket.disconnect":
+        return
+    token = message.get("text")
+    if not isinstance(token, str) or not token or len(token) > 4096:
+        await ws.close(code=4401)
+        return
     user_id = await run_in_threadpool(_user_id, app, token)
     if user_id is None:
         await ws.close(code=4401)
         return
-    await ws.accept()
     rt = app.state.runtime
+
     after: int | None = None
     polls = 0
     try:
@@ -45,14 +59,21 @@ async def notifications(ws: WebSocket, token: str):
                 # First poll replays the last two minutes (covers a page reload), then follows a cursor.
                 floor = await run_in_threadpool(_latest_seq, rt, user_id)
                 items = await run_in_threadpool(lambda: rt.notifications(user_id, recent_seconds=120))
-                after = max(floor, items[-1]["seq"]) if items else floor
+                after = items[-1]["seq"] if items else floor
             else:
                 items = await run_in_threadpool(lambda: rt.notifications(user_id, after=after))
                 if items:
                     after = items[-1]["seq"]
             for n in items:
                 await ws.send_json(n)
-            await asyncio.sleep(1.0)
+            try:
+                incoming = await asyncio.wait_for(ws.receive(), timeout=1.0)
+            except asyncio.TimeoutError:
+                continue
+            if incoming["type"] == "websocket.disconnect":
+                return
+            await ws.close(code=1008)
+            return
     except WebSocketDisconnect:
         return
 

@@ -84,7 +84,15 @@ def rank_candidates(db: Session, manager: User, project: Project) -> list[dict]:
                          "claimed_level_unverified": claims.get(r.technology_id, 0),
                          "learning_in_progress": _in_progress(db, u.id, r.technology_id),
                          "remaining_weaknesses": v.remaining_weaknesses if v else []})
+        from app.core.analytics import resource
+        assignment = resource(db, u)
         available, avail_reason = _available(u, project.start_date)
+        if assignment["available_from"] and assignment["available_from"] > project.start_date.isoformat():
+            available, avail_reason = False, "Available from " + assignment["available_from"]
+        elif assignment["resource_status"] == "Training" and not assignment["available_from"]:
+            available, avail_reason = False, "Training with no confirmed availability date"
+        elif assignment["resource_status"] in {"Training","Available"} and not u.current_project:
+            available, avail_reason = True, "Available by project start"
         loc_ok, loc_reason = _location_fit(u, project.location)
         gaps = [r for r in rows if not r["met"]]
         explanation = [f"Meets {met} of {len(reqs)} required competencies with verified evidence", avail_reason,
@@ -99,7 +107,7 @@ def rank_candidates(db: Session, manager: User, project: Project) -> list[dict]:
         out.append({"user_id": u.id, "name": u.name, "employee_id": u.employee_id, "skill_cluster": u.skill_cluster,
                     "requirements_met": met, "requirements_total": len(reqs),
                     "coverage": round(met / len(reqs), 3) if reqs else 0.0,
-                    "available": available, "location_fit": loc_ok, "bench_days": u.bench_days,
+                    "available": available, "location_fit": loc_ok, "bench_days": assignment["bench_days"],
                     "requirements": rows, "missing": [g["technology_id"] for g in gaps], "explanation": explanation,
                     "is_synthetic": u.is_synthetic})
     out.sort(key=lambda c: (-c["requirements_met"], not c["available"], not c["location_fit"],

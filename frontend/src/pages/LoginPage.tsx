@@ -3,7 +3,8 @@ import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { Bot, Map, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, ErrorNote, Field, Input, PasswordInput } from "@/components/ui/primitives";
-import { api } from "@/lib/api";
+import { FactorInput } from "./access/TwoFactor";
+import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 
 const DEMO = [
@@ -26,6 +27,8 @@ export default function LoginPage() {
   const location = useLocation();
   const from = (location.state as { from?: string } | null)?.from ?? "/";
   const [email, setEmail] = useState("");
+  const [challenge,setChallenge]=useState(false);
+  const [otp, setOtp] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -40,9 +43,13 @@ export default function LoginPage() {
     setBusy(who);
     setError(null);
     try {
-      await login(e, p);
+      await login(e, p, otp);
       navigate(from, { replace: true });
     } catch (err) {
+      if(err instanceof ApiError && ["otp_required","otp_invalid"].includes(err.code)){
+        setEmail(e);setPassword(p);setChallenge(true);setOtp("");
+        if(err.code==="otp_required")return;
+      }
       setError(err);
     } finally {
       setBusy(null);
@@ -73,13 +80,16 @@ export default function LoginPage() {
       </div>
       <div className="flex items-center justify-center bg-gradient-to-br from-brand-50 to-surface p-4 sm:p-6">
         <Card className="w-full max-w-md p-6 sm:p-8">
-          <h1 className="font-heading text-2xl font-bold text-brand-700">Sign in</h1>
-          <p className="mt-1 text-sm text-slate-500">Welcome back. Sign in to continue learning.</p>
+          <h1 className="font-heading text-2xl font-bold text-brand-700">{challenge?"Verify your sign-in":"Sign in"}</h1>
+          <p className="mt-1 text-sm text-slate-500">{challenge?"Two-factor authentication for "+email:"Welcome back. Sign in to continue learning."}</p>
           <form className="mt-6 space-y-4" onSubmit={(e) => { e.preventDefault(); void submit(email, password, "form"); }}>
+            {challenge?<FactorInput autoFocus value={otp} onChange={setOtp}/>:<>
             <Field label="Email">{(id) => <Input id={id} type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />}</Field>
             <Field label="Password">{(id) => <PasswordInput id={id} autoComplete="current-password" required maxLength={128} value={password} onChange={(e) => setPassword(e.target.value)} />}</Field>
-            <ErrorNote error={error} />
-            <Button className="w-full" loading={busy === "form"} disabled={!!busy}>Sign in</Button>
+            </>}
+          <ErrorNote error={error} />
+            <Button className="w-full" loading={busy === "form"} disabled={!!busy}>{challenge?"Verify and sign in":"Sign in"}</Button>
+            {challenge&&<Button variant="ghost" type="button" onClick={()=>{setChallenge(false);setPassword("");setOtp("");setError(null)}}>Back to sign in</Button>}
           </form>
           <div className="mt-4 flex flex-wrap justify-between gap-2 text-sm">
             <Link to="/forgot" className="font-medium text-brand-700 hover:underline">Forgot password?</Link>
@@ -89,7 +99,7 @@ export default function LoginPage() {
             <p className="mt-4 text-xs text-slate-500">TalentPath is invite-only. Students get an invite from their mentor;
               managers, mentors and associates from their Virtusa administrator.</p>
           )}
-          {demo && <div className="mt-6">
+          {demo && !challenge && <div className="mt-6">
             <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Or try a demo account</div>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {DEMO.map((d) => (

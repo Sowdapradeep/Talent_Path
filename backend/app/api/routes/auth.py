@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from datetime import date
 
+from app.core import sessions
 from fastapi import APIRouter, BackgroundTasks, Depends, Request
 from pydantic import BaseModel, EmailStr, Field, field_validator
 from sqlalchemy import func, select
@@ -13,7 +14,7 @@ from app.api.deps import current_user, get_db, get_runtime
 from app.api.ratelimit import RateLimiter, client_ip, get_limiter
 from app.api.security import Unauthorized, create_token, hash_password, verify_password
 from app.config import settings
-from app.core import accounts, emails, mailer, profiling
+from app.core import accounts, activity, emails, mailer, profiling
 from app.core.validation import EmployeeId, Interest, NewPassword, PersonName, Place, password_not_email, place
 from app.core.errors import Conflict, Forbidden, Invalid, NotFound
 from app.db.models import College, SkillClaim, User
@@ -44,6 +45,7 @@ class RegisterIn(BaseModel):
 
 
 class LoginIn(BaseModel):
+    otp: str = Field(default='', pattern=r'^(?:[0-9]{0,6}|[a-fA-F0-9]{16})$')
     email: EmailStr
     password: str = Field(max_length=128)
 
@@ -70,9 +72,10 @@ class ClaimIn(BaseModel):
     technology_id: str
     level: int = Field(ge=0, le=4)
     source: str = Field(default="self", pattern="^(self|certificate|experience)$")
+    certificate_id: int | None = None
 
 
-def user_out(u: User) -> dict:
+def user_out(u: User, db: Session | None = None) -> dict:
     fields = ["id", "email", "name", "role", "college_id", "department", "year_of_study", "employee_id",
               "experience_years", "skill_cluster", "current_project", "bench_days", "permanent_location",
               "current_location", "certifications", "interests", "career_goal", "daily_learning_hours", "is_synthetic"]
@@ -80,6 +83,14 @@ def user_out(u: User) -> dict:
     for f in ("project_start_date", "project_end_date"):
         v = getattr(u, f)
         out[f] = v.isoformat() if v else None
+    if db is not None:
+        out["avatar"] = activity.avatar_url(db, u.id)
+        from app.db.models import Passport
+        record = db.get(Passport, u.id)
+        if record:
+            prefs = record.sections.get("Preferences", [{}])[0]
+            out["learning_alerts"] = prefs.get("Learning reminders") != "Off"
+            out["message_alerts"] = prefs.get("Message notifications") != "Off"
     return out
 
 
@@ -111,12 +122,18 @@ def register(body: RegisterIn, db: Session = Depends(get_db)):
     if body.role == "student":
         if not body.college_id or db.get(College, body.college_id) is None:
             raise Invalid("Students must choose their college")
+    if body.employee_id and db.scalar(select(User.id).where(func.lower(User.employee_id) == body.employee_id.lower())):
+        raise Conflict("Employee ID already assigned")
     u = User(email=email, name=body.name, password_hash=hash_password(body.password), role=body.role,
              college_id=body.college_id if body.role == "student" else None, department=body.department,
              year_of_study=body.year_of_study, employee_id=body.employee_id)
     db.add(u)
     db.flush()
-    return {"token": create_token(u.id, u.role, u.college_id, u.password_hash), "user": user_out(u)}
+    if u.employee_id:
+        from app.db.models import Passport
+        db.add(Passport(user_id=u.id, employee=u.employee_id.lower()))
+    activity.record_login(db, u)
+    return {"token": sessions.issue(db, u), "user": user_out(u, db)}
 
 
 _DUMMY_HASH = hash_password("timing-equaliser-not-a-password")
@@ -135,9 +152,11 @@ def login(body: LoginIn, request: Request, db: Session = Depends(get_db), limite
         for k in keys:
             limiter.hit(k)
         raise Unauthorized("Wrong email or password")
+    sessions.check_factor(db, u, body.otp, limiter)
     if accounts.is_disabled(db, u.id):
         raise Unauthorized("This account's access has been removed. Contact your mentor or administrator.")
-    return {"token": create_token(u.id, u.role, u.college_id, u.password_hash), "user": user_out(u)}
+    activity.record_login(db, u)
+    return {"token": sessions.issue(db, u), "user": user_out(u, db)}
 
 
 class ForgotIn(BaseModel):
@@ -168,6 +187,7 @@ def forgot(body: ForgotIn, request: Request, background: BackgroundTasks, db: Se
 
 
 class ResetIn(BaseModel):
+    otp: str = Field(default='', pattern=r'^(?:[0-9]{0,6}|[a-fA-F0-9]{16})$')
     token: str = Field(min_length=20, max_length=200)
     password: NewPassword
 
@@ -181,12 +201,33 @@ def reset(body: ResetIn, request: Request, db: Session = Depends(get_db), limite
     except Exception:
         limiter.hit(key)
         raise
-    return {"token": create_token(u.id, u.role, u.college_id, u.password_hash), "user": user_out(u)}
+    sessions.check_factor(db, u, body.otp, limiter)
+    sessions.revoke(db, u)
+    activity.record_login(db, u)
+    return {"token": sessions.issue(db, u), "user": user_out(u, db)}
 
 
 @router.get("/me")
-def me(user: User = Depends(current_user)):
-    return user_out(user)
+def me(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return user_out(user, db)
+
+
+class AvatarIn(BaseModel):
+    image: str = Field(max_length=800_000, description="A data URL: data:image/png|jpeg|webp;base64,...")
+
+
+@router.put("/me/avatar")
+def set_avatar(body: AvatarIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Your profile picture: a PNG, JPEG or WebP image of at most 512 KB (the website shrinks it first)."""
+    sessions.audit(db, user, "Updated profile photo")
+    return {"avatar": activity.set_avatar(db, user, body.image)}
+
+
+@router.delete("/me/avatar")
+def remove_avatar(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    sessions.audit(db, user, "Removed profile photo")
+    activity.remove_avatar(db, user)
+    return {"avatar": None}
 
 
 @router.put("/me/profile")
@@ -197,6 +238,21 @@ def update_profile(body: ProfileIn, user: User = Depends(current_user), db: Sess
                       "project_end_date"}
     if user.role != "associate" and associate_only & set(data):
         raise Invalid("Employee fields are only for associates")
+    if {"current_project", "project_start_date", "project_end_date", "bench_days"} & data.keys():
+        raise Forbidden("Project assignments and bench time are managed by your organization")
+    from app.db.models import Passport
+    passport = db.get(Passport, user.id)
+    if passport and "experience_years" in data:
+        relevant = passport.sections.get("Career", [{}])[0].get("Relevant experience (years)")
+        if relevant and float(relevant) > data["experience_years"]:
+            raise Invalid("Total experience must cover your relevant experience")
+    sessions.audit(db, user, "Updated personal details")
+    if user.role in {"manager","associate"} and "department" in data:
+        raise Forbidden("Your department is managed by your organization")
+    if user.role != "student" and "year_of_study" in data:
+        raise Invalid("Year of study is only available to students")
+    if passport and {"year_of_study", "department", "name"} & data.keys():
+        passport.sections = {k:v for k,v in passport.sections.items() if k != "Education review"}
     if "name" in data:
         data["name"] = " ".join(data["name"].split())
         if len(data["name"]) < 2:
@@ -214,8 +270,7 @@ def update_profile(body: ProfileIn, user: User = Depends(current_user), db: Sess
 @router.get("/me/claims")
 def get_claims(user: User = Depends(current_user), db: Session = Depends(get_db)):
     """The user's own self-reported skills (each with its level and where it comes from)."""
-    rows = db.scalars(select(SkillClaim).where(SkillClaim.user_id == user.id).order_by(SkillClaim.id))
-    return [{"technology_id": r.technology_id, "level": r.claimed_level, "source": r.source} for r in rows]
+    return profiling.claims_out(db, user)
 
 
 @router.put("/me/claims")
@@ -223,10 +278,11 @@ def set_claims(body: list[ClaimIn], user: User = Depends(current_user), db: Sess
                rt: AgentRuntime = Depends(get_runtime)):
     if len({(c.technology_id, c.source) for c in body}) != len(body):
         raise Invalid("Each technology can be claimed once per source")
+    sessions.audit(db, user, "Updated self-assessment")
     rows = profiling.set_claims(db, user, [c.model_dump() for c in body])
     db.commit()
     rt.publish("profile.updated", {"claims": len(rows)}, user_id=user.id)
-    return [{"technology_id": r.technology_id, "level": r.claimed_level, "source": r.source} for r in rows]
+    return profiling.claims_out(db, user)
 
 
 @router.get("/me/skill-profile")

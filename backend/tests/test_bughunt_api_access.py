@@ -111,12 +111,21 @@ def test_open_websocket_ends_when_access_is_removed(client, db, monkeypatch):
     from app.api import ws as ws_module
     from app.db.models import AccountStatus
     from app.seed import DEMO_PASSWORD
-
+    from threading import Event
+    checked = Event()
+    original = ws_module._user_id
+    def record_check(app, token):
+        result = original(app, token)
+        checked.set()
+        return result
+    monkeypatch.setattr(ws_module, "_user_id", record_check)
     monkeypatch.setattr(ws_module, "RECHECK_EVERY", 1)
     token = client.post("/api/auth/login", json={"email": "student4@demo.talentpath.dev",
                                                   "password": DEMO_PASSWORD}).json()["token"]
     uid = _uid(db, "student4@demo.talentpath.dev")
-    with client.websocket_connect(f"/ws?token={token}") as ws:
+    with client.websocket_connect("/ws") as ws:
+        ws.send_text(token)
+        assert checked.wait(2)
         db.add(AccountStatus(user_id=uid, disabled_by=uid))
         db.commit()
         with pytest.raises(WebSocketDisconnect):

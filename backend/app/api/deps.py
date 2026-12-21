@@ -46,11 +46,19 @@ def user_from_token(db: Session, token: str) -> User:
     user = db.get(User, user_id)
     if user is None:
         raise Unauthorized("User no longer exists")
+    if "sid" in claims:
+        from sqlalchemy import select
+        from app.db.models import ProfileEvent, utcnow
+        if not db.scalar(select(ProfileEvent.id).where(ProfileEvent.session_id == claims["sid"],
+                                                       ProfileEvent.user_id == user.id, ProfileEvent.expires > utcnow())):
+            raise Unauthorized("Session ended")
     if "pwd" in claims and claims["pwd"] != password_stamp(user.password_hash):
         raise Unauthorized("Your password was changed. Please sign in again.")
     from app.core.accounts import is_disabled
     if is_disabled(db, user.id):
         raise Unauthorized("This account's access has been removed")
+    from app.core import activity
+    activity.touch(db, user)
     return user
 
 

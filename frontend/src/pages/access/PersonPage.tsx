@@ -1,22 +1,37 @@
 // Profile of one person, opened from People (administrators), Mentors (managers) or My students (mentors).
-import { useState } from "react";
+import { Passport } from "./Passport";
+import { useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { Pencil } from "lucide-react";
+import { ImagePlus, Pencil, Trash2 } from "lucide-react";
+import { Avatar } from "@/components/Avatar";
+import { shrinkAvatar } from "@/lib/avatar";
 import { PageHeader, pageBody } from "@/components/Layout";
 import { Button } from "@/components/ui/button";
 import { Badge, Card, CardBody, CardHeader, ErrorNote, Field, Input, LoadState, Progress, Select } from "@/components/ui/primitives";
 import { useToast } from "@/components/toast";
-import { api } from "@/lib/api";
+import { api, tokenStore } from "@/lib/api";
 import { useApi, useAuth } from "@/lib/auth";
 import { utcDate } from "@/lib/utils";
 import * as v from "@/lib/validate";
 import { LEAVE_MESSAGE, useUnsavedWarning } from "@/lib/unsaved";
 
 const ABOUT_LABELS: Record<string, string> = {
-  department: "Department", year_of_study: "Year of study", employee_id: "Employee ID", experience_years: "Experience (years)",
+  daily_learning_hours: "Daily learning hours", department: "Department", year_of_study: "Year of study", employee_id: "Employee ID", experience_years: "Experience (years)",
   skill_cluster: "Skill cluster", current_project: "Current project", current_location: "Current location",
   permanent_location: "Permanent location", career_goal: "Career goal", interests: "Interests", certifications: "Certifications",
 };
+
+/** Opens a certificate a learner attached to a self-rated skill (owner and their managers only). */
+async function downloadCertificate(uid: number, cert: { id: number; name: string }) {
+  const res = await fetch(`/api/passport/person/${uid}/certificates/${cert.id}`, {
+    headers: { Authorization: `Bearer ${tokenStore.get() ?? ""}` } });
+  if (!res.ok) { window.alert("This certificate is no longer available."); return; }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(await res.blob());
+  a.download = cert.name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
 
 function when(iso: string | null | undefined) {
   if (!iso) return "—";
@@ -32,15 +47,176 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   );
 }
 
-function initials(name: string) {
-  return name.split(/\s+/).filter((w) => /^\p{L}/u.test(w)).slice(0, 2).map((w) => w[0].toUpperCase()).join("") || "?";
+/** Profile picture: choose an image, see it, then save or remove it. Saved on its own, apart from the form below. */
+function AvatarEditor({ person, onChanged }: { person: any; onChanged: () => void }) {
+  const toast = useToast();
+  const { refresh } = useAuth();
+  const input = useRef<HTMLInputElement>(null);
+  const [preview, setPreview] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const [busy, setBusy] = useState(false);
+  const shown = preview ?? person.avatar;
+  const choose = async (file: File | undefined) => {
+    setError(null);
+    if (!file) return;
+    try { setPreview(await shrinkAvatar(file)); } catch (e) { setPreview(null); setError(e); }
+    if (input.current) input.current.value = "";
+  };
+  const send = async (image: string | null) => {
+    setBusy(true); setError(null);
+    try {
+      if (image) await api("/api/me/avatar", { method: "PUT", json: { image } });
+      else await api("/api/me/avatar", { method: "DELETE" });
+      setPreview(null);
+      await refresh(); // the sidebar picture updates too
+      toast.success(image ? "Profile picture saved" : "Profile picture removed");
+      onChanged();
+    } catch (e) { setError(e); } finally { setBusy(false); }
+  };
+  return (
+    <section className="flex flex-col gap-3 sm:flex-row sm:items-center" aria-label="Profile picture" data-testid="avatar-editor">
+      <Avatar name={person.name} src={shown} className="h-20 w-20 text-2xl" />
+      <div className="space-y-2">
+        <div className="text-sm font-medium text-slate-700">Profile picture</div>
+        <p className="text-xs text-slate-500">PNG, JPEG or WebP. It is cropped to a square and shrunk before saving.</p>
+        <input ref={input} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" id="avatar-file"
+          data-testid="avatar-file" onChange={(e) => void choose(e.target.files?.[0])} />
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" size="sm" variant="outline" onClick={() => input.current?.click()} disabled={busy}>
+            <ImagePlus size={14} aria-hidden /> {person.avatar || preview ? "Choose another picture" : "Choose a picture"}
+          </Button>
+          {preview && <Button type="button" size="sm" loading={busy} onClick={() => void send(preview)} data-testid="avatar-save">Save picture</Button>}
+          {preview && <Button type="button" size="sm" variant="ghost" onClick={() => { setPreview(null); setError(null); }}>Cancel</Button>}
+          {!preview && person.avatar && (
+            <Button type="button" size="sm" variant="ghost" loading={busy} onClick={() => void send(null)} data-testid="avatar-remove">
+              <Trash2 size={14} aria-hidden /> Remove picture
+            </Button>
+          )}
+        </div>
+        {preview && <p className="text-xs text-amber-700" role="status">Preview only: select Save picture to keep it.</p>}
+        <ErrorNote error={error} />
+      </div>
+    </section>
+  );
+}
+
+const pct = (x: number | null | undefined) => (x == null ? "—" : `${Math.round(x * 100)}%`);
+const shortDate = (iso: string) => utcDate(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+
+/** For a mentor following up: sign-ins, practice and what the learner is working on now. */
+function ActivityCard({ a }: { a: any }) {
+  const none = !a.last_login && !a.last_seen && !a.last_practice && !a.current_module;
+  return (
+    <Card data-testid="activity-card">
+      <CardHeader title="Activity" subtitle="Sign-ins, practice and what they are working on" />
+      <CardBody className="text-sm">
+        {none ? (
+          <p className="text-slate-500" data-testid="activity-empty">No activity recorded yet. Sign-ins and visits are recorded from the first time they sign in; practice appears once they run code or answer a quiz.</p>
+        ) : (
+          <dl className="divide-y divide-slate-100">
+            <Row label="Last sign-in">{a.last_login ? when(a.last_login) : "Not recorded yet"}</Row>
+            <Row label="Last visit">{a.last_seen ? when(a.last_seen) : "Not recorded yet"}</Row>
+            <Row label="Last practice">{a.last_practice ? when(a.last_practice) : "No practice yet"}</Row>
+            <Row label="Last practised">{a.last_practised ? `${a.last_practised.name}${a.last_practised.technology ? ` (${a.last_practised.technology})` : ""}` : "—"}</Row>
+            <Row label="Current module">{a.current_module ? `${a.current_module.title} · ${a.current_module.phase}` : "No roadmap in progress"}</Row>
+          </dl>
+        )}
+      </CardBody>
+    </Card>
+  );
+}
+
+const STAGE_TONE: Record<string, "slate" | "blue" | "amber" | "violet" | "green"> = {
+  "Not started": "slate", Diagnostic: "blue", Learning: "blue", "Re-learning a weak topic": "amber",
+  "Independent assessment": "violet", Viva: "violet", "Roadmap complete": "green", Verified: "green",
+};
+
+/** Stage, the topics with the most mistakes, and weekly accuracy: all from recorded answers and code runs. */
+function ProgressCard({ p }: { p: any }) {
+  const st = p.stage;
+  const imp = p.improvement;
+  return (
+    <Card data-testid="progress-card">
+      <CardHeader title="Progress" subtitle="Learning stage, major mistakes and improvement over time" />
+      <CardBody className="space-y-5 text-sm">
+        <section>
+          <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Learning stage</h3>
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge tone={STAGE_TONE[st.stage] ?? "slate"}>{st.stage}</Badge>
+            <span className="text-slate-700" data-testid="stage-detail">{st.detail}</span>
+          </div>
+          {st.total ? (
+            <div className="mt-2 space-y-1">
+              <Progress value={st.done / st.total} label="Roadmap steps done" />
+              <div className="text-xs text-slate-600">{st.done} of {st.total} roadmap steps done{st.goal ? ` · ${st.goal}` : ""}</div>
+            </div>
+          ) : null}
+        </section>
+
+        <section>
+          <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Major mistakes</h3>
+          {p.mistakes.length === 0 ? (
+            <p className="text-slate-500" data-testid="mistakes-empty">No mistakes recorded yet. Topics appear here when answers or code runs score below 50%.</p>
+          ) : (
+            <ul className="divide-y divide-slate-100" data-testid="mistakes">
+              {p.mistakes.map((m: any) => (
+                <li key={m.concept_id} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-2">
+                  <div className="min-w-0">
+                    <div className="font-medium text-slate-900">{m.topic}{m.technology ? <span className="font-normal text-slate-500"> · {m.technology}</span> : null}</div>
+                    <div className="text-xs text-slate-600">{m.mistakes} of {m.attempts} attempts wrong · mostly {m.kind} · last {when(m.last)}</div>
+                  </div>
+                  {m.now_mastered ? <Badge tone="green">Now mastered</Badge> : <Badge tone="red">Still weak</Badge>}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section>
+          <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Improvement over time</h3>
+          {!imp.enough ? (
+            <p className="text-slate-500" data-testid="improvement-empty">Not enough data yet. Improvement shows once there is scored practice in at least two different weeks of the last eight.</p>
+          ) : (
+            <div data-testid="improvement">
+              <p className="mb-2 text-slate-700">
+                Accuracy went from <b>{pct(imp.first.accuracy)}</b> (week of {shortDate(imp.first.week_start)}) to <b>{pct(imp.latest.accuracy)}</b> (week of {shortDate(imp.latest.week_start)}):{" "}
+                <b className={imp.change >= 0 ? "text-emerald-700" : "text-red-700"}>{imp.change >= 0 ? "+" : "−"}{Math.abs(Math.round(imp.change * 100))} points</b>.
+              </p>
+              <table className="w-full text-xs">
+                <caption className="sr-only">Weekly accuracy of scored answers and code runs</caption>
+                <thead className="sr-only"><tr><th>Week of</th><th>Accuracy</th><th>Answers</th></tr></thead>
+                <tbody>
+                  {imp.weeks.map((w: any) => (
+                    <tr key={w.week_start}>
+                      <th scope="row" className="w-16 py-0.5 pr-2 text-left font-normal text-slate-600">{shortDate(w.week_start)}</th>
+                      <td className="py-0.5">
+                        {w.accuracy == null ? <span className="text-slate-500">no practice</span> : (
+                          <div className="flex items-center gap-2">
+                            <div className="h-2 flex-1 rounded-full bg-slate-100">
+                              <div className="h-2 rounded-full bg-brand-500" style={{ width: `${Math.max(2, w.accuracy * 100)}%` }} />
+                            </div>
+                            <span className="w-10 text-right tabular-nums text-slate-700">{pct(w.accuracy)}</span>
+                          </div>
+                        )}
+                      </td>
+                      <td className="w-20 py-0.5 pl-2 text-right text-slate-500">{w.answers ? `${w.answers} answer${w.answers === 1 ? "" : "s"}` : ""}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      </CardBody>
+    </Card>
+  );
 }
 
 const list = (v: unknown) => (Array.isArray(v) ? v.join(", ") : "");
 const split = (v: string) => v.split(",").map((x) => x.trim()).filter(Boolean);
 
 /** Your own details: what every role can change, plus the fields that belong to your role. */
-function EditProfile({ person, about, onSaved, onCancel }: { person: any; about: Record<string, any>; onSaved: () => void; onCancel: () => void }) {
+function EditProfile({ person, about, onSaved, onCancel, onPictureChanged }: { person: any; about: Record<string, any>; onSaved: () => void; onCancel: () => void; onPictureChanged: () => void }) {
   const toast = useToast();
   const { refresh } = useAuth();
   const role: string = person.role;
@@ -49,7 +225,7 @@ function EditProfile({ person, about, onSaved, onCancel }: { person: any; about:
     career_goal: about.career_goal ?? "", interests: list(about.interests), certifications: list(about.certifications),
     current_location: about.current_location ?? "", permanent_location: about.permanent_location ?? "",
     experience_years: about.experience_years != null ? String(about.experience_years) : "", skill_cluster: about.skill_cluster ?? "",
-    current_project: about.current_project ?? "",
+    hours: String(about.daily_learning_hours ?? 2),
   }));
   const [f, setF] = useState(initial);
   const dirty = JSON.stringify(f) !== JSON.stringify(initial);
@@ -64,7 +240,7 @@ function EditProfile({ person, about, onSaved, onCancel }: { person: any; about:
   };
   const errs: Record<string, string | null> = {
     name: f.name !== (person.name ?? "") ? v.personName(f.name) : null, department: v.place(f.department), skill_cluster: v.place(f.skill_cluster),
-    current_project: v.place(f.current_project), current_location: v.place(f.current_location),
+    current_location: v.place(f.current_location),
     permanent_location: v.place(f.permanent_location), career_goal: v.place(f.career_goal),
     interests: listError(f.interests, 20), certifications: listError(f.certifications, 30),
   };
@@ -74,13 +250,13 @@ function EditProfile({ person, about, onSaved, onCancel }: { person: any; about:
     setBusy(true); setError(null);
     const body: Record<string, unknown> = {
       ...(f.name !== (person.name ?? "") ? { name: f.name } : {}), career_goal: f.career_goal, interests: split(f.interests), certifications: split(f.certifications),
-      current_location: f.current_location, permanent_location: f.permanent_location,
+      daily_learning_hours: Number(f.hours), current_location: f.current_location, permanent_location: f.permanent_location,
     };
     if (role === "student" || role === "mentor") body.department = f.department;
     if (role === "student" && f.year_of_study) body.year_of_study = Number(f.year_of_study);
     if (role === "associate") {
       if (f.experience_years !== "") body.experience_years = Number(f.experience_years);
-      body.skill_cluster = f.skill_cluster; body.current_project = f.current_project;
+      body.skill_cluster = f.skill_cluster;
     }
     try {
       await api("/api/me/profile", { method: "PUT", json: body });
@@ -92,7 +268,8 @@ function EditProfile({ person, about, onSaved, onCancel }: { person: any; about:
   return (
     <Card>
       <CardHeader title="Edit profile" subtitle="Your email, role and college are set by your administrator; ask them to change those." />
-      <CardBody>
+      <CardBody className="space-y-6">
+        <AvatarEditor person={person} onChanged={onPictureChanged} />
         <form className="grid gap-4 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); void save(); }} data-testid="edit-profile-form">
           <Field label="Full name" hint={v.NAME_HINT} error={errs.name}>{(id) => <Input id={id} required minLength={2} maxLength={200} value={f.name} onChange={(e) => setF((x) => ({ ...x, name: v.nameChars(e.target.value) }))} />}</Field>
           {(role === "student" || role === "mentor") && (
@@ -109,9 +286,10 @@ function EditProfile({ person, about, onSaved, onCancel }: { person: any; about:
             <>
               <Field label="Experience (years)">{(id) => <Input id={id} type="number" min={0} max={60} step={0.5} value={f.experience_years} onChange={set("experience_years")} />}</Field>
               <Field label="Skill cluster" error={errs.skill_cluster}>{(id) => <Input id={id} maxLength={200} value={f.skill_cluster} onChange={set("skill_cluster")} placeholder="e.g. Java full stack" />}</Field>
-              <Field label="Current project" error={errs.current_project}>{(id) => <Input id={id} maxLength={200} value={f.current_project} onChange={set("current_project")} />}</Field>
+
             </>
           )}
+          <Field label="Daily learning hours">{id=><Input id={id} type="number" required min={1} max={24} step={0.5} value={f.hours} onChange={set("hours")}/>}</Field>
           <Field label="Current location" error={errs.current_location}>{(id) => <Input id={id} maxLength={200} value={f.current_location} onChange={set("current_location")} />}</Field>
           <Field label="Permanent location" error={errs.permanent_location}>{(id) => <Input id={id} maxLength={200} value={f.permanent_location} onChange={set("permanent_location")} />}</Field>
           <div className="sm:col-span-2">
@@ -153,25 +331,15 @@ export default function PersonPage() {
       <div className={pageBody}>
         <LoadState state={data}>{(d) => {
           const L = d.learning;
-          if (editing) return <EditProfile person={d.person} about={d.about} onCancel={() => setEditing(false)} onSaved={() => { setEditing(false); data.reload(); }} />;
+          if (editing) return <EditProfile person={d.person} about={d.about} onCancel={() => setEditing(false)} onSaved={() => { setEditing(false); data.reload(); }} onPictureChanged={() => data.reload()} />;
           return (
+            <Passport key={d.person.id} d={d} mine={mine} edit={()=>setEditing(true)}>
             <div className="grid gap-4 lg:grid-cols-3">
-              <Card className="lg:col-span-1">
-                <CardBody className="space-y-4">
-                  <div className="flex items-center gap-3">
-                    <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-brand-100 text-lg font-semibold text-brand-700" aria-hidden>
-                      {initials(d.person.name)}
-                    </div>
-                    <div className="min-w-0">
-                      <div className="truncate text-base font-semibold">{d.person.name}</div>
-                      <a className="block truncate text-sm text-brand-700 hover:underline" href={`mailto:${d.person.email}`}>{d.person.email}</a>
-                      <div className="mt-1 flex flex-wrap gap-1">
-                        <Badge tone="violet">{d.person.role_title}</Badge>
-                        {d.person.disabled ? <Badge tone="red">Access removed</Badge> : <Badge tone="green">Active</Badge>}
-                      </div>
-                    </div>
-                  </div>
+              <Card className="self-start lg:col-span-1">
+                <CardHeader title="Account" action={<Badge tone={d.person.disabled?"red":"green"}>{d.person.disabled?"Access removed":"Active"}</Badge>}/>
+                <CardBody>
                   <dl className="divide-y divide-slate-100">
+                    <Row label="Role">{d.person.role_title}</Row>
                     <Row label="College">{d.person.college ?? "—"}</Row>
                     <Row label="Joined">{when(d.account.joined)}</Row>
                     <Row label="Invited as">{d.account.invited_as ?? "—"}{d.account.invited_by_role ? ` (by a ${d.account.invited_by_role.toLowerCase()})` : ""}</Row>
@@ -237,6 +405,9 @@ export default function PersonPage() {
                   </Card>
                 )}
 
+                {d.progress && <ActivityCard a={d.progress.activity} />}
+                {d.progress && <ProgressCard p={d.progress} />}
+
                 {L && (
                   <Card>
                     <CardHeader title="Learning" subtitle="Progress, mastery and verified skills"
@@ -268,7 +439,11 @@ export default function PersonPage() {
                       {L.claimed.length > 0 && (
                         <section>
                           <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Self-rated skills (not verified)</h3>
-                          <div className="flex flex-wrap gap-1">{L.claimed.map((c: any) => <Badge key={c.technology_id}>{c.technology_id} · level {c.level}</Badge>)}</div>
+                          <div className="flex flex-wrap gap-1">{L.claimed.map((c: any) => (
+                            <Badge key={c.technology_id}>{c.technology_id} · level {c.level}{c.certificate && (
+                              <> · <button type="button" className="underline" data-testid="claim-certificate"
+                                  onClick={() => void downloadCertificate(d.person.id, c.certificate)}>certificate</button></>
+                            )}</Badge>))}</div>
                         </section>
                       )}
                       {L.weak_topics.length > 0 && (
@@ -282,6 +457,7 @@ export default function PersonPage() {
                 )}
               </div>
             </div>
+            </Passport>
           );
         }}</LoadState>
       </div>

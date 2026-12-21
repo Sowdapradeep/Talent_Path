@@ -1,6 +1,7 @@
 """Testing endpoints: a tester switches role views ("View as") and reports issues with a screenshot."""
 from __future__ import annotations
 
+from app.core import sessions
 from fastapi import APIRouter, BackgroundTasks, Depends
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
@@ -43,7 +44,7 @@ def views(user: User = Depends(current_user), db: Session = Depends(get_db)):
 def view_as(body: ViewAsIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     u = testing.view_as(db, user, body.role)
     db.commit()
-    return {"token": create_token(u.id, u.role, u.college_id, u.password_hash), "user": user_out(u)}
+    return {"token": sessions.issue(db, u), "user": user_out(u, db)}
 
 
 def _mail_admins(to: list[str], message: tuple[str, str]) -> None:

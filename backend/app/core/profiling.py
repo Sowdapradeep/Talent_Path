@@ -11,7 +11,8 @@ from app.core import catalog
 from app.core import knowledge_graph as kg
 from app.core.errors import Invalid, NotFound
 from app.core.mastery import mastery_map
-from app.db.models import CareerRole, Concept, LearningGoal, SkillClaim, Technology, User, VerifiedSkill
+from app.db.models import (CareerRole, Concept, LearningGoal, ProfileFile, SkillCertificate, SkillClaim, Technology,
+                           User, VerifiedSkill)
 
 ENTRY_OPTIONS = {"role", "technology", "recommendation"}
 
@@ -22,14 +23,41 @@ def set_claims(db: Session, user: User, claims: list[dict]) -> list[SkillClaim]:
         catalog.get_technology(db, c["technology_id"])
         if not 0 <= int(c["level"]) <= 4:
             raise Invalid("Claimed level must be between 0 and 4")
+    links: dict[str, int] = {}
+    for c in claims:
+        fid = c.get("certificate_id")
+        if fid is None:
+            continue
+        doc = db.get(ProfileFile, fid)
+        if c.get("source") != "certificate" or not doc or doc.user_id != user.id or doc.kind != "Certificate":
+            raise Invalid("Attach one of your own uploaded certificates to a skill claimed from a certificate")
+        links[c["technology_id"]] = fid
     for old in db.scalars(select(SkillClaim).where(SkillClaim.user_id == user.id)):
+        db.delete(old)
+    for old in db.scalars(select(SkillCertificate).where(SkillCertificate.user_id == user.id)):
         db.delete(old)
     db.flush()
     rows = [SkillClaim(user_id=user.id, technology_id=c["technology_id"], claimed_level=int(c["level"]),
                        source=c.get("source", "self")) for c in claims]
     db.add_all(rows)
+    db.add_all(SkillCertificate(user_id=user.id, technology_id=t, file_id=f) for t, f in links.items())
     db.flush()
     return rows
+
+
+def certificates_for(db: Session, user_id: int) -> dict[str, dict]:
+    """technology_id -> {id, name} of the certificate attached to that skill."""
+    q = (select(SkillCertificate.technology_id, ProfileFile.id, ProfileFile.name)
+         .join(ProfileFile, ProfileFile.id == SkillCertificate.file_id)
+         .where(SkillCertificate.user_id == user_id))
+    return {t: {"id": i, "name": n} for t, i, n in db.execute(q)}
+
+
+def claims_out(db: Session, user: User) -> list[dict]:
+    certs = certificates_for(db, user.id)
+    return [{"technology_id": r.technology_id, "level": r.claimed_level, "source": r.source,
+             "certificate": certs.get(r.technology_id) if r.source == "certificate" else None}
+            for r in db.scalars(select(SkillClaim).where(SkillClaim.user_id == user.id).order_by(SkillClaim.id))]
 
 
 def claimed_levels(db: Session, user_id: int) -> dict[str, int]:
@@ -163,8 +191,10 @@ def skill_profile(db: Session, user: User) -> dict:
             "level": v.level, "score": v.score, "components": v.components, "verified_concepts": v.verified_concepts,
             "remaining_weaknesses": v.remaining_weaknesses, "last_verified": v.verified_at.isoformat(),
         })
+    certs = certificates_for(db, user.id)
     return {
-        "claimed": [{"technology_id": t, "level": lvl, "note": "Self-reported: decides what to assess only"}
+        "claimed": [{"technology_id": t, "level": lvl, "note": "Self-reported: decides what to assess only",
+                     "certificate": certs.get(t)}
                     for t, lvl in sorted(claims.items())],
         "assessed": list(assessed.values()),
         "verified": verified,

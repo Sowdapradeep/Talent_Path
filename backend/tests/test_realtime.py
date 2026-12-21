@@ -7,7 +7,8 @@ def test_websocket_pushes_agent_notifications(client):
                                                   "password": DEMO_PASSWORD}).json()["token"]
     h = {"Authorization": f"Bearer {token}"}
     client.post("/api/goals", json={"entry_option": "technology", "technology_ids": ["python"]}, headers=h)
-    with client.websocket_connect(f"/ws?token={token}") as ws:
+    with client.websocket_connect("/ws") as ws:
+        ws.send_text(token)
         msg = ws.receive_json()
     assert msg["topic"] == "diagnostic.ready" and msg["source"] == "assessment"
 
@@ -17,7 +18,8 @@ def test_websocket_rejects_bad_token(client):
     from starlette.websockets import WebSocketDisconnect
 
     with pytest.raises(WebSocketDisconnect):
-        with client.websocket_connect("/ws?token=bad") as ws:
+        with client.websocket_connect("/ws") as ws:
+            ws.send_text("bad")
             ws.receive_json()
 
 

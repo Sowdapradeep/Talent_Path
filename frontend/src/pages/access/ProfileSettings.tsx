@@ -1,0 +1,157 @@
+import { TwoFactor, FactorInput } from "./TwoFactor";
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Card, CardBody, CardHeader, ErrorNote, Input, Select, Field, PasswordInput } from "@/components/ui/primitives";
+import { api, tokenStore, levelName } from "@/lib/api";
+import { useApi, useAuth } from "@/lib/auth";
+import { useToast } from "@/components/toast";
+
+const root = "/api/passport";
+function download(blob:Blob,name:string) {
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(blob);a.download=name;a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+}
+
+export function Claims({saved}:{saved:()=>void}){
+  const claims=useApi<any[]>("/api/me/claims");
+  const catalog=useApi<any>("/api/catalog");
+  const [tech,setTech]=useState("");
+  const [level,setLevel]=useState("1");
+  const [error,setError]=useState<unknown>();
+  const [busy,setBusy]=useState(false);
+  const write=async (rows:any[])=>{
+    setBusy(true);setError(null);
+    try{await api("/api/me/claims",{method:"PUT",json:rows});claims.reload();saved()}
+    catch(e){setError(e)}finally{setBusy(false)}
+  };
+  return <Card><CardHeader title="Self-assessment" subtitle="Choose a technology and rate your experience. This does not change your verified level."/>
+    <CardBody className="space-y-3">
+      <div className="flex flex-wrap items-end gap-2">
+        <Field label="Technology">{id=><Select id={id} value={tech} onChange={e=>setTech(e.target.value)}><option value="">Choose technology</option>{catalog.data?.technologies.map((t:any)=><option key={t.id} value={t.id}>{t.name}</option>)}</Select>}</Field>
+        <Field label="Level">{id=><Select id={id} value={level} onChange={e=>setLevel(e.target.value)}>{levelName.map((l,i)=><option key={l} value={i}>{l}</option>)}</Select>}</Field>
+        <Button loading={busy} disabled={!claims.data||!tech} onClick={()=>write([...(claims.data??[]).filter(c=>c.technology_id!==tech||c.source!=="self"),{technology_id:tech,source:"self",level:Number(level)}])}>Save rating</Button>
+      </div>
+      {claims.data?.filter(c=>c.source==="self").map(c=><Button key={c.technology_id} size="sm" variant="ghost" disabled={busy} onClick={()=>write(claims.data!.filter(x=>x!==c))}>Remove {c.technology_id} · L{c.level}</Button>)}
+      <ErrorNote error={error||claims.error||catalog.error}/>
+    </CardBody></Card>
+}
+
+function printProfile(d:any,data:any,skillsOnly:boolean){
+  const popup=window.open("","_blank");
+  if(!popup)throw new Error("Allow the print window to open");
+  const doc=popup.document;
+  doc.title="TalentPath - "+d.person.name;
+  const add=(tag:string,text:string)=>{
+    const el=doc.createElement(tag);el.textContent=text;doc.body.appendChild(el);
+  };
+  add("style","body{font:15px/1.55 system-ui;color:#172554;margin:6%}h2{color:#3344aa;border-bottom:1px solid #ddd}p{white-space:pre-wrap;overflow-wrap:anywhere}h2,h3{break-after:avoid}p{break-inside:avoid}");
+  add("small","TALENTPATH   /   SKILL PASSPORT     •     "+new Date().toLocaleDateString());
+  add("h1",d.person.name);
+  add("p",[d.person.role_title,d.person.college,data.data.Introduction?.[0]?.Headline].filter(Boolean).join(" · "));
+  add("h2","Verified competencies");
+  const skills=data.report?.skills.verified.filter((v:any)=>v.met)??[];
+  if(!skills.length)add("p","No verified skills recorded.");
+  skills.forEach((s:any)=>add("p",s.technology+" · Level "+s.level+" · "+Math.round(s.score*100)+"% · "+s.last_verified.slice(0,10)));
+  if(!skillsOnly){
+    if(data.data.Introduction?.[0]?.["About me"])add("p",data.data.Introduction[0]["About me"]);
+    for(const key of ["Education","Career","Teaching","Leadership","Experience","Projects","Credentials","Achievements","Links"]){
+      const rows=data.data[key];if(!rows?.length)continue;
+      add("h2",key+" · self-reported");
+      rows.forEach((row:any)=>add("p",Object.entries(row).filter(([k])=>!["Registration number","Active backlogs"].includes(k)).map(([k,v])=>k+" — "+v).join("\n")));
+    }
+  }
+  popup.focus();popup.print();
+}
+
+export function Documents({d,data}:any){
+  const docs=useApi<any[]>(root+"/documents");
+  const [kind,setKind]=useState("Resume");
+  const [file,setFile]=useState<File>();
+  const [error,setError]=useState<unknown>();
+  const [busy,setBusy]=useState(false);
+  const toast=useToast();
+  const run=async(fn:()=>Promise<void>)=>{setBusy(true);setError(null);try{await fn()}catch(e){setError(e)}finally{setBusy(false)}};
+  return <div className="space-y-4"><Card><CardHeader title="Professional profile" subtitle="Use Save as PDF in the print dialog. The skills version contains your name, role, college, headline and verified results."/>
+    <CardBody className="flex flex-wrap gap-2">{[false,true].map(short=><Button key={String(short)} variant="outline" onClick={()=>run(async()=>printProfile(d,data,short))}>{short?"Print shareable skills":"Print profile"}</Button>)}</CardBody></Card>
+    <Card><CardHeader title="Private documents" subtitle="Only you can download these files. Up to 30 files, 5 MB each. Resumes must be PDF."/>
+      <CardBody className="space-y-4 text-sm">
+        <form className="flex flex-wrap items-center gap-3" onSubmit={e=>{e.preventDefault();if(!file)return;const form=e.currentTarget;
+          void run(async()=>{if(file.size>5242880)throw new Error("Choose a file up to 5 MB");const body=new FormData();body.append("file",file);
+            await api(root+"/documents/"+kind,{method:"POST",body});form.reset();setFile(undefined);docs.reload();toast.success("Document uploaded")})}}>
+          <Select aria-label="Document type" value={kind} onChange={e=>setKind(e.target.value)}>{["Resume","Certificate","Project"].map(k=><option key={k}>{k}</option>)}</Select>
+          <input className="max-w-full" aria-label="Choose document" required type="file" accept={kind==="Resume"?".pdf":".pdf,.png,.jpg,.jpeg"} onChange={e=>setFile(e.target.files?.[0])}/>
+          <Button loading={busy} disabled={!file}>Upload</Button>
+        </form>
+        <ErrorNote error={error||docs.error}/>
+        {docs.data?.map(f=><div key={f.id} className="flex flex-wrap items-center gap-2 border-t border-slate-100 py-2">
+          <span className="mr-auto break-all">{f.kind} · {f.name}</span>
+          <Button size="sm" variant="outline" disabled={busy} onClick={()=>run(async()=>{
+            const res=await fetch(root+"/documents/"+f.id,{headers:{Authorization:"Bearer "+tokenStore.get()}});
+            if(!res.ok)throw new Error("Download failed");download(await res.blob(),f.name)
+          })}>Download</Button>
+          <Button size="sm" variant="ghost" disabled={busy} onClick={()=>{if(confirm("Delete "+f.name+"?"))void run(async()=>{await api(root+"/documents/"+f.id,{method:"DELETE"});docs.reload()})}}>Delete</Button>
+        </div>)}
+      </CardBody></Card></div>
+}
+
+export function Security({d,data}:any){
+  const {logout}=useAuth();
+  const state=useApi<any>(root+"/security");
+  const [action,setAction]=useState("password");
+  const [otp,setOtp]=useState("");
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState<unknown>();
+  const toast=useToast();
+  const info=state.data;
+  if(!info)return <ErrorNote error={state.error}/>;
+  const submit=async(form:HTMLFormElement)=>{
+    const json=Object.fromEntries(new FormData(form));
+    if(action==="password"&&json.new_password!==json.confirm){setError(new Error("Passwords do not match"));return}
+    setBusy(true);setError(null);
+    try{
+      const res=await api(root+"/security/"+action,{method:"POST",json});
+      if(res.logout){logout();return}
+
+      if(res.sent){toast.success("Verification code sent");setAction("verify")}
+    }catch(e){setError(e)}finally{setBusy(false)}
+  };
+  const requestDelete=async()=>{
+    if(!confirm("Send an account deletion request to your TalentPath administrator?"))return;
+    setBusy(true);
+    try{await api("/api/queries",{method:"POST",json:{subject:"Account deletion request",category:"account",body:"Please review my request to delete my TalentPath account and personal data."}});toast.success("Request sent to Help & queries")}
+    catch(e){setError(e)}finally{setBusy(false)}
+  };
+  return <>
+    <TwoFactor info={info} reload={state.reload}/>
+    <Card><CardHeader title="Account security" subtitle="Security changes end all sessions. Sign in again after saving."/>
+      <CardBody className="space-y-4 text-sm">
+        <p>Email {data.email_verified?"verified":"unverified"} · Mobile {info.phone_verified?"verified":"unverified"}</p>
+        {(!info.email||!info.sms)&&<p className="text-slate-500">{[!info.email&&"Email",!info.sms&&"SMS"].filter(Boolean).join(" and ")} delivery unavailable on this server.</p>}
+        <form className="grid gap-4 sm:grid-cols-2" onSubmit={e=>{e.preventDefault();void submit(e.currentTarget)}}>
+          <Field label="Action">{id=><Select id={id} value={action} onChange={e=>{setAction(e.target.value);setError(null);setOtp("")}}>
+            <option value="password">Change password</option>
+            <option value="email" disabled={!info.email}>Verify or change email</option><option value="phone" disabled={!info.sms}>Verify mobile</option>
+            <option value="logout">Sign out everywhere</option>
+            {action==="verify"&&<option value="verify">Confirm verification code</option>}
+          </Select>}</Field>
+          <Field label="Current password">{id=><PasswordInput id={id} name="password" required autoComplete="current-password"/>}</Field>
+          {info.factor&&<FactorInput value={otp} onChange={setOtp}/>}
+          {action==="password"&&<><Field label="New password" hint="At least 8 characters including a letter and a number">{id=><PasswordInput id={id} name="new_password" required minLength={8} autoComplete="new-password"/>}</Field>
+          <Field label="Confirm password">{id=><PasswordInput id={id} name="confirm" required autoComplete="new-password"/>}</Field></>}
+          {action==="email"&&<Field label="Email address">{id=><Input id={id} name="email" type="email" defaultValue={d.person.email} required/>}</Field>}
+          {action==="verify"&&<Field label="Six-digit verification code">{id=><Input id={id} name="code" required pattern="[0-9]{6}" autoComplete="one-time-code"/>}</Field>}
+          <div className="sm:col-span-2"><ErrorNote error={error}/><Button loading={busy}>{["email","phone"].includes(action)?"Send code":"Confirm"}</Button></div>
+        </form>
+      </CardBody></Card>
+    <Card><CardHeader title="Active sessions" subtitle="Tracked sign-ins that have not expired or been revoked"/>
+      <CardBody className="space-y-2 text-sm">
+        {info.sessions.map((s:any,i:number)=><p key={i}>{s.current?"This session":"Session"} · {new Date(s.start+"Z").toLocaleString()} — expires {new Date(s.expires+"Z").toLocaleString()}</p>)}
+        <details><summary className="cursor-pointer font-medium">Sign-in and profile history</summary>{info.history.map((h:any,i:number)=><p key={i} className="mt-2">{new Date(h.date+"Z").toLocaleString()} · {h.action} · TP-{h.actor}</p>)}</details>
+      </CardBody></Card>
+    <Card><CardHeader title="Your data"/><CardBody className="flex flex-wrap gap-3">
+      <Button variant="outline" onClick={()=>download(new Blob([JSON.stringify({profile:d,sections:data.data,learning:data.report,history:info.history},null,2)],{type:"application/json"}),"talentpath-profile.json")}>Export profile data</Button>
+      {d.person.role!=="admin"&&<Button variant="ghost" disabled={busy} onClick={requestDelete}>Request account deletion</Button>}
+    </CardBody></Card>
+  </>
+}

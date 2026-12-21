@@ -99,8 +99,10 @@ function Taking({ check, onDone, onChange }: { check: Check; onDone: (c: Check) 
   const submit = () => run("answer", async () => {
     if (!q) return;
     await api(`/api/checks/${check.id}/answer`, { method: "POST", json: coding ? { item_id: q.id, code: source } : { item_id: q.id, choice } });
-    const next = { ...check, answered: [...new Set([...(check.answered ?? []), q.id])],
-      given: { ...check.given, [q.id]: coding ? { code: source } : { choice: choice ?? undefined } } };
+    const next = {
+      ...check, answered: [...new Set([...(check.answered ?? []), q.id])],
+      given: { ...check.given, [q.id]: coding ? { code: source } : { choice: choice ?? undefined } }
+    };
     onChange(next);
     const after = qs.findIndex((x, i) => i > index && !next.answered.includes(x.id));
     const any = qs.findIndex((x) => !next.answered.includes(x.id));
@@ -286,34 +288,34 @@ function Results({ check }: { check: Check }) {
         </Card>
         <Card className="lg:col-span-2">
           <CardHeader title={<span className="flex items-center gap-2"><Sparkles size={16} /> AI analysis</span>} subtitle="From your answers and the questions you asked the chatbot." />
-          <CardBody><p data-testid="check-analysis" className="text-sm leading-relaxed text-slate-700">{r.analysis}</p></CardBody>
+          <CardBody><div data-testid="check-analysis" className="text-sm leading-relaxed text-slate-700"><Markdown text={r.analysis ?? ""} /></div></CardBody>
         </Card>
       </div>
 
       {r.topics ? <TopicSummary topics={r.topics} /> : (
-      <div className="grid items-start gap-6 md:grid-cols-2">
-        <Card>
-          <CardHeader title={<span className="flex items-center gap-2"><ThumbsUp size={16} className="text-emerald-600" /> Strengths</span>} subtitle="Correct, without help." />
-          <CardBody>
-            {r.strengths.length ? <ul className="list-disc space-y-1 pl-5 text-sm">{r.strengths.map((s) => <li key={s}>{s}</li>)}</ul>
-              : <p className="text-sm text-slate-500">None yet: every question needed help or was missed.</p>}
-          </CardBody>
-        </Card>
-        <Card>
-          <CardHeader title={<span className="flex items-center gap-2"><Target size={16} className="text-amber-600" /> To work on</span>} subtitle="Missed, or asked the chatbot about." />
-          <CardBody>
-            {r.weaknesses.length ? <ul className="list-disc space-y-1 pl-5 text-sm">{r.weaknesses.map((s) => <li key={s}>{s}</li>)}</ul>
-              : <p className="text-sm text-slate-500">Nothing: well done.</p>}
-            {r.by_concept.some((c) => c.score < r.pass_mark) && (
-              <div className="mt-3 flex flex-wrap gap-2">
-                {r.by_concept.filter((c) => c.score < r.pass_mark).map((c) => (
-                  <Link key={c.concept_id} to={`/studio/${c.concept_id}`}><Button size="sm" variant="outline">Revise {c.name}</Button></Link>
-                ))}
-              </div>
-            )}
-          </CardBody>
-        </Card>
-      </div>
+        <div className="grid items-start gap-6 md:grid-cols-2">
+          <Card>
+            <CardHeader title={<span className="flex items-center gap-2"><ThumbsUp size={16} className="text-emerald-600" /> Strengths</span>} subtitle="Correct, without help." />
+            <CardBody>
+              {r.strengths.length ? <ul className="list-disc space-y-1 pl-5 text-sm">{r.strengths.map((s) => <li key={s}>{s}</li>)}</ul>
+                : <p className="text-sm text-slate-500">None yet: every question needed help or was missed.</p>}
+            </CardBody>
+          </Card>
+          <Card>
+            <CardHeader title={<span className="flex items-center gap-2"><Target size={16} className="text-amber-600" /> To work on</span>} subtitle="Missed, or asked the chatbot about." />
+            <CardBody>
+              {r.weaknesses.length ? <ul className="list-disc space-y-1 pl-5 text-sm">{r.weaknesses.map((s) => <li key={s}>{s}</li>)}</ul>
+                : <p className="text-sm text-slate-500">Nothing: well done.</p>}
+              {r.by_concept.some((c) => c.score < r.pass_mark) && (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {r.by_concept.filter((c) => c.score < r.pass_mark).map((c) => (
+                    <Link key={c.concept_id} to={`/studio/${c.concept_id}`}><Button size="sm" variant="outline">Revise {c.name}</Button></Link>
+                  ))}
+                </div>
+              )}
+            </CardBody>
+          </Card>
+        </div>
       )}
 
       <ReteachList items={r.reteach} onRetake={r.passed ? undefined : retake} retaking={busy} />

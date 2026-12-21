@@ -73,7 +73,7 @@ def test_claims_are_personal_and_read_back_before_editing(client, as_user):
     claims = [{"technology_id": "angular", "level": 2, "source": "certificate"},
               {"technology_id": "docker", "level": 1, "source": "self"}]
     assert client.put("/api/me/claims", headers=h, json=claims).status_code == 200
-    assert client.get("/api/me/claims", headers=h).json() == claims
+    assert [{k: c[k] for k in ("technology_id", "level", "source")} for c in client.get("/api/me/claims", headers=h).json()] == claims
     # another user starts with their own (empty) list
     assert client.get("/api/me/claims", headers=as_user("associate@demo.talentpath.dev")).json() != claims
 

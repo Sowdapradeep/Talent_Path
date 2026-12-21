@@ -7,7 +7,8 @@ from __future__ import annotations
 import logging
 from datetime import timedelta
 
-from sqlalchemy import select
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.agents.analytics_agent import AnalyticsAgent
@@ -22,7 +23,7 @@ from app.agents.tools import build_registry
 from app.agents.tutor import TutorAgent
 from app.ai.llm import LLMProvider, get_llm
 from app.config import settings
-from app.db.models import EventLog, utcnow
+from app.db.models import EventLog, NotificationState, utcnow
 
 log = logging.getLogger(__name__)
 
@@ -101,15 +102,43 @@ class AgentRuntime:
     # Read from EventLog, not process memory, so events emitted by a separate agent worker
     # (Redis Streams deployment) reach the API's WebSocket exactly like in-process ones.
     def notifications(self, user_id: int, after: int = 0, recent_seconds: int | None = None,
-                      limit: int = 50) -> list[dict]:
+                      limit: int = 50, latest: bool = False) -> list[dict]:
+        limit = max(1, min(limit, 100))
         with self.session_factory() as db:
-            q = (select(EventLog).where(EventLog.user_id == user_id, EventLog.handled_by.is_(None),
-                                        EventLog.topic.in_(NOTIFY_TOPICS), EventLog.id > after)
-                 .order_by(EventLog.id).limit(limit))
+            state = db.get(NotificationState, user_id)
+            last_read_seq = state.last_read_seq if state else 0
+            q = select(EventLog).where(EventLog.user_id == user_id, EventLog.handled_by.is_(None),
+                                       EventLog.topic.in_(NOTIFY_TOPICS), EventLog.id > after)
             if recent_seconds is not None:
                 q = q.where(EventLog.created_at >= utcnow() - timedelta(seconds=recent_seconds))
+            if latest and after == 0 and recent_seconds is None:
+                rows = list(reversed(list(db.scalars(q.order_by(EventLog.id.desc()).limit(limit)))))
+            else:
+                rows = list(db.scalars(q.order_by(EventLog.id).limit(limit)))
             return [{"seq": e.id, "id": e.event_id, "topic": e.topic, "payload": e.payload, "source": e.source,
-                     "ts": e.created_at.isoformat()} for e in db.scalars(q)]
+                     "ts": e.created_at.isoformat(), "read": e.id <= last_read_seq} for e in rows]
+
+    def mark_notifications_read(self, user_id: int, seq: int | None = None) -> int:
+        with self.session_factory() as db:
+            target = seq
+            if target is None:
+                target = db.scalar(select(func.max(EventLog.id)).where(
+                    EventLog.user_id == user_id, EventLog.handled_by.is_(None),
+                    EventLog.topic.in_(NOTIFY_TOPICS))) or 0
+            row = db.get(NotificationState, user_id)
+            if row is None:
+                try:
+                    with db.begin_nested():
+                        row = NotificationState(user_id=user_id, last_read_seq=max(0, target))
+                        db.add(row)
+                        db.flush()
+                except IntegrityError:
+                    row = db.get(NotificationState, user_id)
+            if row is not None:
+                row.last_read_seq = max(row.last_read_seq, max(0, target))
+                row.updated_at = utcnow()
+            db.commit()
+            return row.last_read_seq if row is not None else max(0, target)
 
     def cards(self, base_url: str) -> list[dict]:
         return [a.card(base_url).model_dump() for a in self.agents.values()]

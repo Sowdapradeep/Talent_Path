@@ -103,6 +103,16 @@ def compare_colleges(db: Session, manager: User) -> list[dict]:
     return rows
 
 
+def resource(db, user):
+    from datetime import date
+    from app.db.models import Passport
+    profile = db.get(Passport, user.id)
+    row = profile.sections.get("Allocation", [{}])[0] if profile else {}
+    status = row.get("Status", "Allocated" if user.current_project else "Bench")
+    days = (date.today()-date.fromisoformat(row["Bench since"])).days if row.get("Bench since") else user.bench_days
+    return {"resource_status":status, "bench_days":days, "available_from":row.get("Available from")}
+
+
 def workforce(db: Session, manager: User) -> dict:
     access.require(manager, "workforce.analytics")
     associates = list(db.scalars(access.associates(db, manager)))
@@ -112,14 +122,16 @@ def workforce(db: Session, manager: User) -> dict:
         for t, v in latest_verified(db, a.id).items():
             if v.met:
                 supply[t][v.level] += 1
+    # demand comes from this manager's own projects, the same ones listed in Projects & candidates
     demand: Counter = Counter()
-    for r in db.scalars(select(ProjectRequirement).join(Project, Project.id == ProjectRequirement.project_id)):
+    for r in db.scalars(select(ProjectRequirement).join(Project, Project.id == ProjectRequirement.project_id)
+                        .where(Project.manager_id == manager.id)):
         demand[r.technology_id] += 1
     gaps = [{"technology_id": t, "name": techs[t], "projects_requiring": n,
              "verified_associates": sum(supply[t].values())} for t, n in demand.most_common()]
     return {
         "associates": len(associates),
-        "on_bench": sum(1 for a in associates if not a.current_project),
+        "on_bench": sum(1 for a in associates if resource(db,a)["resource_status"] == "Bench"),
         "skill_distribution": [{"technology_id": t, "name": techs[t], "by_level": dict(c), "total": sum(c.values())}
                                for t, c in sorted(supply.items())],
         "demand_vs_supply": gaps,
@@ -133,7 +145,7 @@ def associate_summaries(db: Session, manager: User) -> list[dict]:
     out = []
     for a in db.scalars(access.associates(db, manager).order_by(User.name)):
         s = student_summary(db, a)
-        s.update({"employee_id": a.employee_id, "skill_cluster": a.skill_cluster, "bench_days": a.bench_days,
+        s.update({"employee_id": a.employee_id, "skill_cluster": a.skill_cluster, **resource(db, a),
                   "current_project": a.current_project, "current_location": a.current_location})
         out.append(s)
     return out
