@@ -3,7 +3,7 @@ import { test, expect } from "@playwright/test";
 // Other tests in a full run can give the shared demo student real notices, so the unread count is checked
 // as a change, and this test's own notices are checked by name.
 const unread = async (page: import("@playwright/test").Page) => {
-    const label = await page.getByRole("button", { name: /^Agent notifications/ }).first().getAttribute("aria-label");
+    const label = await page.getByRole("button", { name: /^Notifications/ }).first().getAttribute("aria-label");
     return Number(/(\d+) unread/.exec(label ?? "")?.[1] ?? 0);
 };
 
@@ -25,7 +25,7 @@ test("reconnects after a socket closes", async ({ page }) => {
     const start = await unread(page);
     await page.evaluate(() => { const sockets = (window as unknown as { testSockets: WebSocket[] }).testSockets; const open = sockets.slice().reverse().find((s) => s.readyState === WebSocket.OPEN); if (!open) throw new Error("No active socket"); open.dispatchEvent(new MessageEvent("message", { data: JSON.stringify({ id: "replay-test", topic: "test.replay", source: "test", payload: {} }) })); });
     await expect.poll(() => unread(page)).toBe(start + 1);
-    await page.getByRole("button", { name: /^Agent notifications/ }).first().click();
+    await page.getByRole("button", { name: /^Notifications/ }).first().click();
     const before = await page.evaluate(() => { const sockets = (window as unknown as { testSockets: WebSocket[] }).testSockets; const open = sockets.slice().reverse().find((socket) => socket.readyState === WebSocket.OPEN); if (!open) throw new Error("No active socket"); open.close(1000, "test reconnect"); return sockets.length; });
     await expect.poll(() => page.evaluate(() => (window as unknown as { testSockets: WebSocket[] }).testSockets.length), { timeout: 15000 }).toBeGreaterThan(before);
     await expect.poll(() => frames.length, { timeout: 15000 }).toBeGreaterThan(beforeFrames);

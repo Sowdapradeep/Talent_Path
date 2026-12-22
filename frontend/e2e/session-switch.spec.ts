@@ -14,11 +14,11 @@ test("session switch reauthenticates live notifications", async ({ page }) => {
     await expect.poll(() => frames.length).toBeGreaterThan(0);
     const first = frames[frames.length - 1];
     await page.evaluate(() => { const sockets = (window as unknown as { testSockets: WebSocket[] }).testSockets.filter((s) => s.readyState === WebSocket.OPEN); sockets[sockets.length - 1].dispatchEvent(new MessageEvent("message", { data: JSON.stringify({ id: "old-session", topic: "test.old", source: "test", payload: {} }) })); });
-    await expect(page.getByRole("button", { name: /Agent notifications, 1 unread/ }).first()).toBeVisible();
+    await expect(page.getByRole("button", { name: /Notifications, 1 unread/ }).first()).toBeVisible();
 
     await page.getByTestId("view-student").click();
     await expect(page.getByText("Welcome,")).toBeVisible();
-    await expect(page.getByRole("button", { name: /Agent notifications, 1 unread/ })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /Notifications, 1 unread/ })).toHaveCount(0);
     await expect.poll(() => frames.filter((f) => f.payload !== first.payload).length).toBeGreaterThan(0);
     await expect.poll(() => first.socket.isClosed()).toBe(true);
     const second = frames.find((f) => f.payload !== first.payload)!;
