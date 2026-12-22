@@ -6,6 +6,7 @@ from sqlalchemy import select
 
 from app.core import catalog, viva, viva_plan
 from app.db.models import Escalation, VivaSession
+from tests.conftest import reach_assessment
 
 INVENTORY = '''import sys
 
@@ -61,6 +62,7 @@ def reference_code(problem: dict) -> str:
 
 
 def _pass_assessment(client, h):
+    reach_assessment(client, h, "python")
     s = client.post("/api/assessments", json={"technology_id": "python"}, headers=h).json()
     assert len(s["problems"]) == 3, s
     for p in s["problems"]:
@@ -194,6 +196,7 @@ def test_good_code_but_weak_viva_is_not_verified_and_retraining_is_planned(clien
 
 def test_assessment_chatbot_turns_the_attempt_into_practice_with_a_reteach(client, as_user):
     h = as_user("student@demo.talentpath.dev")
+    reach_assessment(client, h, "python")
     s = client.post("/api/assessments", json={"technology_id": "python"}, headers=h).json()
     assert s["ai_assistance"] == "chatbot_recorded"
     doubt = "How do I keep a running count per item?"

@@ -123,9 +123,18 @@ test("mentor: sees only own college", async ({ page }) => {
   await expect(page.getByText("Chitra (synthetic student)")).toHaveCount(0);
 });
 
-test("student: proctored assessment and viva can be ended early", async ({ page }) => {
+test("an assessment opens only after the roadmap topics are learned", async ({ page }) => {
   await page.goto("/login");
-  await page.getByTestId("demo-student").click();
+  await page.getByTestId("demo-mentor").click();
+  await expect(page).not.toHaveURL(/\/login/);
+  await page.goto("/assessment");
+  await expect(page.getByTestId("assessments-locked")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Start" })).toHaveCount(0);
+});
+
+test("learner: proctored assessment and viva can be ended early", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByTestId("demo-associate").click();
   await expect(page.getByText("Welcome,")).toBeVisible();
   await page.goto("/assessment");
   await page.getByTestId("start-python").click();
@@ -191,9 +200,9 @@ test("student: proctored assessment and viva can be ended early", async ({ page 
   await expect(page.getByTestId("viva-progress")).toContainText("Question 1 of 15");
 });
 
-test("student: a stack assessment is three projects that build an app until the tests pass", async ({ page }) => {
+test("learner: a stack assessment is three projects that build an app until the tests pass", async ({ page }) => {
   await page.goto("/login");
-  await page.getByTestId("demo-student").click();
+  await page.getByTestId("demo-associate").click();
   await expect(page.getByText("Welcome,")).toBeVisible();
   await page.goto("/assessment");
   await page.getByTestId("start-sql").click();
@@ -249,9 +258,9 @@ test("student: two goals run side by side, each with its own roadmap", async ({ 
   await expect(page.getByText(/Career roles · \d/)).toBeVisible();
 });
 
-test("student: leaving the proctored assessment twice ends it, and it does not count", async ({ page }) => {
+test("learner: leaving the proctored assessment twice ends it, and it does not count", async ({ page }) => {
   await page.goto("/login");
-  await page.getByTestId("demo-student").click();
+  await page.getByTestId("demo-associate").click();
   await expect(page.getByText("Welcome,")).toBeVisible();
   await page.goto("/assessment");
   await page.getByTestId("start-javascript").click();

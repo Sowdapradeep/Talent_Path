@@ -511,6 +511,8 @@ def start_independent(db: Session, user: User, tech_id: str, runner: CodeRunner 
                                                          AssessmentSession.status == "open"))
     if existing:
         return existing
+    from app.core import roadmap as roadmaps
+    roadmaps.require_assessment_ready(db, user, tech_id)  # learn first: the roadmap's topics and checkpoints
     if runner is None:
         from app.core.code_runner import default_runner
         runner = default_runner()

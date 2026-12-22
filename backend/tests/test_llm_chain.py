@@ -64,3 +64,28 @@ def test_settings_order_grok_then_gemini(monkeypatch):
     assert [b.name for b in llm.backends_from_settings()] == ["gemini"]
     monkeypatch.setattr(llm, "settings", dataclasses.replace(s, xai_api_key="", gemini_api_key=""))
     assert llm.backends_from_settings() == []
+
+
+def test_second_groq_key_backs_up_the_tutor_and_writes_content_first(monkeypatch):
+    s = dataclasses.replace(llm.settings, llm_provider="live", groq_api_key="g1", groq_api_key_2="g2",
+                            xai_api_key="", gemini_api_key="gm")
+    monkeypatch.setattr(llm, "settings", s)
+    assert [b.name for b in llm.backends_from_settings()] == ["groq", "groq-2", "gemini"]
+
+    used: list[str] = []
+
+    def groq(key):
+        def handler(request: httpx.Request) -> httpx.Response:
+            used.append(request.headers["authorization"])
+            return httpx.Response(200, json={"choices": [{"message": {"content": "{\"from\": \"" + key + "\"}"}}]})
+        b = llm.GroqBackend(key, "m", client=httpx.Client(transport=httpx.MockTransport(handler)))
+        return b
+
+    first, second = groq("g1"), groq("g2")
+    second.name, second.bulk_first = "groq-2", True
+    m = llm.ModelLLM([first, second, _gemini(gemini_ok)])
+    m.tutor_reply(CTX, "why?")                     # the tutor answers with the first key
+    m.catalog_json("sys", "write a curriculum")    # long content generation starts with the second key
+    assert used == ["Bearer g1", "Bearer g2"]
+    first.client = httpx.Client(transport=httpx.MockTransport(down))
+    assert m.hint(CTX, 1) == "{\"from\": \"g2\"}" and m.last_backend == "groq-2"  # and backs the tutor up

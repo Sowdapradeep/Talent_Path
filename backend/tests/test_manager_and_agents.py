@@ -28,10 +28,10 @@ def test_workforce_analytics_shows_supply_and_gaps(client, as_user):
     assert any(s["technology_id"] == "python" for s in w["skill_distribution"])
 
 
-def test_agent_cards_published_for_all_seven_agents(client):
+def test_agent_cards_published_for_all_eight_agents(client):
     cards = client.get("/a2a/agents").json()
-    assert len(cards) == 7
-    assert {c["name"] for c in cards} >= {"Coach Agent", "Assessment Agent", "Learning Path Agent"}
+    assert len(cards) == 8
+    assert {c["name"] for c in cards} >= {"Coach Agent", "Assessment Agent", "Learning Path Agent", "Curriculum Agent"}
 
 
 def test_a2a_message_send_routes_to_agent(client, as_user):

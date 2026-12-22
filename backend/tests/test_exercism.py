@@ -11,12 +11,14 @@ from app.core import exercism
 from app.core.code_runner import LocalRunner
 from tests.conftest import EXERCISM_FIXTURES
 from tests.test_verification_flow import reference_code
+from tests.conftest import reach_assessment
 
 HAS_JAVA = bool(shutil.which("java") or (os.environ.get("JAVA_HOME") and Path(os.environ["JAVA_HOME"], "bin").exists()))
 HAS_NODE = bool(shutil.which("node"))
 
 
 def _start(client, h, tech="python"):
+    reach_assessment(client, h, tech)
     r = client.post("/api/assessments", json={"technology_id": tech}, headers=h)
     assert r.status_code == 201, r.text
     return r.json()
@@ -67,6 +69,7 @@ def test_without_exercism_the_start_says_so_and_nothing_is_stored(client, as_use
             raise exercism.ExternalServiceError("Couldn't load problems from Exercism. Try again in a moment.")
     exercism.use_source(Offline())
     h = as_user("student2@demo.talentpath.dev")
+    reach_assessment(client, h, "python")
     r = client.post("/api/assessments", json={"technology_id": "python"}, headers=h)
     assert r.status_code >= 500 and "Exercism" in r.json()["message"]
     assert client.get("/api/assessments/open", headers=h).json() is None

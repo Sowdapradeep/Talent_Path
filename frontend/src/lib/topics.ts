@@ -19,7 +19,10 @@ const TOPIC_TEXT: Record<string, (p: Record<string, unknown>) => string> = {
   "recommendation.requested": () => "You asked for recommendations",
   "roadmap.tick": () => "Daily roadmap check",
   "roadmap.created": () => "Learning Path Agent created your personalised roadmap",
-  "roadmap.modified": (p) => `Learning Path Agent updated your roadmap (${String(p.why ?? "").replaceAll("_", " ")})`,
+  "roadmap.modified": (p) =>
+    p.why === "curriculum"
+      ? "Curriculum Agent extended your roadmap: Foundations to Master class, every topic reviewed"
+      : `Learning Path Agent updated your roadmap (${String(p.why ?? "").replaceAll("_", " ")})`,
   "weakness.detected": (p) => `Coach Agent noticed you are struggling with ${p.concept_id ?? "a concept"}`,
   "exercise.generated": (p) => `Tutor Agent prepared a new explanation and exercise for ${p.concept_id}`,
   "mentor.escalated": () => "Coach Agent asked your college mentor to help",
@@ -29,6 +32,7 @@ const TOPIC_TEXT: Record<string, (p: Record<string, unknown>) => string> = {
   "candidates.ranked": () => "Role and Gap Analysis Agent ranked candidates for your project",
   "recommendations.ready": () => "New recommendations are ready",
   "chat.message": (p) => `New message from ${String(p.from_name ?? "someone")}`,
+  "message.received": (p) => `New announcement from ${String(p.from_name ?? "someone")}`,
   "query.new": (p) => `New query from a ${String(p.from_role ?? "user")}: ${String(p.subject ?? "")}`,
   "query.reply": (p) => p.from_role === "admin" ? `The TalentPath team replied: ${String(p.subject ?? "")}`
     : `New message on a query: ${String(p.subject ?? "")}`,

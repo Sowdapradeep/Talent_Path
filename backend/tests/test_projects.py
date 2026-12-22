@@ -9,6 +9,7 @@ import pytest
 
 from app.core import projects, viva
 from app.core.code_runner import LocalRunner
+from tests.conftest import reach_assessment
 
 HAS_NODE = bool(shutil.which("node"))
 JS_STACKS = {"nodejs", "react", "vue", "angular", "nextjs"}
@@ -16,6 +17,7 @@ STUDENT = "student2@demo.talentpath.dev"
 
 
 def _start(client, h, tech):
+    reach_assessment(client, h, tech)
     r = client.post("/api/assessments", json={"technology_id": tech}, headers=h)
     assert r.status_code == 201, r.text
     return r.json()

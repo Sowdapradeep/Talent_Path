@@ -4,6 +4,8 @@ flagged is_synthetic / labelled 'SYNTHETIC' and is not real data.
 Run:  python -m app.seed   (creates schema, catalog and demo accounts)"""
 from __future__ import annotations
 
+import os
+
 from datetime import date, timedelta
 
 from sqlalchemy import select
@@ -106,9 +108,39 @@ def seed(db: Session) -> dict:
     db.add_all([ProjectRequirement(project_id=p.id, technology_id="javascript", required_level=3),
                 ProjectRequirement(project_id=p.id, technology_id="react", required_level=2),
                 ProjectRequirement(project_id=p.id, technology_id="python", required_level=2)])
+    db.flush()
+    # browser tests only (set by scripts/e2e-backend.mjs): demo learners who have already learned some technologies'
+    # roadmap topics, so a journey can reach those assessments; format "email:tech+tech,email:tech"
+    for pair in filter(None, os.getenv("TALENTPATH_E2E_ASSESSMENT_READY", "").split(",")):
+        email, techs = pair.split(":", 1)
+        learner = db.scalar(select(User).where(User.email == email))
+        if learner is not None:
+            ready_for_assessment(db, learner, *techs.split("+"))
     db.commit()
     return {"seeded": True, "password": DEMO_PASSWORD}
 
+
+def ready_for_assessment(db: Session, user: User, *techs: str) -> None:
+    """Demo and test data: one goal with these technologies whose roadmap topics and checkpoints are done, so their
+    assessments are open (an assessment opens only after them)."""
+    from app.core import roadmap as roadmaps
+    from app.db.models import LearningGoal
+    missing = [t for t in techs if t not in roadmaps.assessment_readiness(db, user.id)]
+    if missing:
+        goal = LearningGoal(user_id=user.id, entry_option="technology", technology_ids=missing)
+        db.add(goal)
+        db.flush()
+        roadmaps.generate(db, user, goal)
+    for r in roadmaps.active_roadmaps(db, user.id):
+        reached: set[str] = set()
+        for it in roadmaps.items(db, r):
+            if it.technology_id not in techs or it.technology_id in reached:
+                continue
+            if it.kind == "assessment":
+                reached.add(it.technology_id)
+            elif it.kind in ("learn", "remediation", "checkpoint"):
+                it.status = "done"
+    db.flush()
 
 if __name__ == "__main__":
     from app.db.session import SessionLocal, create_schema

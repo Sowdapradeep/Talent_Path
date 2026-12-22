@@ -155,3 +155,13 @@ def test_a_new_query_rings_the_admin_bell_and_a_reply_rings_the_asker(client, db
     client.post(f"/api/queries/{q.json()['id']}/messages", json={"body": "Fixed now."}, headers=a)
     mine = client.get("/api/notifications?latest=true", headers=s).json()
     assert any(n["topic"] == "query.reply" and n["payload"]["from_role"] == "admin" and not n["read"] for n in mine)
+
+
+def test_recipients_hear_about_an_announcement_at_once_without_its_text(client, db, as_user, app):
+    m = as_user(MENTOR)
+    reader = client.get("/api/messages/audience", headers=m).json()[0]
+    assert client.post("/api/messages", json={"subject": "Private subject", "body": "private words", "user_ids": [reader["id"]],
+                                              "email": False}, headers=m).status_code == 201
+    note = next(n for n in app.state.runtime.notifications(reader["id"]) if n["topic"] == "message.received")
+    assert note["payload"]["from_id"] == _user(db, MENTOR).id
+    assert "private words" not in str(note["payload"]) and "Private subject" not in str(note["payload"])

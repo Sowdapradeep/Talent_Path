@@ -524,9 +524,14 @@ class ModelLLM:
         self.fallback = FakeLLM()
         self.last_backend: str | None = None  # which backend produced the latest answer ("curated" if none)
 
-    def _generate(self, system: str, prompt: str, **kw) -> str:
+    def _generate(self, system: str, prompt: str, bulk: bool = False, **kw) -> str:
+        """Try the backends in order. Long content generation (bulk) starts with a backend marked bulk_first (the
+        second Groq key), so it does not use up the rate limit of the key the tutor answers with."""
         errors = []
-        for b in self.backends:
+        order = self.backends
+        if bulk:
+            order = sorted(self.backends, key=lambda b: not getattr(b, "bulk_first", False))
+        for b in order:
             try:
                 text = b.generate(system, prompt, **kw)
                 self.last_backend = b.name
@@ -604,12 +609,13 @@ class ModelLLM:
 
     def viva_questions(self, system: str, prompt: str) -> str | None:
         """The 15 viva questions as JSON (validated by core/viva_plan.py). One call, room for the whole answer."""
-        return self._safe(lambda: self._generate(system, prompt, max_tokens=3000, temperature=0.2), lambda: None)
+        return self._safe(lambda: self._generate(system, prompt, bulk=True, max_tokens=3000, temperature=0.2), lambda: None)
 
     def catalog_json(self, system: str, prompt: str) -> str | None:
         """A new technology stack or career role as JSON (validated by core/catalog_ai.py). Long answer, so a
         larger token budget and a longer wait. None if no model answered: nothing is invented offline."""
-        return self._safe(lambda: self._generate(system, prompt, max_tokens=8000, temperature=0.3, timeout=120),
+        return self._safe(lambda: self._generate(system, prompt, bulk=True, max_tokens=8000, temperature=0.3,
+                                                       timeout=120),
                           lambda: None)
 
     def viva_mark(self, question: str, rubric: list, answer: str) -> float | None:
@@ -640,10 +646,14 @@ class ModelLLM:
 
 
 def backends_from_settings() -> list[ModelBackend]:
-    """Groq first, then Grok, then Gemini; a backend without an API key is left out."""
+    """Groq first (then the second Groq key), then Grok, then Gemini; a backend without an API key is left out."""
     out: list[ModelBackend] = []
     if settings.groq_api_key:
         out.append(GroqBackend(settings.groq_api_key, settings.groq_model, settings.groq_base_url))
+    if settings.groq_api_key_2:
+        second = GroqBackend(settings.groq_api_key_2, settings.groq_model, settings.groq_base_url)
+        second.name, second.bulk_first = "groq-2", True
+        out.append(second)
     if settings.xai_api_key:
         out.append(GrokBackend(settings.xai_api_key, settings.xai_model, settings.xai_base_url))
     if settings.gemini_api_key:

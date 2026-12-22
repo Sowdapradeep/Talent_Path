@@ -1,7 +1,9 @@
 """C09 Roadmap scheduler.
 
-Order: technologies in dependency order, concepts in prerequisite (topological) order.
-Mastered concepts are skipped. Each practical technology ends with an independent
+Order: technologies in dependency order, concepts in prerequisite (topological) order, and inside a technology the
+four curriculum stages (Foundations, Intermediate, Advanced, Master class; core/curriculum.py), each its own phase.
+Mastered concepts are skipped. Stages beyond the level a goal needs come last, as "go deeper" sections after every
+assessment, so they never hold the goal up. Each practical technology ends with an independent
 assessment and a viva; others end with a checkpoint quiz. Items are laid out on
 days using the learner's daily hours; for associates the bench days set a deadline."""
 from __future__ import annotations
@@ -14,8 +16,11 @@ from sqlalchemy.orm import Session
 
 from app.core import catalog, policy
 from app.core import knowledge_graph as kg
-from app.core.errors import NotFound
+from app.core.curriculum import STAGES, stage_name, stage_of
+from app.core.errors import Forbidden, NotFound
 from app.core.gap_analysis import analyze
+from app.core.mastery import is_shown, mastery_map
+from app.core.profiling import goal_requirements
 from app.db.models import LearningGoal, Roadmap, RoadmapItem, Technology, User
 
 ASSESSMENT_HOURS, VIVA_HOURS, CHECKPOINT_HOURS = 1.5, 0.5, 0.5
@@ -40,6 +45,38 @@ def split_sections(topics: list[tuple[str, float]]) -> list[list[str]]:
         else:
             out.append(cur)
     return out
+
+
+def stage_groups(topics: list[tuple[str, int]]) -> list[tuple[list[int], list[str]]]:
+    """Group a technology's topics (in teaching order, with their stage) into phases: one per stage, except that a
+    stage with fewer topics than a section needs joins the next one (a listed technology has one topic per stage
+    until the Curriculum Agent has built its ladder). Returns [(stages, topic ids)]."""
+    by_stage: dict[int, list[str]] = {}
+    for cid, st in topics:
+        by_stage.setdefault(st, []).append(cid)
+    out: list[tuple[list[int], list[str]]] = []
+    cur_st: list[int] = []
+    cur: list[str] = []
+    for st in sorted(by_stage):
+        cur_st.append(st)
+        cur.extend(by_stage[st])
+        if len(cur) >= policy.SECTION_MIN_TOPICS:
+            out.append((cur_st, cur))
+            cur_st, cur = [], []
+    if cur:
+        if out:
+            out[-1][0].extend(cur_st)
+            out[-1][1].extend(cur)
+        else:
+            out.append((cur_st, cur))
+    return out
+
+
+def phase_name(tech_name: str, stages: list[int]) -> str:
+    if not stages:
+        return tech_name
+    first, last = stage_name(min(stages)), stage_name(max(stages))
+    return f"{tech_name} · {first}" if first == last else f"{tech_name} · {first} to {last}"
 
 
 def sections(rows: list[RoadmapItem]) -> list[dict]:
@@ -194,35 +231,33 @@ def generate(db: Session, user: User, goal: LearningGoal, today: date | None = N
     order = _tech_order(g, pending)
     # technologies already covered by the diagnostic skip teaching but still need verification
     order += [t for t in goal_techs if t not in order]
+    reasons = {x["concept_id"]: x["reason"] for x in gaps["concept_gaps"]}
     for tech in order:
-        phase = techs[tech].name
+        name = techs[tech].name
+        phase = name
         tech_topics = [c for c in pending if g.nodes[f"concept:{c}"]["tech"] == tech]
-        parts = split_sections([(c, g.nodes[f"concept:{c}"]["hours"]) for c in tech_topics])
-        for k, part in enumerate(parts, 1):
-            for c in part:
-                node = g.nodes[f"concept:{c}"]
-                gap = next(x for x in gaps["concept_gaps"] if x["concept_id"] == c)
-                rows.append(RoadmapItem(roadmap_id=roadmap.id, phase=phase, kind="learn", concept_id=c,
-                                        technology_id=tech, title=node["name"], est_hours=node["hours"],
-                                        day_index=0, position=0, reason=gap["reason"]))
-            # every section ends with its checkpoint; the next section unlocks once it is passed
-            label = f"Checkpoint {k}: {phase}" if len(parts) > 1 else f"Checkpoint: {phase}"
-            rows.append(RoadmapItem(roadmap_id=roadmap.id, phase=phase, kind="checkpoint", technology_id=tech,
-                                    title=label, est_hours=CHECKPOINT_HOURS, day_index=0, position=0,
-                                    reason="Section check: " + ", ".join(g.nodes[f"concept:{c}"]["name"] for c in part)))
+        taught = _stage_rows(roadmap.id, g, tech, name, tech_topics, reasons, rows)
+        if taught:
+            phase = rows[-1].phase
         if tech not in goal_techs:
             continue
-        if techs[tech].executable_language:
+        if verifiable(techs[tech]):
             rows.append(RoadmapItem(roadmap_id=roadmap.id, phase=phase, kind="assessment", technology_id=tech,
-                                    title=f"Independent assessment: {phase}", est_hours=ASSESSMENT_HOURS,
+                                    title=f"Independent assessment: {name}", est_hours=ASSESSMENT_HOURS,
                                     day_index=0, position=0, reason="Verify practical competency without AI help"))
             rows.append(RoadmapItem(roadmap_id=roadmap.id, phase=phase, kind="viva", technology_id=tech,
-                                    title=f"Technical viva on your {phase} code", est_hours=VIVA_HOURS,
+                                    title=f"Technical viva on your {name} code", est_hours=VIVA_HOURS,
                                     day_index=0, position=0, reason="Explain your own submitted code"))
-        elif not parts:  # nothing left to teach here: one checkpoint confirms what the diagnostic found
+        elif not taught:  # nothing left to teach here: one checkpoint confirms what the diagnostic found
             rows.append(RoadmapItem(roadmap_id=roadmap.id, phase=phase, kind="checkpoint", technology_id=tech,
                                     title=f"Checkpoint: {phase}", est_hours=CHECKPOINT_HOURS,
                                     day_index=0, position=0, reason="Confirm concept understanding"))
+    # the stages past the level this goal needs: the full depth, after every assessment so they never hold it up
+    deeper = _deeper_topics(db, g, user.id, goal, set(pending) | done_concepts)
+    for tech in goal_techs:
+        tech_topics = [c for c in deeper if g.nodes[f"concept:{c}"]["tech"] == tech]
+        _stage_rows(roadmap.id, g, tech, techs[tech].name, tech_topics,
+                    dict.fromkeys(tech_topics, "Go deeper: beyond the level this goal needs (optional)"), rows)
     for i, r in enumerate(rows):
         r.position = i
     total_days = _layout(rows, daily)
@@ -243,6 +278,48 @@ def generate(db: Session, user: User, goal: LearningGoal, today: date | None = N
     db.flush()
     rebalance(db, user)
     return roadmap
+
+
+def verifiable(tech: Technology) -> bool:
+    """A practical assessment exists: coding problems for a language, or projects for a stack (core/projects)."""
+    from app.core import projects
+    return bool(tech.executable_language) or projects.available(tech.id)
+
+
+def _stage_rows(roadmap_id: int, g, tech: str, tech_name: str, topics: list[str], reasons: dict[str, str],
+                rows: list[RoadmapItem]) -> int:
+    """Learn items and checkpoints for a technology's topics, stage by stage (each stage its own phase, split into
+    sections that end in a checkpoint). Appends to rows; returns the number of sections."""
+    n = 0
+    staged = [(c, stage_of(g.nodes[f"concept:{c}"]["difficulty"])) for c in topics]
+    for stages, cids in stage_groups(staged):
+        phase = phase_name(tech_name, stages)
+        parts = split_sections([(c, g.nodes[f"concept:{c}"]["hours"]) for c in cids])
+        for k, part in enumerate(parts, 1):
+            for c in part:
+                node = g.nodes[f"concept:{c}"]
+                rows.append(RoadmapItem(roadmap_id=roadmap_id, phase=phase, kind="learn", concept_id=c,
+                                        technology_id=tech, title=node["name"], est_hours=node["hours"],
+                                        day_index=0, position=0, reason=reasons.get(c, "Not yet assessed")))
+            # every section ends with its checkpoint; the next section unlocks once it is passed
+            label = f"Checkpoint {k}: {phase}" if len(parts) > 1 else f"Checkpoint: {phase}"
+            rows.append(RoadmapItem(roadmap_id=roadmap_id, phase=phase, kind="checkpoint", technology_id=tech,
+                                    title=label, est_hours=CHECKPOINT_HOURS, day_index=0, position=0,
+                                    reason="Section check: " + ", ".join(g.nodes[f"concept:{c}"]["name"] for c in part)))
+        n += len(parts)
+    return n
+
+
+def _deeper_topics(db: Session, g, user_id: int, goal: LearningGoal, planned: set[str]) -> list[str]:
+    """Topics of the goal's technologies in stages above the level the goal needs, not yet shown or planned."""
+    levels, _ = goal_requirements(db, goal)
+    m = mastery_map(db, user_id)
+    out: set[str] = set()
+    for tech, level in levels.items():
+        for c in kg.concepts_for_technology(g, tech, max_difficulty=max(STAGES)):
+            if g.nodes[f"concept:{c}"]["difficulty"] > max(1, level) and c not in planned and not is_shown(m.get(c)):
+                out.add(c)
+    return kg.topological_order(g, out) if out else []
 
 
 def _first_pending_index(rows: list[RoadmapItem]) -> int:
@@ -302,6 +379,34 @@ def add_retraining(db: Session, roadmap: Roadmap, tech_id: str, weak_concepts: l
     db.flush()
     reschedule(db, roadmap)
     return added
+
+
+def assessment_readiness(db: Session, user_id: int) -> dict[str, dict]:
+    """Per technology on an active roadmap with an open assessment: {"ready", "left"}. An assessment opens only when
+    every topic, targeted practice and checkpoint of that technology before it on the roadmap is done."""
+    out: dict[str, dict] = {}
+    for r in active_roadmaps(db, user_id):
+        rows = items(db, r)
+        for i, it in enumerate(rows):
+            if it.kind != "assessment" or it.status == "done":
+                continue
+            left = sum(1 for x in rows[:i] if x.technology_id == it.technology_id and x.status != "done"
+                       and x.kind in ("learn", "remediation", "checkpoint"))
+            prev = out.get(it.technology_id)
+            if prev is None or left < prev["left"]:
+                out[it.technology_id] = {"ready": left == 0, "left": left}
+    return out
+
+
+def require_assessment_ready(db: Session, user: User, tech_id: str) -> None:
+    state = assessment_readiness(db, user.id).get(tech_id)
+    if state is None:
+        raise Forbidden("This assessment opens on your roadmap: choose a goal with this technology and learn its "
+                        "topics first.", code="assessment_locked")
+    if not state["ready"]:
+        n = state["left"]
+        raise Forbidden(f"Finish your roadmap first: {n} topic{'s' if n != 1 else ''} and checkpoint"
+                        f"{'s' if n != 1 else ''} of this technology are still open.", code="assessment_locked")
 
 
 def complete_item(db: Session, user: User, item_id: int) -> RoadmapItem:

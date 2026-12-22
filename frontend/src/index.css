@@ -172,5 +172,8 @@ html.theme-ink::view-transition-new(root) {
 @keyframes tp-pop { from { opacity: 0; transform: translateY(4px) scale(0.97); } to { opacity: 1; transform: none; } }
 @keyframes tp-slide-in { from { transform: translateX(-100%); } to { transform: none; } }
 .tp-overlay { animation: tp-fade 180ms ease-out both; }
+@keyframes tp-ping { 0% { box-shadow: 0 0 0 0 rgb(239 68 68 / 0.6); } 100% { box-shadow: 0 0 0 8px rgb(239 68 68 / 0); } }
+.tp-ping { animation: tp-ping 800ms ease-out 3; }
+@media (prefers-reduced-motion: reduce) { .tp-ping { animation: none; } }
 .tp-pop { animation: tp-pop 200ms cubic-bezier(0.2, 0.8, 0.2, 1) both; transform-origin: top center; }
 .tp-slide-in { animation: tp-slide-in 240ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }

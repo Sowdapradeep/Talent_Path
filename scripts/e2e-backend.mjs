@@ -12,7 +12,9 @@ const child = spawn(py, ["-m", "uvicorn", "app.main:create_app", "--factory", "-
   cwd: backend,
   stdio: "inherit",
   // assessment problems from the saved Exercism files, not the internet, so browser tests are repeatable
-  env: { ...process.env, TALENTPATH_DATABASE_URL: "sqlite:///./e2e.db", TALENTPATH_EXERCISM_DIR: join(backend, "tests", "fixtures", "exercism") },
+  env: { ...process.env, TALENTPATH_DATABASE_URL: "sqlite:///./e2e.db", TALENTPATH_EXERCISM_DIR: join(backend, "tests", "fixtures", "exercism"),
+         // an assessment opens only after its roadmap topics: the demo associate has finished these for the journeys
+         TALENTPATH_E2E_ASSESSMENT_READY: "associate@demo.talentpath.dev:python+sql+javascript" },
 });
 process.on("SIGTERM", () => child.kill());
 process.on("SIGINT", () => child.kill());

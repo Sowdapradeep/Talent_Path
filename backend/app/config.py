@@ -20,10 +20,13 @@ class Settings:
     xai_model: str = field(default_factory=lambda: os.getenv("XAI_MODEL", "grok-4"))
     xai_base_url: str = field(default_factory=lambda: os.getenv("XAI_BASE_URL", "https://api.x.ai/v1"))
     groq_api_key: str = field(default_factory=lambda: os.getenv("GROQ_API_KEY", ""))
+    # a second Groq key: the tutor's backup, and the first choice for long content generation (curriculum, lessons,
+    # viva questions), so writing content never uses up the tutor key's rate limit
+    groq_api_key_2: str = field(default_factory=lambda: os.getenv("GROQ_API_KEY_2", ""))
     groq_model: str = field(default_factory=lambda: os.getenv("GROQ_MODEL", "openai/gpt-oss-120b"))
     groq_base_url: str = field(default_factory=lambda: os.getenv("GROQ_BASE_URL", "https://api.groq.com/openai/v1"))
     gemini_api_key: str = field(default_factory=lambda: os.getenv("GEMINI_API_KEY", ""))
-    gemini_model: str = field(default_factory=lambda: os.getenv("GEMINI_MODEL", "gemini-2.5-flash"))
+    gemini_model: str = field(default_factory=lambda: os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"))
     # Code execution: "local" (development only) or "judge0"
     code_runner: str = field(default_factory=lambda: os.getenv("TALENTPATH_CODE_RUNNER", "local"))
     judge0_url: str = field(default_factory=lambda: os.getenv("JUDGE0_URL", "http://judge0:2358"))

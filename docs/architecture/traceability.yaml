@@ -132,7 +132,7 @@ components:
     code: [backend/app/agents/mcp_tools.py, backend/app/agents/tools.py, backend/app/api/mcp.py]
     tests: [backend/tests/test_manager_and_agents.py, backend/tests/test_mcp_protocol.py]
   - id: C21
-    name: Seven agents and runtime
+    name: Eight agents and runtime
     section: "4.2"
     status: implemented
     code: [backend/app/agents/base.py, backend/app/agents/runtime.py]
@@ -215,3 +215,8 @@ agents:
     status: implemented
     code: [backend/app/agents/analytics_agent.py]
     tests: [backend/tests/test_manager_and_agents.py]
+  - id: A8
+    name: Curriculum Agent
+    status: implemented
+    code: [backend/app/agents/curriculum.py, backend/app/core/curriculum.py]
+    tests: [backend/tests/test_curriculum.py]

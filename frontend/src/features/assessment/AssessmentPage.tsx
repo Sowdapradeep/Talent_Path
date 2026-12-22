@@ -22,6 +22,8 @@ export default function AssessmentPage() {
   const open = useApi<AssessmentSession | null>("/api/assessments/open");
   const catalog = useApi<Catalog>("/api/catalog");
   const history = useApi<Verification[]>("/api/verifications");
+  // an assessment opens only after its technology's roadmap topics and checkpoints are done (server-enforced)
+  const avail = useApi<{ technologies: { technology_id: string; ready: boolean; left: number }[] }>("/api/assessments/available");
   const [error, setError] = useState<unknown>(null);
   const [session, setSession] = useState<AssessmentSession | null>(null);
   const [submitted, setSubmitted] = useState<Record<string, boolean>>({});
@@ -118,7 +120,10 @@ export default function AssessmentPage() {
   }
 
   const want = params.get("tech");
-  const practical = (catalog.data?.technologies ?? []).filter((t: CatalogTechnology) => t.practical_verification);
+  const state = new Map((avail.data?.technologies ?? []).map((a) => [a.technology_id, a]));
+  const practical = (catalog.data?.technologies ?? []).filter((t: CatalogTechnology) =>
+    t.practical_verification && state.has(t.id));
+  const loadingList = (catalog.loading || open.loading || avail.loading) && (!catalog.data || !avail.data);
   return (
     <div>
       <PageHeader title="Assessment & viva" back="/" subtitle="Verify competency with an independent coding assessment followed by a code-specific voice viva." />
@@ -126,14 +131,27 @@ export default function AssessmentPage() {
         <Card>
           <CardHeader title="Start an independent assessment" />
           <CardBody className="space-y-2">
-            <ErrorNote error={error ?? catalog.error} />
-            {(catalog.loading || open.loading) && !catalog.data && [0, 1].map((i) => <Skeleton key={i} className="h-12" />)}
-            {practical.map((t) => (
-              <div key={t.id} className={`flex items-center justify-between gap-2 rounded-md border px-3 py-2 ${want === t.id ? "border-brand-400 bg-brand-50/50" : "border-slate-200"}`}>
-                <span className="flex flex-wrap items-center gap-2">{t.name} {want === t.id && <Badge tone="blue">from your roadmap</Badge>}</span>
-                <Button size="sm" loading={busy === t.id} disabled={!!busy} onClick={() => start(t.id)} data-testid={`start-${t.id}`}>Start</Button>
+            <ErrorNote error={error ?? catalog.error ?? avail.error} />
+            {loadingList && [0, 1].map((i) => <Skeleton key={i} className="h-12" />)}
+            {!loadingList && practical.length === 0 && (
+              <div className="flex flex-col items-center gap-1 py-6 text-center text-sm text-slate-500" data-testid="assessments-locked">
+                <ShieldCheck size={22} className="text-slate-500" />
+                An assessment opens from your roadmap once you finish a technology's topics and checkpoints.
+                <Link to="/roadmap" className="font-medium text-brand-700 hover:underline">Go to your roadmap</Link>
               </div>
-            ))}
+            )}
+            {!loadingList && practical.map((t) => {
+              const s = state.get(t.id);
+              const ready = s?.ready;
+              return (
+                <div key={t.id} className={`flex items-center justify-between gap-2 rounded-md border px-3 py-2 ${want === t.id ? "border-brand-400 bg-brand-50/50" : "border-slate-200"}`}>
+                  <span className="flex flex-wrap items-center gap-2">{t.name} {want === t.id && <Badge tone="blue">from your roadmap</Badge>}</span>
+                  {ready
+                    ? <Button size="sm" loading={busy === t.id} disabled={!!busy} onClick={() => start(t.id)} data-testid={`start-${t.id}`}>Start</Button>
+                    : <span className="text-xs text-slate-500" data-testid={`locked-${t.id}`}>{s?.left} left on your roadmap</span>}
+                </div>
+              );
+            })}
           </CardBody>
         </Card>
         <Card>

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from app.core import catalog
+from tests.conftest import reach_assessment
 
 STUDENT = "student@demo.talentpath.dev"
 
@@ -60,6 +61,7 @@ def test_context_gives_language_and_neighbouring_topics(client, as_user):
 
 def test_scratch_is_locked_during_an_independent_assessment(client, as_user):
     h = as_user(STUDENT)
+    reach_assessment(client, h, "python")
     assert client.post("/api/assessments", headers=h, json={"technology_id": "python"}).status_code == 201
     ctx = client.get("/api/studio/context", headers=h, params={"concept_id": "python.basics"}).json()
     assert ctx["mode"] == "assessment"

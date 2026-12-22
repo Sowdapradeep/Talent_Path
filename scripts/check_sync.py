@@ -78,7 +78,7 @@ def main() -> int:
     # 4
     ids_matrix = {c["id"] for c in items}
     ids_doc = set(re.findall(r"\b([CA]\d{1,2})\b", doc.split(BEGIN)[0]))
-    ids_doc = {i for i in ids_doc if re.fullmatch(r"C\d{2}|A[1-7]", i)}
+    ids_doc = {i for i in ids_doc if re.fullmatch(r"C\d{2}|A[1-9]", i)}
     for i in sorted(ids_doc - ids_matrix):
         errors.append(f"{i} is named in ARCHITECTURE.md but missing from traceability.yaml")
     for i in sorted(ids_matrix - ids_doc):

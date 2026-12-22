@@ -72,3 +72,16 @@ def login(client: TestClient, email: str) -> dict:
 @pytest.fixture
 def as_user(client):
     return lambda email: login(client, email)
+
+
+def reach_assessment(client: TestClient, headers: dict, tech: str = "python") -> None:
+    """An assessment opens only after the roadmap's topics and checkpoints for it are done. Tests about the assessment
+    itself start from that point."""
+    from sqlalchemy import select
+
+    from app.db.models import User
+    from app.seed import ready_for_assessment
+    email = client.get("/api/me", headers=headers).json()["email"]
+    with client.app.state.session_factory() as db:
+        ready_for_assessment(db, db.scalar(select(User).where(User.email == email)), tech)
+        db.commit()

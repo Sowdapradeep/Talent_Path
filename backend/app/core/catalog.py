@@ -126,9 +126,22 @@ def set_ai_content(why_texts: dict[str, str], questions_by_concept: dict[str, li
     _AI_QUESTIONS.update(questions_by_concept)
 
 
+# Topics and lessons the Curriculum Agent wrote and its reviewer passed (core/curriculum.py), refreshed the same way.
+_CUR_WHY: dict[str, str] = {}
+_CUR_QUESTIONS: dict[str, list[dict]] = {}
+_CUR_LESSONS: dict[str, dict] = {}
+
+
+def set_curriculum_content(why_texts: dict[str, str], questions_by_concept: dict[str, list[dict]],
+                           lessons: dict[str, dict]) -> None:
+    for target, value in ((_CUR_WHY, why_texts), (_CUR_QUESTIONS, questions_by_concept), (_CUR_LESSONS, lessons)):
+        target.clear()
+        target.update(value)
+
+
 def why(concept_id: str) -> str | None:
     """Why we use a topic: the problem it solves, in plain words (data/why.json, or the AI-created topic)."""
-    return _load("why.json")["concepts"].get(concept_id) or _AI_WHY.get(concept_id)
+    return _load("why.json")["concepts"].get(concept_id) or _AI_WHY.get(concept_id) or _CUR_WHY.get(concept_id)
 
 
 def why_term(term: str) -> str | None:
@@ -139,7 +152,7 @@ def lesson_content(concept_id: str) -> dict | None:
     """Curated step-by-step beginner lesson (sections with code and output), when one is authored."""
     raw = _load("lessons.json")["lessons"].get(concept_id)
     if not raw:
-        return None
+        return _CUR_LESSONS.get(concept_id)  # written by the Curriculum Agent and passed by its reviewer
     sections = [{**sec, "code": "\n".join(sec["code"]) if sec.get("code") else None} for sec in raw["sections"]]
     return {**raw, "sections": sections}
 
@@ -149,14 +162,15 @@ def questions() -> list[dict]:
 
 
 def questions_for(concept_id: str) -> list[dict]:
-    return [q for q in questions() if q["concept"] == concept_id] + list(_AI_QUESTIONS.get(concept_id, []))
+    return ([q for q in questions() if q["concept"] == concept_id] + list(_AI_QUESTIONS.get(concept_id, []))
+            + list(_CUR_QUESTIONS.get(concept_id, [])))
 
 
 def question(qid: str) -> dict:
     for q in questions():
         if q["id"] == qid:
             return q
-    for qs in _AI_QUESTIONS.values():
+    for qs in [*_AI_QUESTIONS.values(), *_CUR_QUESTIONS.values()]:
         for q in qs:
             if q["id"] == qid:
                 return q

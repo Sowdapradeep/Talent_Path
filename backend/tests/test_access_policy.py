@@ -1,5 +1,7 @@
 """Critical component C03: role capabilities, college scoping and the Assessment Mode lock."""
 
+from tests.conftest import reach_assessment
+
 
 def test_mentor_sees_only_own_college_students(client, as_user):
     h = as_user("mentor@demo.talentpath.dev")
@@ -40,6 +42,7 @@ def test_all_roles_can_learn(client, as_user):
 
 def test_assessment_mode_disables_tutor_hints_and_practice(client, as_user):
     h = as_user("student@demo.talentpath.dev")
+    reach_assessment(client, h, "python")
     assert client.post("/api/assessments", json={"technology_id": "python"}, headers=h).status_code == 201
     r = client.post("/api/studio/tutor", json={"concept_id": "python.dicts", "message": "help"}, headers=h)
     assert r.status_code == 403 and r.json()["error"] == "assessment_mode_active"
@@ -51,6 +54,7 @@ def test_assessment_mode_disables_tutor_hints_and_practice(client, as_user):
 
 def test_hidden_tests_never_reach_the_client(client, as_user):
     h = as_user("student@demo.talentpath.dev")
+    reach_assessment(client, h, "python")
     s = client.post("/api/assessments", json={"technology_id": "python"}, headers=h).json()
     for p in s["problems"]:
         assert all(not t.get("hidden") for t in p["tests"])

@@ -579,3 +579,26 @@ class NotificationState(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
     last_read_seq: Mapped[int] = mapped_column(Integer, default=0)
     updated_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class TechLadder(Base):
+    """The four-stage curriculum of a technology (Foundations, Intermediate, Advanced, Master class), built by the
+    Curriculum Agent: a writer drafts the topics and a reviewer checks them before anything is shown."""
+    __tablename__ = "tech_ladders"
+    technology_id: Mapped[str] = mapped_column(ForeignKey("technologies.id"), primary_key=True)
+    status: Mapped[str] = mapped_column(String(20), default="building")  # building / ready / failed
+    added: Mapped[int] = mapped_column(Integer, default=0)               # topics the agent added
+    issues: Mapped[list] = mapped_column(JSON, default=list)             # what the reviewer flagged and dropped
+    updated_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class TopicContent(Base):
+    """Content the Curriculum Agent wrote for one topic, shown only once the reviewer passed it."""
+    __tablename__ = "topic_contents"
+    concept_id: Mapped[str] = mapped_column(ForeignKey("concepts.id"), primary_key=True)
+    why: Mapped[str] = mapped_column(Text, default="")
+    quiz: Mapped[list] = mapped_column(JSON, default=list)
+    lesson: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    lesson_status: Mapped[str] = mapped_column(String(20), default="none")  # none / ready / rejected
+    issues: Mapped[list] = mapped_column(JSON, default=list)
+    updated_at: Mapped[datetime] = mapped_column(default=utcnow)

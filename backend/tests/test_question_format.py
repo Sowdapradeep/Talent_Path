@@ -7,6 +7,7 @@ import copy
 import pytest
 
 from app.core import assessment, catalog, question_format as qf, studio, topic_check
+from tests.conftest import reach_assessment
 
 ASSESSMENT_POOLS = ("assessment", "diagnostic", "practice")  # practice problems are the topic-check coding tasks
 SECTIONS = ("title", "difficulty", "description", "input_format", "output_format", "examples", "constraints",
@@ -101,6 +102,7 @@ def test_coding_items_carry_the_sections_without_hidden_tests():
 
 def test_the_independent_assessment_sends_the_sections(client, as_user):
     h = as_user("student@demo.talentpath.dev")
+    reach_assessment(client, h, "python")
     s = client.post("/api/assessments", json={"technology_id": "python"}, headers=h).json()
     assert s["problems"]
     for p in s["problems"]:

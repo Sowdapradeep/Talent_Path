@@ -6,7 +6,8 @@ from fastapi import APIRouter, BackgroundTasks, Depends
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.api.deps import current_user, get_db
+from app.agents.runtime import AgentRuntime
+from app.api.deps import current_user, get_db, get_runtime
 from app.config import settings
 from app.core import accounts, emails, mailer, messages
 from app.db.models import User
@@ -37,8 +38,12 @@ def audience(user: User = Depends(current_user), db: Session = Depends(get_db)):
 
 
 @router.post("", status_code=201)
-def send(body: SendIn, background: BackgroundTasks, user: User = Depends(current_user), db: Session = Depends(get_db)):
+def send(body: SendIn, background: BackgroundTasks, user: User = Depends(current_user), db: Session = Depends(get_db),
+         rt: AgentRuntime = Depends(get_runtime)):
     m, recipients = messages.send(db, user, body.subject, body.body, body.user_ids, body.email)
+    db.commit()
+    for r in recipients:  # each recipient's Messages badge and bell update at once: who wrote, never the text
+        rt.publish("message.received", {"from_id": user.id, "from_name": user.name}, user_id=r.id, source="messages")
     if body.email:
         background.add_task(_mail, [u.email for u in recipients], emails.message(user.role, m.subject, m.body, _link()))
     return {"id": m.id, "recipients": len(recipients), "emailed": body.email and settings.email_enabled}

@@ -1,8 +1,10 @@
 """Proctoring log for the independent assessment and its viva, and ending the viva early (C07, C13, C14)."""
 from tests.test_verification_flow import _good, _pass_assessment
+from tests.conftest import reach_assessment
 
 
 def _start(client, h):
+    reach_assessment(client, h, "python")
     return client.post("/api/assessments", json={"technology_id": "python"}, headers=h).json()
 
 

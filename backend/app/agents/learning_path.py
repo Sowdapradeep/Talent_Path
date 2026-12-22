@@ -8,7 +8,7 @@ class LearningPathAgent(Agent):
     title = "Learning Path Agent"
     description = ("Generates personalised, time-aware roadmaps from gaps and prerequisites, and modifies them on "
                    "weaknesses, schedule slips and failed verification.")
-    subscribes = ["gap.analyzed", "weakness.detected", "schedule.slipped", "competency.not_met"]
+    subscribes = ["gap.analyzed", "weakness.detected", "schedule.slipped", "competency.not_met", "curriculum.ready"]
     emits = ["roadmap.created", "roadmap.modified"]
     tools = {"generate_roadmap", "insert_roadmap_step", "reschedule_roadmap", "add_retraining"}
     skills = [AgentSkill(id="roadmap", name="Roadmap planning", description="Prerequisite-ordered, scheduled roadmap",
@@ -27,6 +27,14 @@ class LearningPathAgent(Agent):
         elif ev.topic == "schedule.slipped":
             r = ctx.tool("reschedule_roadmap", user_id=ev.user_id)
             ctx.emit("roadmap.modified", {**r, "why": "schedule_slipped", "slip_days": ev.payload["slip_days"]})
+        elif ev.topic == "curriculum.ready":
+            # the Curriculum Agent finished a technology's four stages: re-plan a roadmap that already exists (done
+            # topics stay done); a goal still in its diagnostic gets the full curriculum when its roadmap is made
+            from app.core import roadmap as roadmaps
+            if any(r.goal_id == ev.payload["goal_id"] for r in roadmaps.active_roadmaps(ctx.db, ev.user_id)):
+                r = ctx.tool("generate_roadmap", user_id=ev.user_id, goal_id=ev.payload["goal_id"])
+                ctx.emit("roadmap.modified", {**r, "why": "curriculum",
+                                              "technology_ids": ev.payload["technology_ids"]})
         elif ev.topic == "competency.not_met":
             r = ctx.tool("add_retraining", user_id=ev.user_id, technology_id=ev.payload["technology_id"],
                          concept_ids=ev.payload.get("remaining_weaknesses", []),

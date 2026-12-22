@@ -191,6 +191,29 @@ export function Layout() {
   // Everyone with a Messages inbox (all but testers): announcements plus conversations.
   const unreadMessages = useApi<{ unread: number }>(user && user.role !== "tester" ? "/api/messages/unread" : null, [location.pathname]);
   const unread = user?.message_alerts === false ? 0 : unreadMessages.data?.unread ?? 0;
+  // keep the Messages badge current without a page change: on a live message event, every 30 s, and on return to the tab
+  const reloadUnread = unreadMessages.reload;
+  const latestTopic = notes.items[0]?.topic;
+  const latestId = notes.items[0]?.id;
+  useEffect(() => {
+    if (latestTopic === "chat.message" || latestTopic === "message.received") void reloadUnread();
+  }, [latestId, latestTopic, reloadUnread]);
+  useEffect(() => {
+    if (!user || user.role === "tester") return;
+    const tick = () => { if (!document.hidden) void reloadUnread(); };
+    const timer = setInterval(tick, 30_000);
+    window.addEventListener("focus", tick);
+    return () => { clearInterval(timer); window.removeEventListener("focus", tick); };
+  }, [user, reloadUnread]);
+  // the badge pulses for a moment when the count goes up, and the tab title shows it too
+  const [lastUnread, setLastUnread] = useState(unread);
+  const [pulse, setPulse] = useState(false);
+  if (unread !== lastUnread) { setLastUnread(unread); if (unread > lastUnread) setPulse(true); }
+  useEffect(() => { if (!pulse) return; const t = setTimeout(() => setPulse(false), 2400); return () => clearTimeout(t); }, [pulse]);
+  useEffect(() => {
+    const base = document.title.replace(/^\(\d+\+?\) /, "");
+    document.title = unread > 0 ? `(${unread > 99 ? "99+" : unread}) ${base}` : base;
+  }, [unread, location.pathname]);
   const [drawer, setDrawer] = useState(false);
   const [bell, setBell] = useState(false);
   const [search, setSearch] = useState(false);
@@ -262,11 +285,11 @@ export function Layout() {
           )}>
           <span className="relative shrink-0">
             <l.icon size={17} aria-hidden />
-            {l.badge === "messages" && unread > 0 && compact && <span className="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-red-500" aria-hidden />}
+            {l.badge === "messages" && unread > 0 && compact && <span className={cn("absolute -right-1 -top-1 h-2 w-2 rounded-full bg-red-500", pulse && "tp-ping")} aria-hidden />}
           </span>
           {!compact && <span className="truncate">{l.label}</span>}
           {l.badge === "messages" && unread > 0 && !compact && (
-            <span className="ml-auto rounded-full bg-red-500 px-1.5 text-[11px] font-semibold leading-5 text-white" aria-label={`${unread} unread`}>{unread}</span>
+            <span className={cn("ml-auto rounded-full bg-red-500 px-1.5 text-[11px] font-semibold leading-5 text-white", pulse && "tp-ping")} data-testid="messages-badge" aria-label={`${unread} unread`}>{unread > 99 ? "99+" : unread}</span>
           )}
           {compact && <span className="sr-only">{l.label}{l.badge === "messages" && unread > 0 ? `, ${unread} unread` : ""}</span>}
         </Link>
@@ -389,7 +412,7 @@ export function Layout() {
               const body = (
                 <>
                   <div>{describeEvent(n.topic, n.payload)}</div>
-                  <div className="mt-0.5 text-xs text-slate-500">{n.topic.startsWith("query.") ? "Help desk" : n.topic === "chat.message" ? "Messages" : agentName(n.source)}</div>
+                  <div className="mt-0.5 text-xs text-slate-500">{n.topic.startsWith("query.") ? "Help desk" : n.topic === "chat.message" || n.topic === "message.received" ? "Messages" : agentName(n.source)}</div>
                 </>
               );
               return Number.isFinite(query) ? (

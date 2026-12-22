@@ -9,6 +9,7 @@ import pytest
 
 from app.core import assessment, catalog, viva, viva_plan
 from app.core.code_runner import Judge0Runner, LocalRunner, classify_error, run_tests
+from tests.conftest import reach_assessment
 
 SOLUTIONS = json.loads((Path(__file__).parent / "data" / "java_solutions.json").read_text(encoding="utf-8"))
 HAS_JAVA = bool(shutil.which("java") or (os.environ.get("JAVA_HOME")
@@ -75,6 +76,7 @@ def test_viva_and_quality_read_java_code():
 
 def test_java_assessment_can_start(client, as_user):
     h = as_user("student3@demo.talentpath.dev")
+    reach_assessment(client, h, "java")
     r = client.post("/api/assessments", json={"technology_id": "java"}, headers=h)
     assert r.status_code == 201, r.text
     # Problems now come from the Exercism Java track (fixtures in tests).

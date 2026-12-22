@@ -5,6 +5,7 @@ commit → only then publish the agent's follow-up events (outbox ordering, Sect
 from __future__ import annotations
 
 import logging
+import threading
 from datetime import timedelta
 
 from sqlalchemy import func, select
@@ -16,6 +17,7 @@ from app.agents.assessment_agent import AssessmentAgent
 from app.agents.base import Agent, AgentContext
 from app.agents.bus import Event, InMemoryBus, RedisStreamsBus
 from app.agents.coach import CoachAgent
+from app.agents.curriculum import CurriculumAgent
 from app.agents.learning_path import LearningPathAgent
 from app.agents.role_gap import RoleGapAgent
 from app.agents.skill_profiling import SkillProfilingAgent
@@ -29,18 +31,20 @@ log = logging.getLogger(__name__)
 
 NOTIFY_TOPICS = {"diagnostic.ready", "roadmap.created", "roadmap.modified", "exercise.generated", "mentor.escalated",
                  "viva.ready", "competency.verified", "competency.not_met", "recommendations.ready",
-                 "candidates.ranked", "chat.message", "query.new", "query.reply"}
+                 "candidates.ranked", "chat.message", "message.received", "query.new", "query.reply"}
 
 
 class AgentRuntime:
-    def __init__(self, session_factory: sessionmaker, bus=None, llm: LLMProvider | None = None) -> None:
+    def __init__(self, session_factory: sessionmaker, bus=None, llm: LLMProvider | None = None,
+                 background: bool = True) -> None:
         self.session_factory = session_factory
+        self.background = background  # curriculum work in a thread (False: inline, for tests)
         self.bus = bus or (RedisStreamsBus(settings.redis_url) if settings.event_bus == "redis" else InMemoryBus())
         self.llm = llm or get_llm()
         self.registry = build_registry(self.llm)
         self.agents: dict[str, Agent] = {}
         for agent in (SkillProfilingAgent(), RoleGapAgent(), LearningPathAgent(), TutorAgent(), AssessmentAgent(),
-                      CoachAgent(), AnalyticsAgent()):
+                      CoachAgent(), AnalyticsAgent(), CurriculumAgent(self.start_curriculum)):
             self.register(agent)
 
     def register(self, agent: Agent) -> None:
@@ -97,6 +101,51 @@ class AgentRuntime:
             self._log(out, handled_by=None)
             self.bus.publish(out)
         return outbox
+
+    # ---- curriculum work (A8): slow AI calls, run outside the event that asked for them ----
+    def start_curriculum(self, job: dict) -> None:
+        if getattr(self.llm, "name", "fake") == "fake":
+            return  # no AI model: the listed topics are used as they are, nothing is invented
+        if self.background:
+            threading.Thread(target=self._curriculum_job, args=(job,), daemon=True, name="curriculum").start()
+        else:
+            self._curriculum_job(job)
+
+    def _curriculum_job(self, job: dict) -> None:
+        from app.core import curriculum
+        try:
+            if job["kind"] == "ladder":
+                built: list[str] = []
+                for tech in job["technology_ids"]:
+                    key = f"ladder:{tech}"
+                    if not curriculum.claim(key):
+                        continue
+                    try:
+                        with self.session_factory() as db:
+                            if curriculum.needs_build(db, tech):
+                                r = curriculum.build_ladder(db, self.llm, tech)
+                                if r["status"] == "ready" and r["added"]:
+                                    built.append(tech)
+                    finally:
+                        curriculum.release(key)
+                if built:
+                    self.publish("curriculum.ready", {"goal_id": job["goal_id"], "technology_ids": built},
+                                 user_id=job["user_id"], source="curriculum")
+            elif job["kind"] == "lessons":
+                for cid in job["concept_ids"]:
+                    key = f"lesson:{cid}"
+                    if not curriculum.claim(key):
+                        continue
+                    try:
+                        with self.session_factory() as db:
+                            if curriculum.needs_lesson(db, cid):
+                                curriculum.write_lesson(db, self.llm, cid)
+                    finally:
+                        curriculum.release(key)
+        except Exception:  # content work never breaks learning; the next event tries again
+            log.exception("Curriculum job failed: %s", job.get("kind"))
+            if not self.background:
+                raise
 
     # ---- notifications (C24) ----
     # Read from EventLog, not process memory, so events emitted by a separate agent worker

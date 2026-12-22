@@ -56,6 +56,14 @@ def start(body: StartIn, user: User = Depends(current_user), db: Session = Depen
     return session_out(db, s)
 
 
+@router.get("/assessments/available")
+def available(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Technologies whose assessment the learner may start now, and those still waiting for roadmap work."""
+    from app.core import roadmap as roadmaps
+    state = roadmaps.assessment_readiness(db, user.id)
+    return {"technologies": [{"technology_id": t, **v} for t, v in sorted(state.items())]}
+
+
 @router.get("/assessments/open")
 def open_session(user: User = Depends(current_user), db: Session = Depends(get_db)):
     s = access.open_assessment(db, user.id)
