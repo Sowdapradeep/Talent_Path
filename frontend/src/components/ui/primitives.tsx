@@ -71,7 +71,7 @@ export function Field({ label, hint, error, className, children }: { label: Reac
       <label htmlFor={id} className="block text-sm font-medium text-slate-700">{label}</label>
       {children(id)}
       {error
-        ? <p id={`${id}-error`} role="alert" className="text-xs font-medium text-red-600 dark:text-red-400">{error}</p>
+        ? <p id={`${id}-error`} role="alert" className="text-xs font-medium text-red-600">{error}</p>
         : hint && <p className="text-xs text-slate-500">{hint}</p>}
     </div>
   );

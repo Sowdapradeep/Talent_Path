@@ -12,7 +12,7 @@ from sqlalchemy.orm.exc import StaleDataError
 
 from app.core import accounts, analytics, profiling, sessions
 from app.core.errors import Conflict, Forbidden, Invalid, NotFound
-from app.db.models import Passport, User, Roadmap, RoadmapItem, LearningGoal, Project, utcnow
+from app.db.models import Passport, User, Roadmap, RoadmapItem, LearningGoal, Project, Technology, utcnow
 
 COMMON = {
     "Introduction": "About me:1000|Country:country|Preferred language:100|Time zone:timezone|Mobile number:tel",
@@ -296,6 +296,8 @@ def report(db, user):
         for tech, level in levels.items():
             required[tech] = max(required.get(tech, 0), level)
     gaps = [k for k, level in required.items() if verified.get(k, 0) < level]
+    names = {t.id: t.name for t in db.scalars(select(Technology).where(Technology.id.in_(gaps)))} if gaps else {}
+    gaps = [names.get(k, k) for k in gaps]  # shown to people: technology names, not ids
     completed = [r for r in active if any(i.roadmap_id == r.id for i in done)
                  and all(i.status == "done" for i in items if i.roadmap_id == r.id)]
     return {"mastery": metrics["mastery_by_technology"], "days": days, "streak": streak,

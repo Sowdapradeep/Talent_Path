@@ -250,15 +250,15 @@ function CertificationsEditor({ items, onAdded, onRemove }: { items: string[]; o
   return (
     <section className="space-y-3 sm:col-span-2" aria-label="Certifications" data-testid="certifications-editor">
       <div>
-        <div className="text-sm font-medium text-slate-700 dark:text-slate-200">Certifications</div>
+        <div className="text-sm font-medium text-slate-700">Certifications</div>
         <p className="text-xs text-slate-500">Upload each certificate with its provider and name. Letters, numbers and spaces only.</p>
       </div>
       {items.length > 0 && (
         <ul className="flex flex-wrap gap-2" data-testid="certifications-list">
           {items.map((c) => (
-            <li key={c} className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 py-1 pl-2.5 pr-1 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+            <li key={c} className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 py-1 pl-2.5 pr-1 text-xs text-slate-700">
               <FileCheck2 size={14} className="text-emerald-600" />{c}
-              <button type="button" className="rounded-full p-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-700 dark:hover:bg-slate-700"
+              <button type="button" className="rounded-full p-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-700"
                       aria-label={`Remove ${c}`} onClick={() => onRemove(c)}><X size={12} /></button>
             </li>
           ))}

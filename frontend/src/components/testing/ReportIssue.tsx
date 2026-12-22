@@ -263,7 +263,7 @@ export function ReportIssue() {
               {image ? (
                 <Markup image={image} shapes={shapes} setShapes={setShapes} canvasRef={canvasRef} />
               ) : (
-                <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-800 dark:bg-amber-950 dark:text-amber-200">
+                <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-800">
                   {shotFailed ? "The screenshot couldn't be taken on this screen. Describe what you see, or try again." : "No screenshot will be sent."}
                 </p>
               )}

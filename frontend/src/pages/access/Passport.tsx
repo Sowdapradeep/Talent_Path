@@ -110,7 +110,7 @@ function Section({ name, data, endpoint, saved, editing, toggle }: {
 
 function Metrics({items}:{items:Record<string,string|number>}) {
   return <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">{Object.entries(items).map(([label,value])=>
-    <div key={label} className="rounded-xl border border-slate-200 bg-white p-4">
+    <div key={label} className="rounded-xl border border-slate-200 bg-surface p-4">
       <dt className="text-xs text-slate-500">{label}</dt><dd className="mt-1 text-xl font-semibold tabular-nums">{value}</dd>
     </div>)}</dl>
 }

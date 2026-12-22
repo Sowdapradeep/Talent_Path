@@ -35,10 +35,10 @@ export function CountrySearch({ id, value, countries, onChange, required }: {
                else if (e.key === "Escape") setOpen(false);
              }} />
       {open && found.length > 0 && (
-        <ul id={listId} role="listbox" className="tp-pop absolute z-20 mt-1 max-h-64 w-full overflow-auto rounded-lg border border-slate-200 bg-white py-1 text-sm shadow-lg dark:border-slate-700 dark:bg-slate-900">
+        <ul id={listId} role="listbox" className="tp-pop absolute z-20 mt-1 max-h-64 w-full overflow-auto rounded-lg border border-slate-200 bg-surface py-1 text-sm text-slate-900 shadow-lg">
           {found.map((c, i) => (
             <li key={c.code} role="option" aria-selected={i === active} data-testid="country-option"
-                className={`flex cursor-pointer items-center justify-between px-3 py-1.5 ${i === active ? "bg-brand-50 text-brand-800 dark:bg-slate-800 dark:text-white" : ""}`}
+                className={`flex cursor-pointer items-center justify-between px-3 py-1.5 ${i === active ? "bg-brand-50 text-brand-800" : ""}`}
                 onMouseDown={(e) => { e.preventDefault(); pick(c); }} onMouseEnter={() => setActive(i)}>
               <span>{c.name}</span><span className="text-xs text-slate-500">{c.dial}</span>
             </li>

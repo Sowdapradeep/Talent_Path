@@ -227,3 +227,14 @@ def test_administrator_profile_has_only_what_an_admin_needs(client, db):
     assert "daily_learning_hours" not in about and about["current_location"] == "Chennai"
     r = client.post(ROOT + "/documents/Resume", headers=h, files={"file": ("cv.pdf", b"%PDF-1.4", "application/pdf")})
     assert r.status_code == 403
+
+
+def test_next_skills_to_verify_are_named_not_ids(client, as_user):
+    h = as_user("student@demo.talentpath.dev")
+    client.post("/api/goals", json={"entry_option": "technology", "technology_ids": ["java"], "knows_it": False}, headers=h)
+    me = client.get("/api/me", headers=h).json()["id"]
+    from app.core import passport
+    from app.db.models import User
+    with client.app.state.session_factory() as db:
+        r = passport.report(db, db.get(User, me))
+    assert "Java" in r["gaps"] and "java" not in r["gaps"]

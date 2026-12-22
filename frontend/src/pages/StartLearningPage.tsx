@@ -425,7 +425,7 @@ function CreateWithAI({ kind, initial, onCreated }: { kind: "technology" | "role
           <WandSparkles size={14} aria-hidden /> {busy ? "Creating…" : "Create with AI"}
         </Button>
       </form>
-      {wishErr && <p role="alert" className="mt-1 text-xs font-medium text-red-600 dark:text-red-400">{wishErr}</p>}
+      {wishErr && <p role="alert" className="mt-1 text-xs font-medium text-red-600">{wishErr}</p>}
       {busy && <p className="mt-1 text-xs text-slate-500">The AI is writing it. This can take up to a minute.</p>}
       <ErrorNote error={error} />
     </div>
