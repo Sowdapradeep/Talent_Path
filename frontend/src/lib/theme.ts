@@ -19,6 +19,27 @@ export function setTheme(choice: ThemeChoice) {
   window.dispatchEvent(new Event(EVENT));
 }
 
+/**
+ * Switch the theme with an ink-splash reveal: the new theme spreads over the page from `from` (the toggle) with a
+ * ragged ink edge (View Transitions API, mask /ink-splash.svg, CSS in index.css). Browsers without view transitions,
+ * and people who prefer reduced motion, get the switch at once.
+ */
+export function switchTheme(choice: ThemeChoice, from?: HTMLElement | null) {
+  const doc = document as Document & { startViewTransition?: (update: () => void) => { finished: Promise<void> } };
+  const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  if (!doc.startViewTransition || reduced) {
+    setTheme(choice);
+    return;
+  }
+  const root = document.documentElement;
+  const box = from?.getBoundingClientRect();
+  root.style.setProperty("--ink-x", `${box ? box.left + box.width / 2 : window.innerWidth / 2}px`);
+  root.style.setProperty("--ink-y", `${box ? box.top + box.height / 2 : 0}px`);
+  root.classList.add("theme-ink");
+  const t = doc.startViewTransition(() => setTheme(choice));
+  void t.finished.finally(() => root.classList.remove("theme-ink"));
+}
+
 /** Current theme; re-renders when it changes (also from another tab). */
 export function useTheme() {
   const [choice, setChoice] = useState<ThemeChoice>(readChoice);
@@ -32,5 +53,5 @@ export function useTheme() {
     window.addEventListener("storage", sync);
     return () => { window.removeEventListener(EVENT, sync); window.removeEventListener("storage", sync); };
   }, []);
-  return { choice, dark: choice === "dark", setTheme };
+  return { choice, dark: choice === "dark", setTheme, switchTheme };
 }

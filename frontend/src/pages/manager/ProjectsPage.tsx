@@ -66,7 +66,7 @@ function NewProject({ catalog, onCreated }: { catalog: Catalog | null; onCreated
   const duplicate = new Set(reqs.map((r) => r.technology_id)).size !== reqs.length;
   const errs = {
     name: v.shown(form.name, v.required(form.name, 2, "Project name")),
-    location: v.required(form.location, 1, "Location") ?? v.place(form.location),
+    location: v.required(form.location, 1, "Location") ?? v.location(form.location),
     start_date: v.startDate(form.start_date),
     weeks: form.duration_weeks === "" ? null : wholeIn(form.duration_weeks, 1, 260, "A project lasts 1 to 260 weeks (up to 5 years)"),
     headcount: form.headcount === "" ? null : wholeIn(form.headcount, 1, 100, "Headcount is 1 to 100 people"),

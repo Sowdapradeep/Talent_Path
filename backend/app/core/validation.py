@@ -45,6 +45,16 @@ def person_name(value: str) -> str:
     return v
 
 
+def name_part(value: str) -> str:
+    """A first, middle or last name: letters with . ' - (initials such as "R." are fine); empty when not given."""
+    v = tidy(value)
+    if not v:
+        return v
+    if _letters(v) < 1 or any(not (_is_letter(ch) or ch in NAME_PUNCT) for ch in v):
+        raise ValueError("Use letters only in a name. Numbers and symbols aren't allowed (. ' and - are fine).")
+    return v
+
+
 def college_name(value: str) -> str:
     v = tidy(value)
     if _letters(v) < 2:
@@ -64,6 +74,18 @@ def place_text(value: str) -> str:
     if FORBIDDEN_TEXT & set(v) or _has_control(v):
         raise ValueError("The characters < and > aren't allowed here")
     return v
+
+
+LOCATION_PUNCT = set(" .,-'/#()&\u2019")
+
+
+def location_text(value: str) -> str:
+    """A place or address (current, permanent or project location): empty, or words with the numbers and
+    punctuation an address uses. Symbols such as @, $, % or emoji are refused, even beside words."""
+    v = tidy(value)
+    if any(not (_is_letter(ch) or ch.isdigit() or ch in LOCATION_PUNCT) for ch in v):
+        raise ValueError("A location may use letters, numbers, spaces and . , - ' / # ( ) & only")
+    return place_text(v)
 
 
 def employee_id(value: str) -> str:
@@ -115,10 +137,42 @@ def password_not_email(password: str, email: str | None) -> None:
 
 
 PersonName = Annotated[str, Field(min_length=2, max_length=200), AfterValidator(person_name)]
+NamePart = Annotated[str, Field(max_length=60), AfterValidator(name_part)]
 CollegeName = Annotated[str, Field(min_length=2, max_length=200), AfterValidator(college_name)]
 EmployeeId = Annotated[str, Field(max_length=50), AfterValidator(employee_id)]
 NewPassword = Annotated[str, Field(min_length=8, max_length=128), AfterValidator(new_password)]
-Interest = Annotated[str, Field(max_length=80), AfterValidator(tidy)]
+
+
+def interest_word(value: str) -> str:
+    """One interest: words only (letters and spaces); numbers and symbols are refused."""
+    v = tidy(value)
+    if v and (_letters(v) < 2 or any(not (_is_letter(ch) or ch == " ") for ch in v)):
+        raise ValueError("Use words only in interests: letters and spaces, no numbers or symbols")
+    return v
+
+
+CERT_SEPARATOR = " · "  # written by the server between certificate name and provider
+
+
+def certificate_text(value: str) -> str:
+    """A certificate name or provider: letters, numbers and spaces only."""
+    v = tidy(value)
+    if v and (_letters(v) < 1 or any(not (_is_letter(ch) or ch.isdigit() or ch == " ") for ch in v)):
+        raise ValueError("Use letters, numbers and spaces only in a certificate name or provider")
+    return v
+
+
+def certificate_entry(value: str) -> str:
+    """A saved certification: its name, optionally followed by the provider the server added."""
+    v = tidy(value)
+    for part in v.split(CERT_SEPARATOR.strip()):
+        certificate_text(part)
+    return v
+
+
+Interest = Annotated[str, Field(max_length=80), AfterValidator(interest_word)]
+Certification = Annotated[str, Field(max_length=160), AfterValidator(certificate_entry)]
+CertificateText = Annotated[str, Field(min_length=2, max_length=80), AfterValidator(certificate_text)]
 
 
 def _at_least(min_length: int):
@@ -146,4 +200,10 @@ def place(max_length: int = 200):
     return Annotated[str, Field(max_length=max_length), AfterValidator(place_text)]
 
 
+def location(max_length: int = 200):
+    """Optional place or address of at most max_length characters (see location_text)."""
+    return Annotated[str, Field(max_length=max_length), AfterValidator(location_text)]
+
+
 Place = place(200)
+Location = location(200)

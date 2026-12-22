@@ -13,6 +13,7 @@ from app.api.deps import current_user, get_db, get_runtime
 from app.core import access, analytics, profiling, talent_selection
 from app.core.errors import Invalid, NotFound
 from app.core.validation import line, place
+from app.core.validation import location as location_text_field
 from app.db.models import CareerRole, College, Project, User
 
 router = APIRouter(prefix="/api/manager", tags=["manager"])
@@ -60,7 +61,7 @@ class ProjectIn(BaseModel):
     role_id: str | None = None
     start_date: date
     duration_weeks: int = Field(ge=1, le=260)
-    location: place(100)
+    location: location_text_field(100)
     headcount: int = Field(ge=1, le=100)
     requirements: list[RequirementIn] = Field(max_length=20)
 

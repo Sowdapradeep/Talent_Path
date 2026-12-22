@@ -3,9 +3,10 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { Clock, Mic, MicOff, Send, Square, Volume2 } from "lucide-react";
 import { ReteachList } from "@/pages/CheckPage";
 import { PageHeader } from "@/components/Layout";
-import { Proctor, exitFullscreen } from "@/components/Proctor";
+import { Proctor } from "@/components/Proctor";
+import { exitFullscreen } from "@/lib/fullscreen";
 import { Button } from "@/components/ui/button";
-import { Badge, Card, CardBody, CardHeader, ErrorNote, LoadState, Skeleton, Textarea } from "@/components/ui/primitives";
+import { Badge, Card, CardBody, CardHeader, ErrorNote, LoadState, Skeleton } from "@/components/ui/primitives";
 import { api, levelName } from "@/lib/api";
 import { useApi } from "@/lib/auth";
 import { cn } from "@/lib/utils";
@@ -16,6 +17,7 @@ import type { Verification, Viva, VivaStep, VivaSummary } from "@/types/assessme
 function useSpeechInput(onText: (t: string) => void) {
   const recRef = useRef<SpeechRecognizer | null>(null);
   const [listening, setListening] = useState(false);
+  const [denied, setDenied] = useState(false);
   const SR = speechRecognizer();
   const start = () => {
     if (!SR) return;
@@ -25,14 +27,18 @@ function useSpeechInput(onText: (t: string) => void) {
     rec.continuous = true;
     rec.onresult = (e) => onText(transcriptOf(e));
     rec.onend = () => setListening(false);
-    rec.onerror = () => setListening(false);
+    rec.onerror = (e: { error?: string }) => {
+      setListening(false);
+      if (e?.error === "not-allowed" || e?.error === "service-not-allowed") setDenied(true);
+    };
+    setDenied(false);
     rec.start();
     recRef.current = rec;
     setListening(true);
   };
   const stop = () => recRef.current?.stop();
   useEffect(() => () => recRef.current?.stop(), []);
-  return { supported: !!SR, listening, start, stop };
+  return { supported: !!SR, listening, denied, start, stop };
 }
 
 const blockedCount = (i: { counts: Record<string, number> }) =>
@@ -94,7 +100,6 @@ export default function VivaPage() {
   const { id } = useParams();
   const viva = useApi<Viva>(`/api/viva/${id}`, [id]);
   const [answer, setAnswer] = useState("");
-  const [mode, setMode] = useState<"text" | "voice">("text");
   const [report, setReport] = useState<Verification | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [sending, setSending] = useState(false);
@@ -103,7 +108,8 @@ export default function VivaPage() {
   const [ending, setEnding] = useState(false);
   const open = viva.data?.status === "open";
   useEffect(() => { if (viva.data && !open) exitFullscreen(); }, [viva.data, open]);
-  const speech = useSpeechInput((t) => { setAnswer(t); setMode("voice"); });
+  // The viva is voice-only: the answer is what the microphone heard, never typed.
+  const speech = useSpeechInput((t) => setAnswer(t));
   const q = viva.data?.current_question;
   const end = useRef<HTMLDivElement>(null);
   const timer = useTimer(q);
@@ -134,9 +140,8 @@ export default function VivaPage() {
     setSending(true);
     setError(null);
     try {
-      const out = await api<VivaStep>(`/api/viva/${id}/answer`, { method: "POST", json: { text: answer, input_mode: mode } });
+      const out = await api<VivaStep>(`/api/viva/${id}/answer`, { method: "POST", json: { text: answer, input_mode: "voice" } });
       setAnswer("");
-      setMode("text");
       if (out.verification) setReport(out.verification);
       await viva.reload();
     } catch (e) {
@@ -209,20 +214,25 @@ export default function VivaPage() {
                       <div className="font-medium">{q}</div>
                       <Button variant="ghost" size="icon" onClick={() => speak(q)} aria-label="Read question aloud"><Volume2 size={16} /></Button>
                     </div>
-                    <Textarea rows={4} value={answer} onChange={(e) => setAnswer(e.target.value)} aria-label="Your answer"
-                              onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void submit(); } }}
-                              placeholder="Speak or type your answer. You can edit the transcript before sending." data-testid="viva-answer" />
-                    {speech.listening && <div className="flex items-center gap-2 text-xs text-red-600"><span className="h-2 w-2 animate-pulse rounded-full bg-red-600" /> Listening…</div>}
-                    <ErrorNote error={error} />
-                    <div className="flex flex-col gap-2 sm:flex-row">
-                      {speech.supported ? (
-                        <Button variant="outline" onClick={speech.listening ? speech.stop : speech.start}>
-                          {speech.listening ? <><MicOff size={14} /> Stop</> : <><Mic size={14} /> Answer by voice</>}
-                        </Button>
-                      ) : <span className="self-center text-xs text-slate-500">Voice input is not supported in this browser. Type your answer.</span>}
-                      <Button className="flex-1" onClick={submit} loading={sending} disabled={!answer.trim()} data-testid="viva-send">{!sending && <Send size={14} />} Send answer</Button>
+                    <div aria-label="Your answer (what you said)" aria-live="polite" data-testid="viva-answer"
+                         className="min-h-24 whitespace-pre-wrap rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-800">
+                      {answer || <span className="text-slate-400">{speech.listening ? "Listening… speak your answer." : "Press “Start speaking” and answer aloud. What you say appears here."}</span>}
                     </div>
-                    <p className="text-xs text-slate-500">Ctrl + Enter sends.</p>
+                    {speech.listening && <div className="flex items-center gap-2 text-xs text-red-600"><span className="h-2 w-2 animate-pulse rounded-full bg-red-600" /> Listening…</div>}
+                    {speech.denied && <p role="alert" className="text-xs text-amber-700">Allow microphone access for this site, then press “Start speaking” again.</p>}
+                    <ErrorNote error={error} />
+                    {speech.supported ? (
+                      <div className="flex flex-col gap-2 sm:flex-row">
+                        <Button variant="outline" onClick={speech.listening ? speech.stop : () => { setAnswer(""); speech.start(); }} data-testid="viva-mic">
+                          {speech.listening ? <><MicOff size={14} /> Stop</> : <><Mic size={14} /> {answer ? "Record again" : "Start speaking"}</>}
+                        </Button>
+                        <Button className="flex-1" onClick={submit} loading={sending} disabled={!answer.trim() || speech.listening} data-testid="viva-send">{!sending && <Send size={14} />} Send answer</Button>
+                      </div>
+                    ) : (
+                      <p role="alert" className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800" data-testid="viva-voice-unsupported">
+                        The viva is answered by voice only. Open TalentPath in Chrome or Edge on a device with a microphone.
+                      </p>
+                    )}
                   </CardBody>
                 </Card>
               )}

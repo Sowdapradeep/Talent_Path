@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { CheckCircle2, MessageSquarePlus, RotateCcw, Send } from "lucide-react";
 import { PageHeader, pageBody } from "@/components/Layout";
 import { Button } from "@/components/ui/button";
@@ -54,7 +54,11 @@ export default function QueriesPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const isAdmin = user?.role === "admin";
-  const [filter, setFilter] = useState<"all" | Status>(isAdmin ? "open" : "all");
+  const [params] = useSearchParams();
+  // ?status=resolved opens that tab (after marking a query resolved, it is shown there)
+  const asked = params.get("status");
+  const [filter, setFilter] = useState<"all" | Status>(
+    asked === "open" || asked === "answered" || asked === "resolved" ? asked : isAdmin ? "open" : "all");
   const [rows, setRows] = useState<Summary[] | null>(null);
   const [error, setError] = useState<unknown>(null);
   const latest = useRef(0);
@@ -152,6 +156,7 @@ export default function QueriesPage() {
 
 export function QueryDetailPage() {
   const { id = "" } = useParams();
+  const navigate = useNavigate();
   const { user } = useAuth();
   const toast = useToast();
   const isAdmin = user?.role === "admin";
@@ -175,7 +180,16 @@ export function QueryDetailPage() {
     } catch (e) { toast.error(e); } finally { setBusy(false); }
   };
   const setStatus = async (status: Status) => {
-    try { setQ(await api<Detail>(`/api/queries/${id}/status`, { method: "PUT", json: { status } })); } catch (e) { toast.error(e); }
+    try {
+      const out = await api<Detail>(`/api/queries/${id}/status`, { method: "PUT", json: { status } });
+      if (status === "resolved") {
+        // done with it: back to the list, on the Resolved tab where it now is
+        toast.success("Query resolved and moved to Resolved");
+        navigate("/queries?status=resolved");
+        return;
+      }
+      setQ(out);
+    } catch (e) { toast.error(e); }
   };
 
   if (error) return <><PageHeader title="Query" back="/queries" /><div className={pageBody}><ErrorNote error={error} onRetry={() => void load()} /></div></>;
@@ -212,7 +226,7 @@ export function QueryDetailPage() {
             <div className="flex flex-wrap gap-2">
               <Button loading={busy} disabled={Boolean(replyErr)} data-testid="send-reply"><Send size={14} aria-hidden /> {isAdmin ? "Send reply" : "Send"}</Button>
               {q.status !== "resolved" && (
-                <Button type="button" variant="outline" onClick={() => void setStatus("resolved")}><CheckCircle2 size={14} aria-hidden /> Mark resolved</Button>
+                <Button type="button" variant="outline" onClick={() => void setStatus("resolved")} data-testid="mark-resolved"><CheckCircle2 size={14} aria-hidden /> Mark resolved</Button>
               )}
               {isAdmin && q.status === "resolved" && (
                 <Button type="button" variant="ghost" onClick={() => void setStatus("open")}><RotateCcw size={14} aria-hidden /> Re-open</Button>

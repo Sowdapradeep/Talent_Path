@@ -56,7 +56,7 @@ export function SkillProfileView({ profile, analytics, own = false }: { profile:
           </CardBody>
         </Card>
         <Card>
-          <CardHeader title="Concept mastery" subtitle="From assessed evidence" />
+          <CardHeader title="Concept mastery" subtitle="Mastered needs at least 3 separate answers or tasks, never one question" />
           <CardBody className="space-y-3 text-sm">
             {profile.assessed.length === 0 && <span className="text-slate-500">Nothing assessed yet.</span>}
             {profile.assessed.map((a) => (

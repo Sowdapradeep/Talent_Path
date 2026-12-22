@@ -77,7 +77,9 @@ def test_java_assessment_can_start(client, as_user):
     h = as_user("student3@demo.talentpath.dev")
     r = client.post("/api/assessments", json={"technology_id": "java"}, headers=h)
     assert r.status_code == 201, r.text
-    assert "java.assess.top-scorers" in r.text
+    # Problems now come from the Exercism Java track (fixtures in tests).
+    assert all(p["id"].startswith("ex.java.") for p in r.json()["problems"])
+    assert len(r.json()["problems"]) == 3
 
 
 def test_an_existing_database_picks_up_java_becoming_runnable(db):

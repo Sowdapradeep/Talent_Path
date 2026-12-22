@@ -153,9 +153,25 @@ def _last_nudge(db: Session, sender: User, u: User):
                      .where(Message.sender_id == sender.id, Message.kind == "nudge", MessageRecipient.user_id == u.id))
 
 
-def follow_up(db: Session, sender: User) -> list[dict]:
-    """Learners the sender manages who need attention, most reasons first."""
+LEAD_SCOPES = {"managers": "manager", "mentors": "mentor"}  # people who themselves look after others
+FOLLOW_UP_SCOPES = ("learners", *LEAD_SCOPES)
+
+
+def default_scope(sender: User) -> str:
+    """Administrators follow up their managers first; everyone else their learners."""
+    return "managers" if sender.role == "admin" else "learners"
+
+
+def follow_up(db: Session, sender: User, scope: str | None = None) -> list[dict]:
+    """People the sender manages who need attention, most reasons first. `scope` picks whom: "learners" (students
+    and associates), or "managers" / "mentors", who need attention when they haven't signed in for a week or
+    people in their own team need attention."""
     access.require(sender, "people.message")
+    scope = scope or default_scope(sender)
+    if scope not in FOLLOW_UP_SCOPES:
+        raise Invalid(f"Unknown follow-up group {scope}", code="bad_scope")
+    if scope in LEAD_SCOPES:
+        return _leads_follow_up(db, sender, LEAD_SCOPES[scope])
     now, out = utcnow(), []
     for u in audience(db, sender):
         if u.role not in LEARNER_ROLES:
@@ -184,8 +200,43 @@ def follow_up(db: Session, sender: User) -> list[dict]:
     return sorted(out, key=lambda r: (-len(r["reasons"]), r["last_active"] or ""))
 
 
+def _leads_follow_up(db: Session, sender: User, role: str) -> list[dict]:
+    from app.core import activity
+    now, out = utcnow(), []
+    for u in audience(db, sender):
+        if u.role != role:
+            continue
+        reasons = []
+        last_login = activity.times(db, u.id)[0]
+        if last_login is None:
+            reasons.append({"code": "lead_never_signed_in", "text": "Has not signed in yet"})
+        elif last_login < now - timedelta(days=INACTIVE_DAYS):
+            reasons.append({"code": "lead_inactive", "text": f"Has not signed in for {(now - last_login).days} days"})
+        team = len(follow_up(db, u, "learners"))
+        if team:
+            reasons.append({"code": "team_stalled",
+                            "text": f"{team} {'person' if team == 1 else 'people'} in their team need{'s' if team == 1 else ''} attention"})
+        if not reasons:
+            continue
+        nudged = _last_nudge(db, sender, u)
+        out.append({"user": {"id": u.id, "name": u.name, "role": u.role, "email": u.email},
+                    "last_active": last_login.isoformat() + "Z" if last_login else None, "reasons": reasons,
+                    "last_nudged": nudged.isoformat() + "Z" if nudged else None,
+                    "can_nudge": nudged is None or nudged < now - NUDGE_GAP})
+    return sorted(out, key=lambda r: (-len(r["reasons"]), r["last_active"] or ""))
+
+
 def nudge_text(reasons: list[dict]) -> tuple[str, str]:
     codes = {r["code"] for r in reasons}
+    if codes & {"lead_never_signed_in", "lead_inactive", "team_stalled"}:
+        lines = ["This is a reminder from TalentPath about the people you look after."]
+        if codes & {"lead_never_signed_in", "lead_inactive"}:
+            lines.append("You haven't signed in for a while. Open TalentPath to see how your team is doing.")
+        team = next((r["text"] for r in reasons if r["code"] == "team_stalled"), None)
+        if team:
+            lines.append(f"{team.replace('in their team', 'in your team')}. Open Follow-up to see why and send them a reminder.")
+        lines.append("If something is blocking you, reply through Help & queries in TalentPath.")
+        return "Your team on TalentPath", "\n\n".join(lines)
     lines = ["This is a reminder to keep going with your learning on TalentPath."]
     if "not_started" in codes:
         lines.append("You have not started yet: open TalentPath, choose a goal, and the first steps of your roadmap are ready for you.")
@@ -205,7 +256,8 @@ def nudge(db: Session, sender: User, user_id: int, email: bool = True) -> tuple[
         raise NotFound("User not found")
     if not accounts.can_manage(db, sender, target):
         raise Forbidden("You can nudge only the people you manage", code="user_out_of_scope")
-    row = next((r for r in follow_up(db, sender) if r["user"]["id"] == user_id), None)
+    scope = next((k for k, v in LEAD_SCOPES.items() if v == target.role), "learners")
+    row = next((r for r in follow_up(db, sender, scope) if r["user"]["id"] == user_id), None)
     if row is None:
         raise Conflict("This person is on track; there is nothing to nudge about", code="nothing_to_nudge")
     if not row["can_nudge"]:

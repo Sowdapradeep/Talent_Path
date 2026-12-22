@@ -2,7 +2,7 @@
 import { Passport } from "./Passport";
 import { useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ImagePlus, Pencil, Trash2 } from "lucide-react";
+import { FileCheck2, ImagePlus, Pencil, Trash2, Upload, X } from "lucide-react";
 import { Avatar } from "@/components/Avatar";
 import { shrinkAvatar } from "@/lib/avatar";
 import { PageHeader, pageBody } from "@/components/Layout";
@@ -15,6 +15,7 @@ import * as v from "@/lib/validate";
 import { LEAVE_MESSAGE, useUnsavedWarning } from "@/lib/unsaved";
 import { formatDateTime, formatDayMonth } from "@/lib/dates";
 import type { About, LearnerProgress, PersonProfile } from "@/types/people";
+import { certificateFileError } from "@/components/CertificatePicker";
 
 type ProfilePerson = PersonProfile["person"];
 
@@ -218,20 +219,78 @@ function ProgressCard({ p }: { p: LearnerProgress }) {
 const list = (v: unknown) => (Array.isArray(v) ? v.join(", ") : "");
 const split = (v: string) => v.split(",").map((x) => x.trim()).filter(Boolean);
 
+/** Certifications on your profile: each one is uploaded with its provider and name; remove ones you no longer want. */
+function CertificationsEditor({ items, onAdded, onRemove }: { items: string[]; onAdded: (entry: string) => void; onRemove: (entry: string) => void }) {
+  const toast = useToast();
+  const [fileKey, setFileKey] = useState(0); // a new key clears the chosen file
+  const [provider, setProvider] = useState("");
+  const [name, setName] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [tried, setTried] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const errs = { provider: v.certificateText(provider, "The provider"), name: v.certificateText(name, "The certificate name"), file: certificateFileError(file) };
+  const show = (e: string | null, value: string) => (tried || value ? e : null);
+  const upload = async () => {
+    setTried(true);
+    if (errs.provider || errs.name || errs.file || !file) return;
+    setBusy(true); setError(null);
+    try {
+      const body = new FormData();
+      body.append("file", file);
+      body.append("certificate", v.tidy(name));
+      body.append("issuer", v.tidy(provider));
+      const saved = await api<{ certification: string }>("/api/passport/certificates", { method: "POST", body });
+      onAdded(saved.certification);
+      setProvider(""); setName(""); setFile(null); setTried(false);
+      setFileKey((k) => k + 1);
+      toast.success("Certificate uploaded");
+    } catch (e) { setError(e); } finally { setBusy(false); }
+  };
+  return (
+    <section className="space-y-3 sm:col-span-2" aria-label="Certifications" data-testid="certifications-editor">
+      <div>
+        <div className="text-sm font-medium text-slate-700 dark:text-slate-200">Certifications</div>
+        <p className="text-xs text-slate-500">Upload each certificate with its provider and name. Letters, numbers and spaces only.</p>
+      </div>
+      {items.length > 0 && (
+        <ul className="flex flex-wrap gap-2" data-testid="certifications-list">
+          {items.map((c) => (
+            <li key={c} className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 py-1 pl-2.5 pr-1 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+              <FileCheck2 size={14} className="text-emerald-600" />{c}
+              <button type="button" className="rounded-full p-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-700 dark:hover:bg-slate-700"
+                      aria-label={`Remove ${c}`} onClick={() => onRemove(c)}><X size={12} /></button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Field label="Provider" error={show(errs.provider, provider)}>{(id) => <Input id={id} maxLength={80} value={provider} onChange={(e) => setProvider(e.target.value)} placeholder="e.g. Amazon Web Services" data-testid="cert-provider" />}</Field>
+        <Field label="Certificate name" error={show(errs.name, name)}>{(id) => <Input id={id} maxLength={80} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Cloud Practitioner" data-testid="cert-name" />}</Field>
+        <Field label="Certificate file (PDF, JPG or PNG, up to 5 MB)" error={tried ? errs.file : null}>{(id) => <Input key={fileKey} id={id} type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" onChange={(e) => setFile(e.target.files?.[0] ?? null)} data-testid="cert-file" />}</Field>
+      </div>
+      <ErrorNote error={error} />
+      <Button type="button" variant="outline" size="sm" loading={busy} onClick={() => void upload()} data-testid="cert-upload"><Upload size={14} />Upload certificate</Button>
+    </section>
+  );
+}
+
 /** Your own details: what every role can change, plus the fields that belong to your role. */
 function EditProfile({ person, about, onSaved, onCancel, onPictureChanged }: { person: ProfilePerson; about: About; onSaved: () => void; onCancel: () => void; onPictureChanged: () => void }) {
   const toast = useToast();
   const { refresh } = useAuth();
   const role: string = person.role;
+  const learner = role !== "admin";
   const [initial] = useState(() => ({
-    name: person.name ?? "", department: about.department ?? "", year_of_study: about.year_of_study ? String(about.year_of_study) : "",
-    career_goal: about.career_goal ?? "", interests: list(about.interests), certifications: list(about.certifications),
+    ...(() => { const n = v.splitName(person.name ?? ""); return { first: n.first, middle: n.middle, last: n.last }; })(), department: about.department ?? "", year_of_study: about.year_of_study ? String(about.year_of_study) : "",
+    career_goal: about.career_goal ?? "", interests: list(about.interests), certifications: [...(about.certifications ?? [])] as string[],
     current_location: about.current_location ?? "", permanent_location: about.permanent_location ?? "",
     experience_years: about.experience_years != null ? String(about.experience_years) : "", skill_cluster: about.skill_cluster ?? "",
     hours: String(about.daily_learning_hours ?? 2),
   }));
   const [f, setF] = useState(initial);
-  const dirty = JSON.stringify(f) !== JSON.stringify(initial);
+  const [saved, setSaved] = useState(initial.certifications); // uploads are saved at once; removals wait for Save
+  const dirty = JSON.stringify({ ...f, certifications: null }) !== JSON.stringify({ ...initial, certifications: null }) || JSON.stringify(f.certifications) !== JSON.stringify(saved);
   useUnsavedWarning(dirty);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -239,25 +298,30 @@ function EditProfile({ person, about, onSaved, onCancel, onPictureChanged }: { p
   const listError = (text: string, max: number) => {
     const items = split(text);
     if (items.length > max) return `At most ${max} entries`;
-    return items.some((x) => x.length > 80) ? "Each entry can be at most 80 characters" : null;
+    if (items.some((x) => x.length > 80)) return "Each entry can be at most 80 characters";
+    return items.map(v.interest).find(Boolean) ?? null;
   };
+  const fullName = [f.first, f.middle, f.last].map(v.tidy).filter(Boolean).join(" ");
+  const nameChanged = fullName !== v.tidy(person.name ?? "");
   const errs: Record<string, string | null> = {
-    name: f.name !== (person.name ?? "") ? v.personName(f.name) : null, department: v.place(f.department, 100), skill_cluster: v.place(f.skill_cluster, 100),
-    current_location: v.place(f.current_location, 100),
-    permanent_location: v.place(f.permanent_location, 100), career_goal: v.place(f.career_goal, 200),
-    interests: listError(f.interests, 20), certifications: listError(f.certifications, 30),
+    first: nameChanged ? v.namePart(f.first, true) : null, middle: nameChanged ? v.namePart(f.middle) : null, last: nameChanged ? v.namePart(f.last) : null, department: v.place(f.department, 100), skill_cluster: v.place(f.skill_cluster, 100),
+    current_location: v.location(f.current_location, 100),
+    permanent_location: v.location(f.permanent_location, 100), career_goal: learner ? v.place(f.career_goal, 200) : null,
+    interests: learner ? listError(f.interests, 20) : null,
   };
   const invalid = Object.values(errs).some(Boolean);
   const save = async () => {
     if (invalid) return;
     setBusy(true); setError(null);
     const body: Record<string, unknown> = {
-      ...(f.name !== (person.name ?? "") ? { name: f.name } : {}), career_goal: f.career_goal, interests: split(f.interests), certifications: split(f.certifications),
-      daily_learning_hours: Number(f.hours), current_location: f.current_location, permanent_location: f.permanent_location,
+      ...(nameChanged ? { first_name: v.tidy(f.first), middle_name: v.tidy(f.middle), last_name: v.tidy(f.last) } : {}),
+      current_location: f.current_location, permanent_location: f.permanent_location,
+      // administrators do not learn, so they have no learning hours, goal, interests or certifications
+      ...(learner ? { career_goal: f.career_goal, interests: split(f.interests), certifications: f.certifications, daily_learning_hours: Number(f.hours) } : {}),
     };
     if (role === "student" || role === "mentor") body.department = f.department;
     if (role === "student" && f.year_of_study) body.year_of_study = Number(f.year_of_study);
-    if (role === "associate") {
+    if (role === "associate" || role === "manager") {
       if (f.experience_years !== "") body.experience_years = Number(f.experience_years);
       body.skill_cluster = f.skill_cluster;
     }
@@ -274,7 +338,11 @@ function EditProfile({ person, about, onSaved, onCancel, onPictureChanged }: { p
       <CardBody className="space-y-6">
         <AvatarEditor person={person} onChanged={onPictureChanged} />
         <form className="grid gap-4 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); void save(); }} data-testid="edit-profile-form">
-          <Field label="Full name" hint={v.NAME_HINT} error={errs.name}>{(id) => <Input id={id} required minLength={2} maxLength={200} value={f.name} onChange={(e) => setF((x) => ({ ...x, name: v.nameChars(e.target.value) }))} />}</Field>
+          <div className="grid gap-4 sm:col-span-2 sm:grid-cols-3">
+            <Field label="First name" hint={v.NAME_HINT} error={errs.first}>{(id) => <Input id={id} required maxLength={60} value={f.first} onChange={(e) => setF((x) => ({ ...x, first: v.nameChars(e.target.value) }))} data-testid="first-name" />}</Field>
+            <Field label="Middle name" hint="Optional" error={errs.middle}>{(id) => <Input id={id} maxLength={60} value={f.middle} onChange={(e) => setF((x) => ({ ...x, middle: v.nameChars(e.target.value) }))} data-testid="middle-name" />}</Field>
+            <Field label="Last name" hint="Optional" error={errs.last}>{(id) => <Input id={id} maxLength={60} value={f.last} onChange={(e) => setF((x) => ({ ...x, last: v.nameChars(e.target.value) }))} data-testid="last-name" />}</Field>
+          </div>
           {(role === "student" || role === "mentor") && (
             <Field label="Department" error={errs.department}>{(id) => <Input id={id} maxLength={100} value={f.department} onChange={set("department")} placeholder="e.g. CSE" />}</Field>
           )}
@@ -285,21 +353,25 @@ function EditProfile({ person, about, onSaved, onCancel, onPictureChanged }: { p
               </Select>
             )}</Field>
           )}
-          {role === "associate" && (
+          {(role === "associate" || role === "manager") && (
             <>
               <Field label="Experience (years)">{(id) => <Input id={id} type="number" min={0} max={60} step={0.5} value={f.experience_years} onChange={set("experience_years")} />}</Field>
               <Field label="Skill cluster" error={errs.skill_cluster}>{(id) => <Input id={id} maxLength={100} value={f.skill_cluster} onChange={set("skill_cluster")} placeholder="e.g. Java full stack" />}</Field>
 
             </>
           )}
-          <Field label="Daily learning hours">{id=><Input id={id} type="number" required min={1} max={24} step={0.5} value={f.hours} onChange={set("hours")}/>}</Field>
+          {learner && <Field label="Daily learning hours">{id=><Input id={id} type="number" required min={1} max={24} step={0.5} value={f.hours} onChange={set("hours")}/>}</Field>}
           <Field label="Current location" error={errs.current_location}>{(id) => <Input id={id} maxLength={100} value={f.current_location} onChange={set("current_location")} />}</Field>
           <Field label="Permanent location" error={errs.permanent_location}>{(id) => <Input id={id} maxLength={100} value={f.permanent_location} onChange={set("permanent_location")} />}</Field>
-          <div className="sm:col-span-2">
+          {learner && <><div className="sm:col-span-2">
             <Field label="Career goal" error={errs.career_goal}>{(id) => <Input id={id} maxLength={200} value={f.career_goal} onChange={set("career_goal")} placeholder="e.g. Become a backend developer" />}</Field>
           </div>
-          <Field label="Interests" hint="Separate with commas" error={errs.interests}>{(id) => <Input id={id} value={f.interests} onChange={set("interests")} placeholder="e.g. web apps, data" />}</Field>
-          <Field label="Certifications" hint="Separate with commas" error={errs.certifications}>{(id) => <Input id={id} value={f.certifications} onChange={set("certifications")} placeholder="e.g. AWS Cloud Practitioner" />}</Field>
+          <div className="sm:col-span-2">
+            <Field label="Interests" hint="Words only, separated with commas" error={errs.interests}>{(id) => <Input id={id} value={f.interests} onChange={set("interests")} placeholder="e.g. web apps, data science" data-testid="interests" />}</Field>
+          </div>
+          <CertificationsEditor items={f.certifications}
+            onAdded={(c) => { setF((x) => ({ ...x, certifications: [...x.certifications, c] })); setSaved((s) => [...s, c]); }}
+            onRemove={(c) => setF((x) => ({ ...x, certifications: x.certifications.filter((y) => y !== c) }))} /></>}
           <div className="sm:col-span-2 space-y-3">
             <ErrorNote error={error} />
             <div className="flex gap-2">

@@ -5,6 +5,8 @@ Related knowledge makes a technology *easier to learn*; it is never treated as
 verified competency."""
 from __future__ import annotations
 
+import re
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -33,12 +35,47 @@ def _matches(text: str, needles: list[str]) -> bool:
     return any(n.lower() in t or t in n.lower() for n in needles if n)
 
 
+# everyday words for an interest, and the catalog words they mean
+INTEREST_WORDS = {
+    "web": ["frontend", "backend", "full stack", "html", "javascript", "react"],
+    "website": ["frontend", "html", "javascript"], "ui": ["frontend"], "frontend": ["frontend"],
+    "backend": ["backend", "rest apis"], "api": ["rest apis", "backend"], "server": ["backend", "linux"],
+    "ai": ["ai", "machine learning"], "ml": ["ai", "machine learning"], "machine": ["machine learning"],
+    "data": ["data", "sql", "pandas"], "database": ["sql", "postgresql", "mysql"], "analytics": ["data", "pandas"],
+    "cloud": ["cloud", "aws", "azure", "google cloud"], "devops": ["devops", "docker", "ci/cd"],
+    "testing": ["quality", "software testing"], "qa": ["quality", "software testing"],
+    "security": ["security", "cybersecurity"], "cyber": ["security", "cybersecurity"],
+}
+
+
+def _interest_terms(interests: list[str]) -> list[str]:
+    terms: list[str] = []
+    for raw in interests:
+        i = raw.lower().strip()
+        if not i:
+            continue
+        terms.append(i)
+        for word in re.findall(r"[a-z0-9/+#.]+", i):
+            terms.extend(INTEREST_WORDS.get(word, []))
+            if word.endswith("s") and word[:-1] in INTEREST_WORDS:  # "web apps", "apis"
+                terms.extend(INTEREST_WORDS[word[:-1]])
+    return list(dict.fromkeys(terms))
+
+
+def interest_match(texts: list[str], terms: list[str]) -> bool:
+    """True when any interest term appears as whole words in the texts ("AI" matches the AI category, never the
+    letters inside "Tailwind")."""
+    hay = " ".join(texts).lower()
+    return any(re.search(rf"(?<![a-z0-9]){re.escape(t)}(?![a-z0-9])", hay) for t in terms)
+
+
 def recommend(db: Session, user: User, limit: int = 5) -> dict:
     g = kg.graph(db)
     known = _known_technologies(db, user)
     m = mastery_map(db, user.id)
     techs = {t.id: t for t in db.scalars(select(Technology))}
     interests = list(user.interests or [])
+    terms = _interest_terms(interests)
     goal_text = user.career_goal or ""
     role_techs: dict[str, set[str]] = {}
     for rt in db.scalars(select(RoleTechnology)):
@@ -57,7 +94,7 @@ def recommend(db: Session, user: User, limit: int = 5) -> dict:
     for t in techs:
         if t in known:
             continue
-        if interests and (_matches(techs[t].name, interests) or _matches(techs[t].category, interests)):
+        if terms and interest_match([techs[t].name, techs[t].category or ""], terms):
             c = candidates.setdefault(t, {"components": {}, "reasons": [], "builds_on": []})
             c["components"]["interest"] = 0.3
             c["reasons"].append("Matches your stated interests")
@@ -72,7 +109,9 @@ def recommend(db: Session, user: User, limit: int = 5) -> dict:
     hidden_techs, hidden_roles = catalog_ai.hidden_ids(db, user)
     tech_recs = []
     for t, c in candidates.items():
-        if t in hidden_techs:
+        # personal: a technology is recommended only for an interest or the career goal; what you already know
+        # makes it easier (and scores higher) but is never on its own a reason to suggest it
+        if t in hidden_techs or not ({"interest", "career_goal"} & set(c["components"])):
             continue
         concept_ids = kg.concepts_for_technology(g, t)
         prereqs = set().union(*(kg.all_prereqs(g, cid) for cid in concept_ids)) - set(concept_ids) if concept_ids else set()
@@ -107,15 +146,18 @@ def recommend(db: Session, user: User, limit: int = 5) -> dict:
         if r in goal_roles:
             components["career_goal"] = 0.4
             reasons.insert(0, "Matches your career goal")
-        if interests and any(_matches(techs[t].name, interests) for t in req):
+        if terms and interest_match([r.name, *(f"{techs[t].name} {techs[t].category or ''}" for t in req if t in techs)], terms):
             components["interest"] = 0.2
-            reasons.append("Uses technologies you are interested in")
+            reasons.append("Matches your interests")
+        if not ({"interest", "career_goal"} & set(components)):
+            continue  # only roles that fit an interest or the career goal
         role_recs.append({"role_id": r.id, "name": r.name, "score": round(sum(components.values()), 3),
                           "components": components, "reasons": reasons, "technologies_known": have,
                           "technologies_to_learn": need})
     role_recs.sort(key=lambda r: (-r["score"], r["role_id"]))
     return {
         "basis": {"known_technologies": known, "interests": interests, "career_goal": goal_text,
+                  "needs_interests": not interests and not goal_roles,
                   "daily_learning_hours": daily,
                   "note": "Related knowledge makes learning easier; it is not verified competency."},
         "technologies": tech_recs[:limit],

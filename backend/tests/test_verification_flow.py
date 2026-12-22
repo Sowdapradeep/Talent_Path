@@ -52,14 +52,21 @@ GOOD = {
 }
 
 
+def reference_code(problem: dict) -> str:
+    """Exercism's own reference solution for an assessment problem (read from the saved test files)."""
+    from app.core import exercism
+    code = exercism.reference(problem["tech"], problem["slug"])
+    assert code, problem["id"]
+    return code
+
+
 def _pass_assessment(client, h):
     s = client.post("/api/assessments", json={"technology_id": "python"}, headers=h).json()
-    r1 = client.post(f"/api/assessments/{s['id']}/submit", json={"problem_id": "py.assess.inventory", "code": INVENTORY},
-                     headers=h).json()
-    assert r1["run"]["passed"] == r1["run"]["total"], r1
-    r2 = client.post(f"/api/assessments/{s['id']}/submit",
-                     json={"problem_id": "py.assess.nested-sum", "code": NESTED}, headers=h).json()
-    assert r2["run"]["passed"] == r2["run"]["total"], r2
+    assert len(s["problems"]) == 3, s
+    for p in s["problems"]:
+        r = client.post(f"/api/assessments/{s['id']}/submit", json={"problem_id": p["id"], "code": reference_code(p)},
+                        headers=h).json()
+        assert r["run"]["passed"] == r["run"]["total"], r
     fin = client.post(f"/api/assessments/{s['id']}/finish", headers=h).json()
     assert fin["viva_id"], "Assessment Agent must prepare the viva on assessment.finished"
     return fin
@@ -98,7 +105,8 @@ def _expert(db, viva_id):
         if cur["kind"] == "question" and planned.get("round") == "trace":
             return planned["expected"]
         rubric = cur.get("rubric") or planned["rubric"] or [["it"]]
-        return "I think " + ", ".join(group[0] for group in rubric)
+        # a full sentence: answers under four words are capped as too short to show understanding
+        return "I think it is about " + ", ".join(group[0] for group in rubric) + " in my code"
     return answer
 
 
@@ -189,12 +197,13 @@ def test_assessment_chatbot_turns_the_attempt_into_practice_with_a_reteach(clien
     s = client.post("/api/assessments", json={"technology_id": "python"}, headers=h).json()
     assert s["ai_assistance"] == "chatbot_recorded"
     doubt = "How do I keep a running count per item?"
+    first = s["problems"][0]
     out = client.post(f"/api/assessments/{s['id']}/help", headers=h,
-                      json={"problem_id": "py.assess.inventory", "message": doubt, "code": "stock = {}"}).json()
+                      json={"problem_id": first["id"], "message": doubt, "code": "stock = {}"}).json()
     assert out["reply"] and out["counted"] is False
     assert client.get(f"/api/assessments/{s['id']}", headers=h).json()["doubts"][0]["message"] == doubt
-    client.post(f"/api/assessments/{s['id']}/submit", headers=h, json={"problem_id": "py.assess.inventory", "code": INVENTORY})
-    client.post(f"/api/assessments/{s['id']}/submit", headers=h, json={"problem_id": "py.assess.nested-sum", "code": NESTED})
+    for p in s["problems"]:
+        client.post(f"/api/assessments/{s['id']}/submit", headers=h, json={"problem_id": p["id"], "code": reference_code(p)})
     fin = client.post(f"/api/assessments/{s['id']}/finish", headers=h).json()
     res = fin["result"]
     # perfect code, but the chatbot was used: no viva, no verification; the doubts are analysed and re-taught

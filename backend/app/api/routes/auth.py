@@ -15,7 +15,7 @@ from app.api.ratelimit import RateLimiter, client_ip, get_limiter
 from app.api.security import Unauthorized, create_token, hash_password, verify_password
 from app.config import settings
 from app.core import accounts, activity, emails, mailer, profiling
-from app.core.validation import EmployeeId, Interest, NewPassword, PersonName, Place, password_not_email, place
+from app.core.validation import Certification, EmployeeId, Interest, NamePart, Location, NewPassword, PersonName, Place, password_not_email, place
 from app.core.errors import Conflict, Forbidden, Invalid, NotFound
 from app.db.models import College, SkillClaim, User
 
@@ -52,6 +52,9 @@ class LoginIn(BaseModel):
 
 class ProfileIn(BaseModel):
     name: PersonName | None = None
+    first_name: NamePart | None = None  # first, middle and last are joined into the name shown everywhere
+    middle_name: NamePart | None = None
+    last_name: NamePart | None = None
     department: place(100) | None = None
     year_of_study: int | None = Field(default=None, ge=1, le=6)
     interests: list[Interest] | None = Field(default=None, max_length=20)
@@ -63,9 +66,9 @@ class ProfileIn(BaseModel):
     current_project: Place | None = None
     project_start_date: date | None = None
     project_end_date: date | None = None
-    permanent_location: Place | None = None
-    current_location: Place | None = None
-    certifications: list[Interest] | None = Field(default=None, max_length=30)
+    permanent_location: Location | None = None
+    current_location: Location | None = None
+    certifications: list[Certification] | None = Field(default=None, max_length=30)
 
 
 class ClaimIn(BaseModel):
@@ -236,8 +239,8 @@ def update_profile(body: ProfileIn, user: User = Depends(current_user), db: Sess
     data = body.model_dump(exclude_none=True)
     associate_only = {"experience_years", "skill_cluster", "bench_days", "current_project", "project_start_date",
                       "project_end_date"}
-    if user.role != "associate" and associate_only & set(data):
-        raise Invalid("Employee fields are only for associates")
+    if user.role not in {"associate", "manager"} and associate_only & set(data):
+        raise Invalid("Employee fields are only for associates and managers")
     if {"current_project", "project_start_date", "project_end_date", "bench_days"} & data.keys():
         raise Forbidden("Project assignments and bench time are managed by your organization")
     from app.db.models import Passport
@@ -249,17 +252,24 @@ def update_profile(body: ProfileIn, user: User = Depends(current_user), db: Sess
     sessions.audit(db, user, "Updated personal details")
     if user.role in {"manager","associate"} and "department" in data:
         raise Forbidden("Your department is managed by your organization")
+    if user.role == "admin" and {"interests", "career_goal", "certifications", "daily_learning_hours"} & data.keys():
+        raise Invalid("Learning details are not used for administrator accounts")
     if user.role != "student" and "year_of_study" in data:
         raise Invalid("Year of study is only available to students")
     if passport and {"year_of_study", "department", "name"} & data.keys():
         passport.sections = {k:v for k,v in passport.sections.items() if k != "Education review"}
+    parts = [data.pop(k, None) for k in ("first_name", "middle_name", "last_name")]
+    if any(p is not None for p in parts):
+        if not parts[0]:
+            raise Invalid("Enter your first name (at least 2 letters)")
+        data["name"] = " ".join(p for p in parts if p)
     if "name" in data:
         data["name"] = " ".join(data["name"].split())
         if len(data["name"]) < 2:
             raise Invalid("Enter your name")
     for key in ("interests", "certifications"):
         if key in data:  # trimmed, no empty or repeated entries
-            data[key] = list(dict.fromkeys(x.strip()[:80] for x in data[key] if x.strip()))
+            data[key] = list(dict.fromkeys(x.strip()[:160] for x in data[key] if x.strip()))
     for k, v in data.items():
         setattr(user, k, v)
     db.commit()

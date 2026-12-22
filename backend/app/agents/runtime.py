@@ -29,7 +29,7 @@ log = logging.getLogger(__name__)
 
 NOTIFY_TOPICS = {"diagnostic.ready", "roadmap.created", "roadmap.modified", "exercise.generated", "mentor.escalated",
                  "viva.ready", "competency.verified", "competency.not_met", "recommendations.ready",
-                 "candidates.ranked", "chat.message"}
+                 "candidates.ranked", "chat.message", "query.new", "query.reply"}
 
 
 class AgentRuntime:

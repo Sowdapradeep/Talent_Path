@@ -15,9 +15,24 @@ def test_no_evidence_is_unknown():
     assert mastery.compute([], "python.dicts").state == "unknown"
 
 
-def test_correct_diagnostic_answer_is_mastered_and_traceable():
+def test_one_correct_answer_is_never_mastered_but_is_traceable():
     v = mastery.compute([_ev("diagnostic", 1.0, 1)], "python.dicts")
-    assert v.state == "mastered" and v.evidence_ids == [1]
+    assert v.state == "partial" and v.evidence_ids == [1]
+
+
+def test_inferred_answers_and_hints_never_prove_mastery():
+    v = mastery.compute([_ev("diagnostic", 1.0, 1)] + [_ev("diagnostic_inferred", 1.0, i) for i in range(2, 8)],
+                        "python.dicts")
+    assert v.score == 1.0 and v.state == "partial"
+
+
+def test_mastery_needs_several_direct_observations():
+    two = [_ev("diagnostic", 1.0, 1), _ev("assessment", 1.0, 2)]
+    assert mastery.compute(two, "python.dicts").state == "partial"
+    three = two + [_ev("topic_check", 1.0, 3)]
+    assert mastery.compute(three, "python.dicts").state == "mastered"
+    light = [_ev("code_run", 1.0, i) for i in range(1, 4)]  # three passing runs weigh too little
+    assert mastery.compute(light, "python.dicts").state == "partial"
 
 
 def test_recent_failures_outweigh_old_success():

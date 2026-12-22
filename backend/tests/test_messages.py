@@ -101,3 +101,57 @@ def test_message_email_names_the_role_never_the_person():
     assert subject == "TalentPath: Week 3" and "from your mentor" in text and "https://x/messages" in text
     _, admin_text = emails.message("admin", "Maintenance", "Down on Sunday.", "https://x/messages")
     assert "the TalentPath administrators" in admin_text
+
+
+def _make_admin(db):
+    from app.api.security import hash_password
+    from app.seed import DEMO_PASSWORD
+    u = User(email="followadmin@demo.talentpath.dev", name="Admin Person", password_hash=hash_password(DEMO_PASSWORD), role="admin")
+    db.add(u)
+    db.commit()
+    return u
+
+
+def test_an_administrator_follows_up_managers_first_and_can_switch_to_others(client, db, as_user):
+    _make_admin(db)
+    manager = _user(db, "manager@demo.talentpath.dev")
+    h = as_user("followadmin@demo.talentpath.dev")
+    # signing in the test admin does not touch the manager; make the manager inactive for 10 days
+    from app.db.models import UserActivity
+    row = db.get(UserActivity, manager.id)
+    if row is None:
+        row = UserActivity(user_id=manager.id)
+        db.add(row)
+    row.last_login_at = utcnow() - timedelta(days=10)
+    db.commit()
+
+    default = client.get("/api/messages/follow-up", headers=h).json()
+    assert default and {r["user"]["role"] for r in default} == {"manager"}
+    mine = next(r for r in default if r["user"]["id"] == manager.id)
+    assert any(x["code"] == "lead_inactive" and "10 days" in x["text"] for x in mine["reasons"])
+    learners = client.get("/api/messages/follow-up?scope=learners", headers=h)
+    assert learners.status_code == 200 and {r["user"]["role"] for r in learners.json()} <= {"student", "associate"}
+    assert client.get("/api/messages/follow-up?scope=mentors", headers=h).status_code == 200
+    assert client.get("/api/messages/follow-up?scope=everyone", headers=h).status_code == 422
+
+    sent = client.post(f"/api/messages/follow-up/{manager.id}/nudge", headers=h)
+    assert sent.status_code == 201, sent.text
+    box = client.get("/api/messages/inbox", headers=as_user("manager@demo.talentpath.dev")).json()
+    assert box[0]["subject"] == "Your team on TalentPath" and "signed in" in box[0]["body"]
+
+
+def test_a_new_query_rings_the_admin_bell_and_a_reply_rings_the_asker(client, db, as_user):
+    _make_admin(db)
+    s = as_user(STUDENT)
+    q = client.post("/api/queries", json={"subject": "Roadmap empty", "body": "Nothing shows.", "category": "learning"}, headers=s)
+    assert q.status_code == 201, q.text
+    a = as_user("followadmin@demo.talentpath.dev")
+    notes = client.get("/api/notifications?latest=true", headers=a).json()
+    new = [n for n in notes if n["topic"] == "query.new"]
+    assert new and new[-1]["payload"]["subject"] == "Roadmap empty" and not new[-1]["read"]
+    assert client.post("/api/notifications/read", headers=a).status_code == 200
+    assert all(n["read"] for n in client.get("/api/notifications?latest=true", headers=a).json())
+
+    client.post(f"/api/queries/{q.json()['id']}/messages", json={"body": "Fixed now."}, headers=a)
+    mine = client.get("/api/notifications?latest=true", headers=s).json()
+    assert any(n["topic"] == "query.reply" and n["payload"]["from_role"] == "admin" and not n["read"] for n in mine)

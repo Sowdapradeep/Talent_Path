@@ -129,24 +129,45 @@ test("student: proctored assessment and viva can be ended early", async ({ page 
   await expect(page.getByText("Welcome,")).toBeVisible();
   await page.goto("/assessment");
   await page.getByTestId("start-python").click();
+  // instructions and a simple system check come first; the test starts only after agreeing
+  await expect(page.getByTestId("assessment-instructions")).toContainText("Leaving a second time ends the assessment");
+  await expect(page.getByTestId("system-check")).toContainText("Full screen available");
+  await expect(page.getByTestId("proctored")).toHaveCount(0);
+  await expect(page.getByTestId("begin-assessment")).toBeDisabled();
+  await page.getByTestId("agree-instructions").check();
+  await page.getByTestId("begin-assessment").click();
   const shell = page.getByTestId("proctored");
   await expect(shell).toBeVisible();
   await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
   // each problem reads as a question: the task, how input and output work, and a worked example
   await expect(page.getByRole("heading", { name: "Problem description" }).first()).toBeVisible();
   const spec = page.getByTestId("problem-spec").first();
-  for (const part of ["Input format", "Output format", "Explanation", "Constraints", "Edge cases", "Follow-up"]) await expect(spec).toContainText(part);
+  for (const part of ["Input format", "Output format", "Explanation"]) await expect(spec).toContainText(part);
+  // three problems from Exercism, easy to hard, with the source and licence shown
+  for (const [i, level] of ["Easy", "Medium", "Hard"].entries()) await expect(page.getByTestId(`problem-tab-${i + 1}`)).toContainText(level);
+  await expect(page.getByTestId("problem-source")).toContainText("Exercism");
 
   // paste into the editor is blocked and recorded
   await page.locator(".monaco-editor").first().click();
   await page.keyboard.press("Control+V");
   await expect(page.getByText("Pasting is disabled during this test")).toBeVisible();
-  await expect(shell).toContainText("1 integrity event recorded");
+  // a blocked paste is recorded but is not leaving the test
+  await expect(page.getByTestId("leave-count")).toHaveText("Left the test 0 of 2 times");
 
   // Run checks the examples only and saves nothing; Submit runs the hidden tests too
   await page.getByTestId("assessment-run").first().click();
   await expect(page.getByTestId("assessment-run-output").first()).toContainText(/examples? passed|did not compile|Time limit/, { timeout: 20_000 });
   await expect(page.getByTestId("assessment-run-output").first()).toContainText("Expected");
+  // the learner can add their own input: Run shows what the program prints for it, unchecked
+  await page.getByRole("tab", { name: "Testcase" }).click();
+  await page.getByTestId("add-case").click();
+  // an own case is written like the examples (name = value); change the value to something new
+  const sample = await page.getByTestId("case-input").inputValue();
+  const [name, value] = [sample.split(" = ")[0], sample.split(" = ").slice(1).join(" = ")];
+  await page.getByTestId("case-input").fill(`${name} = ${value.startsWith('"') ? '"my own input"' : "7"}`);
+  await expect(page.getByText("Your own input: Run shows what your program prints")).toBeVisible();
+  await page.getByTestId("assessment-run").first().click();
+  await expect(page.getByTestId("assessment-run-output").first()).toContainText("Input (your own)", { timeout: 20_000 });
   await page.getByTestId("assessment-submit").first().click();
   await expect(page.getByText(/tests \(incl. hidden\)/).first()).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId("assessment-submit-output").first()).toContainText("Hidden tests");
@@ -154,7 +175,7 @@ test("student: proctored assessment and viva can be ended early", async ({ page 
   await page.getByTestId("confirm-finish").click();
 
   await expect(page.getByText("AI technical viva")).toBeVisible();
-  await expect(page.getByTestId("proctored")).toContainText("1 integrity event recorded"); // carried over from the assessment
+  await expect(page.getByTestId("leave-count")).toHaveText("Never left the test"); // the paste was not a leave
   await expect(page.getByTestId("viva-progress")).toContainText(/Question 1 of 15 · Round 1 of 6/);
   await page.getByTestId("end-viva").click();
   await page.getByTestId("confirm-end-viva").click();
@@ -168,6 +189,41 @@ test("student: proctored assessment and viva can be ended early", async ({ page 
   while (await page.getByTestId("reteach-next").count()) await page.getByTestId("reteach-next").click();
   await page.getByTestId("reteach-retake").click();
   await expect(page.getByTestId("viva-progress")).toContainText("Question 1 of 15");
+});
+
+test("student: a stack assessment is three projects that build an app until the tests pass", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByTestId("demo-student").click();
+  await expect(page.getByText("Welcome,")).toBeVisible();
+  await page.goto("/assessment");
+  await page.getByTestId("start-sql").click();
+  await page.getByTestId("agree-instructions").check();
+  await page.getByTestId("begin-assessment").click();
+  await expect(page.getByTestId("proctored")).toBeVisible();
+  for (const [i, level] of ["Easy", "Medium", "Hard"].entries()) await expect(page.getByTestId(`problem-tab-${i + 1}`)).toContainText(level);
+  await expect(page.getByTestId("problem-source")).toContainText("Project written by TalentPath");
+  // the project's files are tabs of the editor; the visible tests are listed with their steps
+  await expect(page.getByRole("tab", { name: "schema.sql" })).toBeVisible();
+  await page.getByRole("tab", { name: "queries.sql" }).click();
+  await expect(page.getByRole("tab", { name: "queries.sql" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByTestId("project-tests")).toContainText("Test 1:");
+  await expect(page.getByTestId("project-tests")).toContainText("hidden tests check the remaining rules");
+  // the starter files don't pass yet: Run says which test fails and why
+  await page.getByTestId("assessment-run").click();
+  await expect(page.getByTestId("assessment-run-output")).toContainText("Expected", { timeout: 20_000 });
+  await page.getByTestId("assessment-submit").click();
+  await expect(page.getByText(/tests \(incl. hidden\)/).first()).toBeVisible({ timeout: 20_000 });
+  await page.getByTestId("finish-assessment").click();
+  await page.getByTestId("confirm-finish").click();
+  // the viva asks about the project that was written, and is answered by voice only
+  await expect(page.getByText("AI technical viva")).toBeVisible();
+  await expect(page.getByTestId("viva-answer")).toBeVisible();
+  await expect(page.getByRole("textbox", { name: /your answer/i })).toHaveCount(0);
+  await expect(page.getByTestId("viva-mic").or(page.getByTestId("viva-voice-unsupported"))).toBeVisible();
+  await page.getByTestId("end-viva").click();
+  await page.getByTestId("confirm-end-viva").click();
+  await expect(page.getByText("Competency verification")).toBeVisible();
+  await expect(page.getByTestId("proctored")).toHaveCount(0);
 });
 
 test("student: two goals run side by side, each with its own roadmap", async ({ page }) => {
@@ -191,6 +247,37 @@ test("student: two goals run side by side, each with its own roadmap", async ({ 
   await page.goto("/studio");
   await expect(page.getByText(/Technology stacks · [2-9]/)).toBeVisible();
   await expect(page.getByText(/Career roles · \d/)).toBeVisible();
+});
+
+test("student: leaving the proctored assessment twice ends it, and it does not count", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByTestId("demo-student").click();
+  await expect(page.getByText("Welcome,")).toBeVisible();
+  await page.goto("/assessment");
+  await page.getByTestId("start-javascript").click();
+  await page.getByTestId("agree-instructions").check();
+  await page.getByTestId("begin-assessment").click();
+  await expect(page.getByTestId("proctored")).toBeVisible();
+  await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
+  await expect(page.getByTestId("leave-count")).toHaveText("Left the test 0 of 2 times");
+
+  // leaving full screen is one leave, however many signals the browser sends
+  await page.evaluate(() => document.exitFullscreen());
+  await expect(page.getByTestId("leave-count")).toHaveText("Left the test 1 of 2 times");
+  await expect(page.getByTestId("proctor-warning")).toContainText("If you leave once more, the assessment ends");
+  await page.getByTestId("enter-fullscreen").click();
+  await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
+  await expect(page.getByTestId("leave-count")).toHaveText("Left the test 1 of 2 times");
+
+  // the second leave ends the attempt
+  await page.evaluate(() => document.exitFullscreen());
+  await expect(page.getByTestId("assessment-ended")).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Assessment ended/ })).toBeVisible();
+  await expect(page.getByTestId("proctored")).toHaveCount(0);
+  await expect(page.getByTestId("retake-assessment")).toBeVisible();
+  // a retake shows the instructions again before starting
+  await page.getByTestId("retake-assessment").click();
+  await expect(page.getByTestId("assessment-instructions")).toBeVisible();
 });
 
 test("student: asking the chatbot in a topic check makes it practice, with an analysis and a re-teach", async ({ page }) => {
@@ -315,6 +402,11 @@ test("a learner raises a query and sees it waiting for a reply", async ({ page }
   await page.getByTestId("query-reply").fill("It is still empty today.");
   await page.getByTestId("send-reply").click();
   await expect(page.getByText("It is still empty today.")).toBeVisible();
+  // marking it resolved goes back to the list, on the Resolved tab, where the query now is
+  await page.getByTestId("mark-resolved").click();
+  await expect(page).toHaveURL(/\/queries\?status=resolved$/);
+  await expect(page.getByRole("tab", { name: "Resolved" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("link", { name: /Cannot see my roadmap/ }).first()).toBeVisible();
 });
 
 test("manager chooses the role, invites an associate and a mentor for a new college", async ({ page }) => {
@@ -445,6 +537,29 @@ test("student: new to a stack skips the diagnostic and gets a roadmap from the b
   await page.getByTestId("know-it-no").click();
   await expect(page).toHaveURL(/\/roadmap/);
   await expect(page.getByRole("heading", { name: "Diagnostic assessment" })).toHaveCount(0);
+});
+
+test("roadmap: plan tips pop up once, hide, and come back from the Plan tips button", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByTestId("demo-associate").click(); // an associate has bench days, so the plan gets a fit note
+  await expect(page.getByText("Welcome,")).toBeVisible();
+  await page.goto("/start?tab=technology");
+  await page.getByRole("button", { name: "Choose Angular" }).click();
+  await page.getByRole("button", { name: /Start with 1/ }).click();
+  const known = page.getByTestId("know-it-no");
+  if (await known.isVisible().catch(() => false)) await known.click();
+  await expect(page).toHaveURL(/\/roadmap/);
+  await page.getByRole("tab", { name: /Angular/ }).click();
+  const popup = page.getByTestId("plan-tips-popup");
+  await expect(popup).toContainText("bench days");
+  await popup.getByRole("button", { name: "Hide plan tips" }).click();
+  await expect(popup).toHaveCount(0);
+  await page.reload();
+  await page.getByRole("tab", { name: /Angular/ }).click();
+  await expect(page.getByTestId("plan-tips")).toBeVisible();
+  await expect(popup).toHaveCount(0); // stays hidden after a reload
+  await page.getByTestId("plan-tips").click();
+  await expect(popup).toContainText("bench days");
 });
 
 test("student: Create with AI matches a listed stack instead of creating it twice", async ({ page }) => {

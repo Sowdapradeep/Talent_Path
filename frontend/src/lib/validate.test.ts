@@ -32,6 +32,17 @@ describe("place", () => {
   });
 });
 
+describe("location", () => {
+  it("refuses @ and other symbols, even beside words", () => {
+    for (const bad of ["@", "Chennai@home", "Madurai $", "Coimbatore 100%"]) expect(v.location(bad)).toMatch(/location may use/);
+  });
+  it("keeps real addresses with numbers and address punctuation", () => {
+    expect(v.location("No. 12/4, Anna Nagar (West), Chennai - 600040 #3")).toBeNull();
+    expect(v.location("")).toBeNull();
+    expect(v.location("1234")).toMatch(/Use words/);
+  });
+});
+
 describe("required", () => {
   it("does not count spaces and checks the minimum after trimming", () => {
     expect(v.required("   ", 1, "Message")).toBe("Message can't be empty");

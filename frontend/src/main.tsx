@@ -39,7 +39,7 @@ const RoadmapPage = lazyPage(() => import("@/pages/RoadmapPage"));
 const StudioPage = lazyPage(() => import("@/features/studio/StudioPage"));
 const StudioLauncher = lazyPage(() => import("@/features/studio/StudioLauncher"));
 const ActivityPage = lazyPage(() => import("@/pages/ActivityPage"));
-const AssessmentPage = lazyPage(() => import("@/pages/AssessmentPage"));
+const AssessmentPage = lazyPage(() => import("@/features/assessment/AssessmentPage"));
 const VivaPage = lazyPage(() => import("@/features/viva/VivaPage"));
 const ProfilePage = lazyPage(() => import("@/pages/ProfilePage"));
 const CollegePage = lazyPage(() => import("@/pages/CollegePage"));
@@ -183,7 +183,9 @@ createRoot(document.getElementById("root")!).render(
     <AuthProvider>
       <ToastProvider>
         <Splash>
-          <BrowserRouter>
+          {/* No React transitions: a page whose code is still downloading shows its loading skeleton at once,
+              instead of the previous page staying on screen with no sign that anything is happening. */}
+          <BrowserRouter useTransitions={false}>
             <Routes>
               <Route path="/login" element={<LoginPage />} />
               <Route path="/invite/:token" element={s(<InvitePage />)} />

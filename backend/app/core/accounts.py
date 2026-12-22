@@ -315,7 +315,7 @@ def _apply_role(db: Session, u: User, role: str, college_id: int | None, grants:
     record = db.get(Passport, u.id)
     if record and (role != u.role or college_id != u.college_id):
         record.sections = {k:v for k,v in record.sections.items() if k not in {
-            "Education", "Education review", "Career", "Allocation", "Assignment", "Employment", "Leadership", "Teaching"}}
+            "Education", "Education review", "Career", "Internship", "Allocation", "Assignment", "Employment", "Leadership", "Teaching"}}
         record.registration = None
         if role not in ("manager","associate"):
             record.employee = None

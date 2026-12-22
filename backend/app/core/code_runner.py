@@ -34,6 +34,7 @@ class TestOutcome:
     expected: str | None
     actual: str | None
     error: str | None = None
+    printed: str | None = None  # what the code printed while running this test (function-call problems)
 
 
 @dataclass
@@ -51,7 +52,7 @@ class RunResult:
         d = asdict(self)
         for t in d["tests"]:
             if t["hidden"]:
-                t["input"] = t["expected"] = t["actual"] = None
+                t["input"] = t["expected"] = t["actual"] = t["printed"] = None
         return d
 
 
@@ -197,7 +198,8 @@ def run_tests(runner: CodeRunner, problem: dict, code: str, include_hidden: bool
         out, err, code_rc, timed_out = runner.run(problem["language"], code, t["input"])
         if i == 0:
             first_stdout = out
-        passed = (not timed_out) and code_rc == 0 and _norm(out) == _norm(t["output"])
+        expected = t.get("output")  # None for the learner's own input: it only has to run
+        passed = (not timed_out) and code_rc == 0 and (expected is None or _norm(out) == _norm(expected))
         e = None
         if timed_out:
             e, status = "Time limit exceeded", "timeout"
@@ -211,6 +213,6 @@ def run_tests(runner: CodeRunner, problem: dict, code: str, include_hidden: bool
             status = "wrong_answer"
         if e and not first_error:
             first_error = err.strip()[-1500:] if err else e
-        outcomes.append(TestOutcome(i, passed, bool(t.get("hidden")), t["input"], t["output"], _norm(out), e))
+        outcomes.append(TestOutcome(i, passed, bool(t.get("hidden")), t["input"], expected, _norm(out), e))
     return RunResult(status=status, passed=sum(o.passed for o in outcomes), total=len(outcomes),
                      tests=outcomes, stdout=first_stdout[-4000:], error=first_error, error_type=error_type)

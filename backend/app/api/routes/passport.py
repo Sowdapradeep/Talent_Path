@@ -21,8 +21,8 @@ from app.api.deps import current_user, get_db, get_llm
 from app.api.security import hash_password, verify_password, decode_token
 from app.api.ratelimit import get_limiter
 from app.config import settings
-from app.core import passport, sessions, mailer, accounts
-from app.core.errors import Conflict, Invalid, NotFound
+from app.core import passport, sessions, mailer, accounts, validation
+from app.core.errors import Conflict, Forbidden, Invalid, NotFound
 from app.core.validation import NewPassword
 from app.db.models import ProfileEvent, ProfileFile, SkillCertificate, User, utcnow
 
@@ -66,6 +66,12 @@ def summary(db: Session = DB, user: User = ME, llm=Depends(get_llm), limiter=Dep
     return {"text": f"Verified skills — {strengths}. {next_step}.", "source": "Learning record summary"}
 
 
+@router.get("/countries")
+def countries(user: User = ME):
+    """Countries for the Country search and the mobile number's country code."""
+    return passport.COUNTRIES
+
+
 @router.get("/documents")
 def files(db: Session = DB, user: User = ME):
     return [{"id": f.id, "name": f.name, "kind": f.kind} for f in db.scalars(
@@ -74,6 +80,8 @@ def files(db: Session = DB, user: User = ME):
 
 def store_document(db: Session, user: User, kind: str, file: UploadFile) -> ProfileFile:
     """Check an uploaded document and keep it in the user's private documents."""
+    if user.role == "admin":
+        raise Forbidden("Administrator accounts do not keep documents")
     if kind not in {"Resume", "Certificate", "Project"} or len(files(db, user)) >= 30:
         raise Invalid("Choose a valid document type and keep up to 30 files")
     raw = file.file.read(5242881)
@@ -115,8 +123,14 @@ def upload(kind: str, file: UploadFile, db: Session = DB, user: User = ME):
 
 @router.post("/certificates")
 def add_certificate(file: UploadFile, certificate: str = Form(...), issuer: str = Form(...),
-                    issue_date: str = Form(...), db: Session = DB, user: User = ME):
-    """Upload a certificate and add it to the profile's Credentials in one step."""
+                    issue_date: str = Form(""), db: Session = DB, user: User = ME):
+    """Upload a certificate (name, provider, file) and add it to the profile's Credentials and Certifications."""
+    try:
+        certificate, issuer = validation.certificate_text(certificate), validation.certificate_text(issuer)
+    except ValueError as e:
+        raise Invalid(str(e)) from None
+    if len(certificate) < 2 or len(issuer) < 2 or len(certificate) > 80 or len(issuer) > 80:
+        raise Invalid("Enter the certificate name and the provider (2 to 80 characters each)")
     schema = passport.spec(user.role)["Credentials"]
     row = passport.clean(schema, {"Certificate": certificate, "Issuer": issuer, "Issue date": issue_date})
     doc = store_document(db, user, "Certificate", file)
@@ -125,7 +139,11 @@ def add_certificate(file: UploadFile, certificate: str = Form(...), issuer: str 
     if len(rows) > 30:
         raise Invalid("Keep up to 30 credentials")
     passport.save(db, user, user, "Credentials", rows, record.revision or 0)
-    return {"id": doc.id, "name": doc.name, "kind": doc.kind}
+    entry = certificate + validation.CERT_SEPARATOR + issuer
+    if entry.casefold() not in {c.casefold() for c in (user.certifications or [])}:
+        user.certifications = [*(user.certifications or []), entry][-30:]
+    db.flush()
+    return {"id": doc.id, "name": doc.name, "kind": doc.kind, "certification": entry}
 
 
 def owned_file(db, user, fid):
@@ -169,8 +187,9 @@ def delete(fid: int, db: Session = DB, user: User = ME):
 def security(request: Request, db: Session = DB, user: User = ME):
     record = passport.get_record(db, user)
     sid = decode_token(request.headers["authorization"].split(" ",1)[1]).get("sid")
-    events = list(db.scalars(select(ProfileEvent).where(ProfileEvent.user_id == user.id).order_by(ProfileEvent.id.desc()).limit(50)))
-    active = db.scalars(select(ProfileEvent).where(ProfileEvent.user_id == user.id, ProfileEvent.expires > utcnow()))
+    admin = user.role == "admin"  # active sessions and sign-in history are shown to administrators only
+    events = list(db.scalars(select(ProfileEvent).where(ProfileEvent.user_id == user.id).order_by(ProfileEvent.id.desc()).limit(50))) if admin else []
+    active = db.scalars(select(ProfileEvent).where(ProfileEvent.user_id == user.id, ProfileEvent.expires > utcnow())) if admin else []
     return {"remaining_codes": len(record.sections.get("_recovery", [])), "factor": bool(record.secret), "email": settings.email_enabled,
             "sms": bool(os.getenv("TALENTPATH_SMS_WEBHOOK","").startswith("https://")),
             "phone_verified": bool(record.verified_phone and record.verified_phone == record.sections.get("Introduction",[{}])[0].get("Mobile number")),

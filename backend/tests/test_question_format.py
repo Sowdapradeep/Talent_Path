@@ -81,7 +81,8 @@ def test_a_failing_question_is_never_served_in_assessment_mode(monkeypatch):
         return out
     monkeypatch.setattr(catalog, "problems", problems)
 
-    assert "py.assess.inventory" not in {p["id"] for p in assessment.assessment_problems("python")}
+    # Assessments now use Exercism problems; a failing one is excluded by
+    # test_exercism.py::test_a_problem_whose_reference_solution_fails_is_never_used.
     assert "py.diag.even-sum" not in {p["id"] for p in assessment.diagnostic_problems("python")}
     tasks = topic_check._code_tasks(["python.lists", "python.basics", "python.loops"], set(), 50)
     assert assessment.CODE_PREFIX + "py.max-of-list" not in tasks

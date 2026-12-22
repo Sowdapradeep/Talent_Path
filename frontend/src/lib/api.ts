@@ -41,27 +41,43 @@ export const tokenStore = {
   clear: () => localStorage.removeItem(TOKEN_KEY),
 };
 
-export async function api<T = unknown>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
-  const headers = new Headers(init.headers);
-  const token = tokenStore.get();
-  if (token) headers.set("Authorization", `Bearer ${token}`);
-  let body = init.body;
-  if (init.json !== undefined) {
+export type ApiInit = RequestInit & { json?: unknown };
+
+/** True for the error fetch raises when its AbortSignal fires: a cancelled request, not a failure to show. */
+export function isAbortError(error: unknown): boolean {
+  return error instanceof DOMException && error.name === "AbortError";
+}
+
+/**
+ * Calls the TalentPath API with the current session token and returns the parsed JSON body.
+ *
+ * A 401 ends the session only if the request was sent with the token that is still current: a late answer to a
+ * request from an earlier session (signed out, another account, a tester switching views) must not sign out the
+ * person who is signed in now. Several 401s for the same session sign out once, because the first one clears the
+ * token and the rest no longer match it.
+ */
+export async function api<T = unknown>(path: string, init: ApiInit = {}): Promise<T> {
+  const { json, ...request } = init;
+  const headers = new Headers(request.headers);
+  const requestToken = tokenStore.get();
+  if (requestToken) headers.set("Authorization", `Bearer ${requestToken}`);
+  let body = request.body;
+  if (json !== undefined) {
     headers.set("Content-Type", "application/json");
-    body = JSON.stringify(init.json);
+    body = JSON.stringify(json);
   }
-  const res = await fetch(path, { ...init, headers, body });
+  const res = await fetch(path, { ...request, headers, body });
   if (!res.ok) {
     let code = "error";
     let message = res.statusText;
     try {
-      const data = await res.json();
+      const data = (await res.json()) as { error?: string; message?: string };
       code = data.error ?? code;
       message = data.message ?? message;
     } catch {
       /* not JSON */
     }
-    if (res.status === 401 && token) {
+    if (res.status === 401 && requestToken && tokenStore.get() === requestToken) {
       tokenStore.clear();
       testerTokenStore.clear();
       window.dispatchEvent(new Event(UNAUTHORIZED_EVENT)); // AuthProvider signs the user out

@@ -29,6 +29,9 @@ const TOPIC_TEXT: Record<string, (p: Record<string, unknown>) => string> = {
   "candidates.ranked": () => "Role and Gap Analysis Agent ranked candidates for your project",
   "recommendations.ready": () => "New recommendations are ready",
   "chat.message": (p) => `New message from ${String(p.from_name ?? "someone")}`,
+  "query.new": (p) => `New query from a ${String(p.from_role ?? "user")}: ${String(p.subject ?? "")}`,
+  "query.reply": (p) => p.from_role === "admin" ? `The TalentPath team replied: ${String(p.subject ?? "")}`
+    : `New message on a query: ${String(p.subject ?? "")}`,
 };
 
 export function describeEvent(topic: string, payload: Record<string, unknown> = {}): string {

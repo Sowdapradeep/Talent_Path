@@ -35,7 +35,7 @@ def session_out(db: Session, s: AssessmentSession) -> dict:
     return {"id": s.id, "technology_id": s.technology_id, "status": s.status, "mode": "assessment",
             "ai_assistance": "chatbot_recorded", "doubts": help_review.doubts(s),
             "problems": [{**catalog.public_problem(p), "spec": question_format.spec(p)}
-                         for p in (catalog.problem(pid) for pid in s.state["problems"])],
+                         for p in (core.session_problem(s, pid) for pid in s.state["problems"])],
             "submissions": {pid: {"id": x.id, "passed": x.passed, "total": x.total, "score": x.result["score"]}
                             for pid, x in subs.items()},
             "result": s.result or None, "viva_id": v.id if v else None,
@@ -47,9 +47,11 @@ class StartIn(BaseModel):
 
 
 @router.post("/assessments", status_code=201)
-def start(body: StartIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+def start(body: StartIn, user: User = Depends(current_user), db: Session = Depends(get_db),
+          runner: CodeRunner = Depends(get_runner)):
+    """Starts an attempt with three problems fetched from Exercism and verified first (may take a few seconds)."""
     access.require(user, "learn.assessment")
-    s = core.start_independent(db, user, body.technology_id)
+    s = core.start_independent(db, user, body.technology_id, runner)
     db.flush()
     return session_out(db, s)
 
@@ -76,11 +78,16 @@ def submit(sid: int, body: SubmitIn, user: User = Depends(current_user), db: Ses
     return core.submit_independent(db, user, _session(db, user, sid), body.problem_id, body.code, runner)
 
 
+class RunIn(SubmitIn):
+    # the learner's own test cases; omitted: the problem's examples
+    inputs: list[str] | None = Field(default=None, max_length=core.MAX_CUSTOM_INPUTS)
+
+
 @router.post("/assessments/{sid}/run")
-def run(sid: int, body: SubmitIn, user: User = Depends(current_user), db: Session = Depends(get_db),
+def run(sid: int, body: RunIn, user: User = Depends(current_user), db: Session = Depends(get_db),
         runner: CodeRunner = Depends(get_runner)):
-    """Run against the visible examples only; nothing is saved."""
-    return core.run_independent(user, _session(db, user, sid), body.problem_id, body.code, runner)
+    """Run against the visible examples (or the learner's own inputs) only; nothing is saved."""
+    return core.run_independent(user, _session(db, user, sid), body.problem_id, body.code, runner, body.inputs)
 
 
 class HelpIn(BaseModel):

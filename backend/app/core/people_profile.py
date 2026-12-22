@@ -44,6 +44,8 @@ def profile(db: Session, viewer: User, target: User) -> dict:
         "permanent_location": target.permanent_location, "career_goal": target.career_goal,
         "interests": target.interests or None, "certifications": target.certifications or None,
     }.items() if v not in (None, "", [])}
+    if target.role == "admin":  # administrators do not learn: only where they are
+        about = {k: v for k, v in about.items() if k in {"current_location", "permanent_location", "employee_id"}}
     out = {
         "person": accounts.person_out(db, target) | {"role_title": ROLE_TITLES.get(target.role, target.role),
                                                     "college": college.name if college else None,

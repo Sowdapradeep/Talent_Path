@@ -1,12 +1,12 @@
-import { useEffect, useMemo, useState } from "react";
-import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   ArrowLeft, Award, FlaskConical, BookOpenText, Inbox, Send, UserRoundSearch, Bot, BriefcaseBusiness, ClipboardCheck, House, Layers, MessageCircleQuestion, Route, WandSparkles, Bell, BookOpen, Briefcase, Building2, ChevronsLeft, ChevronsRight, GraduationCap, LifeBuoy, LogOut, Mail, Menu, Moon, Search, Sun, Target, UserPlus, Users, X, type LucideIcon,
 } from "lucide-react";
 import { SearchPalette, type SearchTarget } from "@/components/SearchPalette";
 import { ReportIssue } from "@/components/testing/ReportIssue";
 import { BackToTester } from "@/components/testing/TesterBar";
-import { tokenStore, type User } from "@/lib/api";
+import { api, tokenStore, type User } from "@/lib/api";
 import { useApi, useAuth } from "@/lib/auth";
 import { useTheme, type ThemeChoice } from "@/lib/theme";
 import { agentName, describeEvent } from "@/lib/topics";
@@ -16,7 +16,9 @@ import type { Goal } from "@/types/learning";
 
 interface Notice { id: string; topic: string; payload: Record<string, unknown>; source: string; read?: boolean }
 
-/** Agent notifications over the WebSocket; reconnects with backoff if the connection drops. */
+/** Notifications: the newest stored ones (with their read state) when a page opens, then new ones over the WebSocket,
+ * which reconnects with backoff if the connection drops. Opening the bell marks them read on the server too, so the
+ * count in the corner stays right after a reload. */
 function useNotifications() {
   const [items, setItems] = useState<Notice[]>([]);
   const [toasts, setToasts] = useState<Notice[]>([]);
@@ -49,13 +51,24 @@ function useNotifications() {
       };
     };
     connect();
+    if (tokenStore.get()) {
+      void api<Notice[]>("/api/notifications?latest=true").then((stored) => {
+        if (closed || !Array.isArray(stored)) return;
+        stored.forEach((n) => seenIds.add(n.id));
+        // stored come oldest first; anything already received live stays on top
+        setItems((prev) => [...prev, ...[...stored].reverse().filter((n) => !prev.some((p) => p.id === n.id))].slice(0, 30));
+      }).catch(() => undefined);
+    }
     return () => { closed = true; clearTimeout(timer); ws?.close(); };
   }, []);
   return {
     items,
     toasts,
     unread: items.filter((n) => !n.read).length,
-    markRead: () => setItems((p) => p.map((n) => ({ ...n, read: true }))),
+    markRead: () => {
+      if (items.some((n) => !n.read)) void api("/api/notifications/read", { method: "POST" }).catch(() => undefined);
+      setItems((p) => p.map((n) => ({ ...n, read: true })));
+    },
     dismiss: (id: string) => setToasts((p) => p.filter((n) => n.id !== id)),
   };
 }
@@ -165,6 +178,12 @@ export function Layout() {
   const { user, logout, testerMode } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  // a new page fades in (opacity only, so fixed screens such as the proctored test are not moved)
+  const mainRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    mainRef.current?.animate?.([{ opacity: 0.35 }, { opacity: 1 }], { duration: 220, easing: "ease-out" });
+  }, [location.pathname]);
   const notes = useNotifications();
   const theme = useTheme();
   const learner = !!user && user.role !== "admin" && user.role !== "tester";
@@ -230,14 +249,16 @@ export function Layout() {
   const signOut = () => { logout(); navigate("/login"); };
 
   const navList = (compact: boolean) => (
-    <nav className="flex-1 overflow-y-auto" aria-label={mode.label}>
+    <nav className="relative flex-1 overflow-y-auto" aria-label={mode.label}>
+      <NavHighlight watch={location.pathname + location.search + mode.id + String(compact)} />
       {modes.length > 1 && !compact && <div className="mb-1 px-2.5 text-xs font-semibold uppercase tracking-wide text-slate-500">{mode.label}</div>}
       {mode.items.map((l) => (
-        <NavLink key={l.to} to={l.to} title={l.label} aria-current={isActive(l) ? "page" : undefined}
+        <Link key={l.to} to={l.to} title={l.label} aria-current={isActive(l) ? "page" : undefined}
           className={cn(
-            "flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500",
+            "relative flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500",
             compact && "justify-center px-0",
-            isActive(l) ? "bg-brand-50 font-medium text-brand-700" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
+            // the active background is the sliding NavHighlight behind the links
+            isActive(l) ? "font-medium text-brand-700" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
           )}>
           <span className="relative shrink-0">
             <l.icon size={17} aria-hidden />
@@ -248,7 +269,7 @@ export function Layout() {
             <span className="ml-auto rounded-full bg-red-500 px-1.5 text-[11px] font-semibold leading-5 text-white" aria-label={`${unread} unread`}>{unread}</span>
           )}
           {compact && <span className="sr-only">{l.label}{l.badge === "messages" && unread > 0 ? `, ${unread} unread` : ""}</span>}
-        </NavLink>
+        </Link>
       ))}
     </nav>
   );
@@ -334,7 +355,7 @@ export function Layout() {
   );
 
   const themeButton = (
-    <button onClick={() => theme.setTheme(THEME_NEXT[theme.choice])} className="rounded-md p-2 text-slate-600 hover:bg-slate-100"
+    <button onClick={(e) => theme.switchTheme(THEME_NEXT[theme.choice], e.currentTarget)} className="rounded-md p-2 text-slate-600 hover:bg-slate-100"
       aria-label={`Switch to ${THEME_NEXT[theme.choice]} theme`} title={`Switch to ${THEME_NEXT[theme.choice]} theme`}>
       <ThemeIcon size={17} />
     </button>
@@ -344,30 +365,39 @@ export function Layout() {
     <div className="relative" data-bell>
       <button
         className="relative rounded-md p-2 text-slate-600 hover:bg-slate-100"
-        aria-label={notes.unread ? `Agent notifications, ${notes.unread} unread` : "Agent notifications"}
-        title="Agent notifications"
+        aria-label={notes.unread ? `Notifications, ${notes.unread} unread` : "Notifications"}
+        title="Notifications"
+        data-testid="bell"
         aria-expanded={bell}
         onClick={() => { setBell((b) => !b); notes.markRead(); }}
       >
         <Bell size={17} />
         {notes.unread > 0 && (
-          <span className="absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-semibold text-white">{notes.unread}</span>
+          <span className="absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-semibold text-white" data-testid="bell-count">{notes.unread > 99 ? "99+" : notes.unread}</span>
         )}
       </button>
       {bell && (
-        <div data-testid="notification-list" className={cn("absolute z-50 w-80 max-w-[calc(100vw-1.5rem)] rounded-lg border border-slate-200 bg-surface shadow-lg", popover)}>
+        <div data-testid="notification-list" className={cn("tp-pop absolute z-50 w-80 max-w-[calc(100vw-1.5rem)] rounded-lg border border-slate-200 bg-surface shadow-lg", popover)}>
           <div className="flex items-center justify-between border-b border-slate-100 px-4 py-2.5 text-sm">
-            <span className="font-semibold">Agent notifications</span>
+            <span className="font-semibold">Notifications</span>
             {user?.role === "admin" && <Link to="/activity" className="text-xs text-brand-600 hover:underline">All activity</Link>}
           </div>
           <div className="max-h-96 overflow-y-auto">
-            {notes.items.length === 0 && <div className="px-4 py-6 text-center text-sm text-slate-500">Nothing new this session. Agents notify you here as they work.</div>}
-            {notes.items.map((n) => (
-              <div key={n.id} className="border-b border-slate-50 px-4 py-2.5 text-sm last:border-0">
-                <div>{describeEvent(n.topic, n.payload)}</div>
-                <div className="mt-0.5 text-xs text-slate-500">{agentName(n.source)}</div>
-              </div>
-            ))}
+            {notes.items.length === 0 && <div className="px-4 py-6 text-center text-sm text-slate-500">No notifications yet. New queries, replies, messages and agent updates show up here.</div>}
+            {notes.items.map((n) => {
+              const query = n.topic.startsWith("query.") ? Number(n.payload.query_id) : NaN;
+              const body = (
+                <>
+                  <div>{describeEvent(n.topic, n.payload)}</div>
+                  <div className="mt-0.5 text-xs text-slate-500">{n.topic.startsWith("query.") ? "Help desk" : n.topic === "chat.message" ? "Messages" : agentName(n.source)}</div>
+                </>
+              );
+              return Number.isFinite(query) ? (
+                <Link key={n.id} to={`/queries/${query}`} onClick={() => setBell(false)} className="block border-b border-slate-50 px-4 py-2.5 text-sm last:border-0 hover:bg-slate-50">{body}</Link>
+              ) : (
+                <div key={n.id} className="border-b border-slate-50 px-4 py-2.5 text-sm last:border-0">{body}</div>
+              );
+            })}
           </div>
         </div>
       )}
@@ -399,8 +429,8 @@ export function Layout() {
       {/* Mobile drawer */}
       {drawer && (
         <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation">
-          <div className="absolute inset-0 bg-black/50" onClick={() => setDrawer(false)} />
-          <aside className="absolute inset-y-0 left-0 flex w-64 max-w-[85%] flex-col bg-surface px-2 py-5 shadow-xl">
+          <div className="tp-overlay absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setDrawer(false)} />
+          <aside className="tp-slide-in absolute inset-y-0 left-0 flex w-64 max-w-[85%] flex-col bg-surface px-2 py-5 shadow-xl">
             <button className="absolute right-3 top-4 rounded-md p-1.5 text-slate-500 hover:bg-slate-100" onClick={() => setDrawer(false)} aria-label="Close navigation"><X size={18} /></button>
             {brand(false)}
             {modeSwitch(false)}
@@ -420,7 +450,7 @@ export function Layout() {
           {themeButton}
           {!drawer && bellButton("right-0 mt-2")}
         </header>
-        <main id="main" className="min-h-0 flex-1 overflow-auto" tabIndex={-1}>
+        <main id="main" ref={mainRef} className="min-h-0 flex-1 overflow-auto" tabIndex={-1}>
           <Outlet />
         </main>
       </div>
@@ -478,3 +508,24 @@ export function PageHeader({ title, subtitle, action, back }: { title: string; s
 
 /** Standard page body padding, narrower on phones. */
 export const pageBody = "space-y-6 p-4 sm:p-8";
+
+/** The active sidebar item's background, sliding from item to item (placed inside the nav, behind the links). */
+function NavHighlight({ watch }: { watch: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [box, setBox] = useState<{ top: number; height: number } | null>(null);
+  useLayoutEffect(() => {
+    const place = () => {
+      const active = ref.current?.parentElement?.querySelector<HTMLElement>('[aria-current="page"]');
+      setBox(active ? { top: active.offsetTop, height: active.offsetHeight } : null);
+    };
+    place();
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, [watch]);
+  return (
+    <span ref={ref} aria-hidden data-testid="nav-highlight"
+      className={cn("pointer-events-none absolute inset-x-0 rounded-md bg-brand-50 transition-[top,height,opacity] duration-300 ease-out",
+        !box && "opacity-0")}
+      style={box ? { top: box.top, height: box.height } : { top: 0, height: 0 }} />
+  );
+}

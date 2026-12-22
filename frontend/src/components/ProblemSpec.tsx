@@ -1,4 +1,5 @@
 import { QuestionText } from "@/components/QuestionText";
+import { Markdown } from "@/features/studio/Markdown";
 import { Badge } from "@/components/ui/primitives";
 
 /** A coding question in assessment mode, in LeetCode-style sections. The server only serves questions that have
@@ -13,7 +14,11 @@ const TONE: Record<string, "green" | "amber" | "red"> = { Easy: "green", Medium:
 const H = "mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500";
 const PRE = "overflow-x-auto whitespace-pre rounded bg-code p-3 font-mono text-[13px] text-code-ink";
 
-export function ProblemSpec({ spec, hiddenTests = 0, showTitle = true }: { spec: Spec; hiddenTests?: number; showTitle?: boolean }) {
+export function ProblemSpec({ spec, hiddenTests = 0, showTitle = true, markdown = false }: {
+  spec: Spec; hiddenTests?: number; showTitle?: boolean;
+  /** the description is Markdown (problems fetched from Exercism) */
+  markdown?: boolean;
+}) {
   return (
     <div className="space-y-4" data-testid="problem-spec">
       {showTitle && (
@@ -26,17 +31,17 @@ export function ProblemSpec({ spec, hiddenTests = 0, showTitle = true }: { spec:
 
       <section aria-label="Problem description">
         <h4 className={H}>Problem description</h4>
-        <QuestionText text={spec.description} />
+        {markdown ? <div className="text-[15px] leading-relaxed text-slate-900"><Markdown text={spec.description} /></div> : <QuestionText text={spec.description} />}
       </section>
 
       <div className="grid gap-3 sm:grid-cols-2">
         <section aria-label="Input format" className="rounded-md border border-slate-200 p-3">
           <h4 className={H}>Input format</h4>
-          <p className="text-sm text-slate-700">{spec.input_format}</p>
+          <QuestionText text={spec.input_format} className="[&_p]:text-sm [&_p]:font-normal [&_p]:text-slate-700" />
         </section>
         <section aria-label="Output format" className="rounded-md border border-slate-200 p-3">
           <h4 className={H}>Output format</h4>
-          <p className="text-sm text-slate-700">{spec.output_format}</p>
+          <QuestionText text={spec.output_format} className="[&_p]:text-sm [&_p]:font-normal [&_p]:text-slate-700" />
         </section>
       </div>
 

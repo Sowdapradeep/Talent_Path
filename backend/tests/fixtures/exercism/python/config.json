@@ -1,0 +1,117 @@
+{
+  "exercises": {
+    "practice": [
+      {
+        "slug": "raindrops",
+        "name": "Raindrops",
+        "uuid": "82d82e32-cb30-4119-8862-d019563dd1e3",
+        "practices": [
+          "conditionals"
+        ],
+        "prerequisites": [
+          "basics",
+          "numbers",
+          "conditionals",
+          "bools"
+        ],
+        "difficulty": 1
+      },
+      {
+        "slug": "reverse-string",
+        "name": "Reverse String",
+        "uuid": "d39f86fe-db56-461c-8a93-d87058af8366",
+        "practices": [
+          "sequences"
+        ],
+        "prerequisites": [
+          "basics",
+          "bools",
+          "conditionals",
+          "strings"
+        ],
+        "difficulty": 1
+      },
+      {
+        "slug": "change",
+        "name": "Change",
+        "uuid": "889df88a-767d-490f-92c4-552d8ec9de34",
+        "practices": [
+          "loops"
+        ],
+        "prerequisites": [
+          "basics",
+          "bools",
+          "conditionals",
+          "lists",
+          "list-methods",
+          "loops",
+          "numbers"
+        ],
+        "difficulty": 4
+      },
+      {
+        "slug": "pascals-triangle",
+        "name": "Pascal's Triangle",
+        "uuid": "e1e1c7d7-c1d9-4027-b90d-fad573182419",
+        "practices": [
+          "recursion"
+        ],
+        "prerequisites": [
+          "basics",
+          "conditionals",
+          "classes",
+          "lists",
+          "numbers"
+        ],
+        "difficulty": 4
+      },
+      {
+        "slug": "satellite",
+        "name": "Satellite",
+        "uuid": "18467e72-e3b0-403c-896a-ce337f96e6f7",
+        "practices": [
+          "other-comprehensions"
+        ],
+        "prerequisites": [
+          "basics",
+          "bools",
+          "conditionals",
+          "classes",
+          "dicts",
+          "lists",
+          "list-methods",
+          "loops",
+          "numbers",
+          "strings",
+          "string-methods"
+        ],
+        "difficulty": 7
+      },
+      {
+        "slug": "book-store",
+        "name": "Book Store",
+        "uuid": "4899b2ef-675f-4d14-b68a-1a457de91276",
+        "practices": [
+          "collections",
+          "functools",
+          "generator-expressions",
+          "other-comprehensions",
+          "sets"
+        ],
+        "prerequisites": [
+          "basics",
+          "classes",
+          "conditionals",
+          "dicts",
+          "list-methods",
+          "lists",
+          "loops",
+          "numbers",
+          "sets",
+          "tuples"
+        ],
+        "difficulty": 7
+      }
+    ]
+  }
+}

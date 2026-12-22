@@ -1,7 +1,7 @@
 import { Fragment, useState } from "react";
-import { enterFullscreen, exitFullscreen } from "@/components/Proctor";
+import { enterFullscreen, exitFullscreen } from "@/lib/fullscreen";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowRight, CalendarDays, CheckCircle2, Circle, ClipboardCheck, Clock, Lock, Plus, RefreshCw, Square } from "lucide-react";
+import { ArrowRight, CalendarDays, CheckCircle2, Circle, ClipboardCheck, Clock, Lightbulb, Lock, Plus, RefreshCw, Square, X } from "lucide-react";
 import { PageHeader, pageBody } from "@/components/Layout";
 import { useToast } from "@/components/toast";
 import { Button } from "@/components/ui/button";
@@ -161,6 +161,16 @@ function GoalRoadmap({ goal, road, onChange, onStopped }: { goal: Goal; road: Ro
   const [busyItem, setBusyItem] = useState<number | null>(null);
   const [replanning, setReplanning] = useState(false);
   const [confirmStop, setConfirmStop] = useState(false);
+  // Plan notes (bench-day fit, shared hours, added practice) pop up once per roadmap version and then stay hidden.
+  const [tipsSeenFor, setTipsSeenFor] = useState<string | null>(null);
+  const [tipsOpen, setTipsOpen] = useState(false);
+  const currentTips = road && road.notes.length ? tipsKey(road) : null;
+  if (currentTips !== tipsSeenFor) {
+    setTipsSeenFor(currentTips);
+    setTipsOpen(!!currentTips && !tipsDismissed(currentTips));
+  }
+  // closing is remembered, so the same tips do not pop up on every visit; the Plan tips button shows them again
+  const showTips = (open: boolean) => { if (!open && currentTips) dismissTips(currentTips); setTipsOpen(open); };
   const [stopping, setStopping] = useState(false);
 
   // a topic is done only when its check is passed, without the AI tutor
@@ -211,6 +221,11 @@ function GoalRoadmap({ goal, road, onChange, onStopped }: { goal: Goal; road: Ro
               </div>
             ) : (
               <div className="flex gap-2">
+                {road && road.notes.length > 0 && (
+                  <Button size="sm" variant="ghost" onClick={() => showTips(!tipsOpen)} aria-expanded={tipsOpen} data-testid="plan-tips">
+                    <Lightbulb size={14} aria-hidden /> Plan tips ({road.notes.length})
+                  </Button>
+                )}
                 {road && <Button size="sm" variant="outline" loading={replanning} onClick={replan}>{!replanning && <RefreshCw size={14} />} Re-plan</Button>}
                 <Button size="sm" variant="ghost" onClick={() => setConfirmStop(true)}><Square size={13} /> Stop</Button>
               </div>
@@ -229,7 +244,7 @@ function GoalRoadmap({ goal, road, onChange, onStopped }: { goal: Goal; road: Ro
             This goal has no roadmap yet. It is built from the diagnostic, so you only study what you do not know.
           </Empty>
         )}
-        {road?.notes.map((n, i) => <div key={i} className="rounded-md border border-slate-200 bg-surface px-3 py-2 text-sm text-slate-700">{n}</div>)}
+        {road && road.notes.length > 0 && <PlanTips notes={road.notes} open={tipsOpen} onOpenChange={showTips} />}
         {Object.entries(phases).map(([phase, items]) => {
           const done = items.filter((i) => i.status === "done").length;
           return (
@@ -312,6 +327,42 @@ function GoalRoadmap({ goal, road, onChange, onStopped }: { goal: Goal; road: Ro
             ))}
           </CardBody>
         </Card>
+      </div>
+    </div>
+  );
+}
+
+const TIPS_STORE = "talentpath.roadmap.tips";
+/** One key per roadmap and its notes: a re-plan or a new note shows the pop-up again. */
+function tipsKey(road: Road) {
+  return `${road.id}:${road.version}:${road.notes.join("|").length}`;
+}
+function tipsDismissed(key: string) {
+  try { return (JSON.parse(localStorage.getItem(TIPS_STORE) ?? "[]") as string[]).includes(key); } catch { return false; }
+}
+function dismissTips(key: string) {
+  try {
+    const seen = (JSON.parse(localStorage.getItem(TIPS_STORE) ?? "[]") as string[]).filter((k) => k !== key);
+    localStorage.setItem(TIPS_STORE, JSON.stringify([...seen, key].slice(-50)));
+  } catch { /* storage unavailable: it simply shows again next time */ }
+}
+
+/** The plan's notes as a small pop-up in the corner instead of boxes above the roadmap. */
+function PlanTips({ notes, open, onOpenChange }: { notes: string[]; open: boolean; onOpenChange: (open: boolean) => void }) {
+  if (!open) return null;
+  return (
+    <div role="status" data-testid="plan-tips-popup"
+         className="fixed bottom-4 right-4 z-40 w-[min(24rem,calc(100vw-2rem))] rounded-xl border border-slate-200 bg-surface p-4 shadow-lg">
+      <div className="flex items-start gap-3">
+        <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700"><Lightbulb size={15} aria-hidden /></span>
+        <div className="min-w-0 flex-1 space-y-1.5">
+          <div className="text-sm font-semibold text-slate-900">Plan tips</div>
+          {notes.map((n, i) => <p key={i} className="text-sm text-slate-600">{n}</p>)}
+        </div>
+        <Button variant="ghost" size="icon" className="-mr-2 -mt-2 shrink-0" aria-label="Hide plan tips"
+                onClick={() => onOpenChange(false)}>
+          <X size={16} />
+        </Button>
       </div>
     </div>
   );

@@ -6,15 +6,36 @@ def _start(client, h):
     return client.post("/api/assessments", json={"technology_id": "python"}, headers=h).json()
 
 
-def test_integrity_events_are_recorded_and_flagged(client, as_user):
+def test_integrity_events_are_recorded_and_blocked_actions_do_not_count_as_leaving(client, as_user):
     h = as_user("student2@demo.talentpath.dev")
     s = _start(client, h)
-    for kind in ("tab_hidden", "paste_blocked", "fullscreen_exit", "window_blur"):
+    for kind in ("paste_blocked", "copy_blocked", "context_menu_blocked", "tab_hidden"):
         out = client.post(f"/api/assessments/{s['id']}/integrity", json={"kind": kind}, headers=h)
         assert out.status_code == 200, out.text
     body = out.json()
-    assert body["counts"]["paste_blocked"] == 1 and body["left_assessment"] == 3 and body["flagged"] is True
-    assert client.get(f"/api/assessments/{s['id']}", headers=h).json()["integrity"]["total"] == 4
+    assert body["counts"]["paste_blocked"] == 1 and body["left_assessment"] == 1 and body["flagged"] is False
+    assert body["left_in_assessment"] == 1 and body["leave_limit"] == 2 and body["ended"] is False
+    session = client.get(f"/api/assessments/{s['id']}", headers=h).json()
+    assert session["status"] == "open" and session["integrity"]["total"] == 4
+
+
+def test_leaving_the_assessment_twice_ends_it_without_a_viva(client, as_user):
+    h = as_user("student2@demo.talentpath.dev")
+    s = _start(client, h)
+    first = client.post(f"/api/assessments/{s['id']}/integrity", json={"kind": "tab_hidden"}, headers=h).json()
+    assert first["ended"] is False and first["left_in_assessment"] == 1
+    second = client.post(f"/api/assessments/{s['id']}/integrity", json={"kind": "fullscreen_exit"}, headers=h).json()
+    assert second["ended"] is True and second["left_in_assessment"] == 2
+    session = client.get(f"/api/assessments/{s['id']}", headers=h).json()
+    assert session["status"] == "completed" and session["viva_id"] is None
+    assert session["result"]["counted"] is False and session["result"]["ended"] == "left_limit"
+    assert session["result"]["score"] == 0.0
+    # the attempt is over: no more events, submissions or finishing
+    assert client.post(f"/api/assessments/{s['id']}/integrity", json={"kind": "tab_hidden"}, headers=h).status_code == 409
+    assert client.post(f"/api/assessments/{s['id']}/finish", headers=h).status_code == 409
+    # and a new attempt can be started
+    again = _start(client, h)
+    assert again["id"] != s["id"] and again["status"] == "open"
 
 
 def test_unknown_event_and_someone_elses_assessment_are_refused(client, as_user):
@@ -57,6 +78,39 @@ def test_run_shows_only_the_examples_and_saves_nothing(client, as_user):
     assert all(t["expected"] is not None for t in out["tests"])
     # running is not submitting
     assert client.post(f"/api/assessments/{s['id']}/finish", headers=h).status_code == 422
+
+
+def test_run_on_my_own_inputs_shows_what_the_program_returns_and_prints(client, as_user):
+    from tests.test_verification_flow import reference_code
+    h = as_user("student2@demo.talentpath.dev")
+    s = _start(client, h)
+    p = s["problems"][0]
+    sample = p["tests"][0]
+    name = sample["names"][0]
+    # the reference solution, plus a print, so both the returned value and the printed text show
+    code = reference_code(p) + "\nprint('loaded')\n"
+    own_input = sample["input"].replace(sample["input"].split(" = ", 1)[1], '"abc"' if isinstance(sample["args"][0], str) else "7", 1)
+    r = client.post(f"/api/assessments/{s['id']}/run",
+                    json={"problem_id": p["id"], "code": code, "inputs": [own_input, sample["input"]]}, headers=h)
+    assert r.status_code == 200, r.text
+    out = r.json()
+    own, example = out["tests"]
+    # the learner's own input: no expected value, it only has to run; what it returned is shown
+    assert own["input"].startswith(f"{name} = ") and own["expected"] is None and own["actual"] is not None and own["passed"]
+    # an input equal to an example is checked against that example's expected value
+    assert example["expected"] == sample["output"] and example["passed"] is True
+    assert "loaded" in out["stdout"]  # printed at the top level, outside the function, is shown too
+    # a badly written input is explained
+    bad = client.post(f"/api/assessments/{s['id']}/run",
+                      json={"problem_id": p["id"], "code": code, "inputs": ["just text"]}, headers=h)
+    assert bad.status_code == 422 and "name = value" in bad.json()["message"]
+    # limits: at most 5 cases, each of reasonable size
+    too_many = client.post(f"/api/assessments/{s['id']}/run",
+                           json={"problem_id": p["id"], "code": code, "inputs": [sample["input"]] * 6}, headers=h)
+    assert too_many.status_code == 422
+    too_big = client.post(f"/api/assessments/{s['id']}/run",
+                          json={"problem_id": p["id"], "code": code, "inputs": ["x" * 10_001]}, headers=h)
+    assert too_big.status_code == 422
 
 
 def test_a_proctoring_event_saved_at_the_same_time_does_not_drop_a_submission(client, db, as_user):

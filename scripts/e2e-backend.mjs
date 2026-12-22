@@ -11,7 +11,8 @@ const py = process.platform === "win32" ? join(backend, ".venv", "Scripts", "pyt
 const child = spawn(py, ["-m", "uvicorn", "app.main:create_app", "--factory", "--host", "127.0.0.1", "--port", "8001"], {
   cwd: backend,
   stdio: "inherit",
-  env: { ...process.env, TALENTPATH_DATABASE_URL: "sqlite:///./e2e.db" },
+  // assessment problems from the saved Exercism files, not the internet, so browser tests are repeatable
+  env: { ...process.env, TALENTPATH_DATABASE_URL: "sqlite:///./e2e.db", TALENTPATH_EXERCISM_DIR: join(backend, "tests", "fixtures", "exercism") },
 });
 process.on("SIGTERM", () => child.kill());
 process.on("SIGINT", () => child.kill());

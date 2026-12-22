@@ -69,8 +69,8 @@ export function SearchPalette({ open, onClose, pages, learning = true }: {
   const go = (t: SearchTarget) => { onClose(); navigate(t.to); };
 
   return (
-    <div className="fixed inset-0 z-[65] flex items-start justify-center bg-black/40 px-4 pt-[12vh]" onMouseDown={onClose}>
-      <div role="dialog" aria-modal="true" aria-label="Search" className="w-full max-w-xl overflow-hidden rounded-xl border border-slate-200 bg-surface shadow-2xl"
+    <div className="tp-overlay fixed inset-0 z-[65] flex items-start justify-center bg-black/40 px-4 pt-[12vh] backdrop-blur-sm" onMouseDown={onClose}>
+      <div role="dialog" aria-modal="true" aria-label="Search" className="tp-pop w-full max-w-xl overflow-hidden rounded-xl border border-slate-200 bg-surface shadow-2xl"
            onMouseDown={(e) => e.stopPropagation()}>
         <div className="flex items-center gap-2 border-b border-slate-200 px-4">
           <Search size={16} className="text-slate-500" aria-hidden />

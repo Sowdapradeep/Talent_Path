@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.core import catalog
 from app.core import knowledge_graph as kg
-from app.core.mastery import mastery_map
+from app.core.mastery import is_shown, mastery_map
 from app.core.profiling import goal_requirements
 from app.db.models import LearningGoal
 
@@ -21,7 +21,7 @@ def analyze(db: Session, user_id: int, goal: LearningGoal) -> dict:
         node = g.nodes[f"concept:{cid}"]
         row = m.get(cid)
         state = row.state if row else "unknown"
-        if state != "mastered":
+        if not is_shown(row):
             reason = {
                 "unknown": "Not yet assessed",
                 "not_understood": "Diagnostic or practice evidence shows this concept is not understood",

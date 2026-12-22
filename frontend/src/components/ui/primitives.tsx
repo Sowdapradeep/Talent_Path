@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 // shadcn/ui-style primitives (Card, Badge, Input, Select, Textarea, Progress, Tabs, Stat, Empty, Skeleton, LoadState)
 
 export function Card({ className, ...p }: HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn("rounded-xl border border-slate-200 bg-surface shadow-sm", className)} {...p} />;
+  return <div className={cn("rounded-xl border border-slate-200 bg-surface shadow-sm transition-shadow duration-200 hover:shadow-md", className)} {...p} />;
 }
 export function CardHeader({ title, subtitle, action }: { title: ReactNode; subtitle?: ReactNode; action?: ReactNode }) {
   return (

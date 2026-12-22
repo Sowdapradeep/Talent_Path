@@ -115,6 +115,15 @@ def test_tutor_opens_a_new_topic_by_name_once_and_the_lesson_has_theory_and_a_ta
     assert client.get("/api/studio/context?concept_id=git.basics", headers=h).json()["lesson"]["task"]["kind"] == "quiz"
 
 
+def test_key_points_never_repeat_the_theory(client, as_user, db):
+    from app.core.studio import _norm, _sentences
+    from app.db.models import Concept
+    h = as_user("associate@demo.talentpath.dev")
+    for cid in ("python.dicts", "python.lists", "git.basics", "rest-api.http"):
+        lesson = client.get(f"/api/studio/context?concept_id={cid}", headers=h).json()["lesson"]
+        theory = {_norm(x) for x in _sentences(db.get(Concept, cid).notes)}
+        assert not theory & {_norm(k) for k in lesson["key_points"]}, cid
+
 def test_a_beginner_gets_a_step_by_step_java_lesson_and_a_full_quiz(client, as_user):
     h = as_user("associate@demo.talentpath.dev")
     client.post("/api/studio/tutor/start", headers=h, json={"concept_id": "java.basics"})

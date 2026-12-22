@@ -5,9 +5,9 @@ import { ChevronRight, CircleCheck, CircleX, Code2, Lightbulb, Sparkles } from "
 import { useToast } from "@/components/toast";
 import { QuestionText } from "@/components/QuestionText";
 import { Button } from "@/components/ui/button";
-import { Badge, Tabs, type Tone } from "@/components/ui/primitives";
+import { Badge, Tabs } from "@/components/ui/primitives";
 import { api } from "@/lib/api";
-import { cn, pct } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import { Markdown } from "./Markdown";
 import type { Intervention, PracticeProblem, QuizItem, ResourceRef, StudioContext } from "@/types/studio";
 import { PanelCard } from "./PanelCard";
@@ -155,8 +155,6 @@ export function LearningPanel({ ctx, problem, intervention, locked, onChoose, on
     setChecking(false);
     if (out) { setQuizResult(out); if (out.correct) setQuizScore((n) => n + 1); onQuiz(); }
   };
-  const state = ctx.mastery.state as string;
-  const stateTone: Tone = state === "mastered" ? "green" : state === "partial" ? "amber" : state === "not_understood" ? "red" : "slate";
 
   return (
     <PanelCard title="Learn & practise" subtitle={`Difficulty ${ctx.concept.difficulty} · ${ctx.practice.length} exercise${ctx.practice.length === 1 ? "" : "s"}`}>
@@ -181,13 +179,6 @@ export function LearningPanel({ ctx, problem, intervention, locked, onChoose, on
                 )}
               </div>
             )}
-            <section>
-              <h3 className="mb-1 font-semibold">Your mastery</h3>
-              <div className="flex items-center gap-2">
-                <Badge tone={stateTone}>{state.replace("_", " ")}</Badge>
-                <span className="text-xs text-slate-500">{pct(ctx.mastery.score)} from {ctx.mastery.evidence_count} pieces of evidence (exercises, quizzes, diagnostic)</span>
-              </div>
-            </section>
             <Lesson ctx={ctx} problem={problem} onOpen={(p) => onChoose(p)} onQuiz={() => setTab("quiz")} />
           </>
         )}

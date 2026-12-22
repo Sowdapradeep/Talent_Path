@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from app.core import accounts, testing
 from app.core.errors import Conflict, Forbidden, Invalid, NotFound
-from app.db.models import ChatMessage, User, utcnow
+from app.db.models import ChatMessage, College, User, utcnow
 
 BODY_MAX = 2000
 MAX_PER_DAY = 300        # chat messages a person may send in 24 hours
@@ -58,7 +58,11 @@ def _person(u: User) -> dict:
 def contacts(db: Session, user: User) -> list[dict]:
     """The people this user may start a conversation with."""
     q = select(User).where(User.id != user.id, testing.scope(db, user, User.id)).order_by(User.name)
-    return [_person(u) for u in db.scalars(q) if _in_chain(db, user, u)]
+    people = [u for u in db.scalars(q) if _in_chain(db, user, u)]
+    ids = {u.college_id for u in people if u.college_id}
+    names = dict(db.execute(select(College.id, College.name).where(College.id.in_(ids))).all()) if ids else {}
+    # The college lets an administrator narrow a long list (role and college chips on the chat screen).
+    return [{**_person(u), "college": names.get(u.college_id)} for u in people]
 
 
 def _other(db: Session, other_id: int) -> User:

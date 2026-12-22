@@ -89,7 +89,7 @@ export default function DashboardPage() {
           </Card>
 
           <Card>
-            <CardHeader title="Concept mastery" subtitle="From assessed evidence" />
+            <CardHeader title="Concept mastery" subtitle="Mastered needs at least 3 separate answers or tasks, never one question" />
             <CardBody>{firstLoad ? <Skeleton className="h-24" /> : <MasteryBreakdown states={a?.concept_states ?? {}} />}</CardBody>
           </Card>
         </div>

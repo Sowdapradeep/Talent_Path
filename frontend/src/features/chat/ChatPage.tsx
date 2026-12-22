@@ -192,17 +192,61 @@ function ConversationList({ list, error, filter, selected, onOpen }: {
   );
 }
 
+/** One row of filter chips ("All" plus one per value, with counts). Hidden when there is nothing to choose. */
+function ChipRow({ label, values, counts, value, onChange, testid }: {
+  label: string; values: string[]; counts: Record<string, number>; value: string | null;
+  onChange: (v: string | null) => void; testid: string;
+}) {
+  if (values.length < 2) return null;
+  const chip = (v: string | null, text: string, n: number) => (
+    <button key={text} type="button" onClick={() => onChange(v)} aria-pressed={value === v}
+      data-testid={`${testid}-${v ?? "all"}`}
+      className={cn("shrink-0 rounded-full border px-2.5 py-0.5 text-xs",
+        value === v ? "border-brand-500 bg-brand-50 font-medium text-brand-700" : "border-slate-200 text-slate-600 hover:bg-slate-50")}>
+      {text} <span className="text-slate-400">{n}</span>
+    </button>
+  );
+  const total = Object.values(counts).reduce((a, b) => a + b, 0);
+  return (
+    <div className="flex items-center gap-1.5 overflow-x-auto px-4 py-1.5" role="group" aria-label={label}>
+      <span className="shrink-0 text-xs text-slate-500">{label}</span>
+      {chip(null, "All", total)}
+      {values.map((v) => chip(v, v, counts[v] ?? 0))}
+    </div>
+  );
+}
+
+function countBy(people: ChatPerson[], key: (p: ChatPerson) => string | null | undefined): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const p of people) { const k = key(p); if (k) out[k] = (out[k] ?? 0) + 1; }
+  return out;
+}
+
 function ContactList({ filter, onPick }: { filter: string; onPick: (id: number) => void }) {
   const contacts = usePoll<ChatPerson[]>("/api/chat/contacts", 60_000);
+  const [role, setRole] = useState<string | null>(null);
+  const [college, setCollege] = useState<string | null>(null);
   if (contacts.error && !contacts.data) return <div className="p-3"><ErrorNote error={contacts.error} onRetry={contacts.reload} /></div>;
   if (!contacts.data) return <div className="space-y-2 p-4">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-11" />)}</div>;
-  const shown = contacts.data.filter((p) => matchesName(p, filter));
   if (!contacts.data.length) return <p className="px-4 py-6 text-center text-sm text-slate-500">There is no one you can start a chat with yet.</p>;
+  // Role and college chips let someone with a long list (an administrator) narrow it; each count follows the other choice.
+  const named = contacts.data.filter((p) => matchesName(p, filter));
+  const byCollege = named.filter((p) => !college || p.college === college);
+  const byRole = named.filter((p) => !role || p.role_name === role);
+  const roles = [...new Set(contacts.data.map((p) => p.role_name))];
+  const colleges = [...new Set(contacts.data.map((p) => p.college).filter((c): c is string => !!c))].sort();
+  const shown = byCollege.filter((p) => !role || p.role_name === role);
   // Grouped by role, so a student sees "Mentor" and a mentor sees "Manager" and "Student" apart.
   const groups = [...new Set(shown.map((p) => p.role_name))];
   return (
     <div data-testid="contact-list">
-      {shown.length === 0 && <p className="px-4 py-6 text-center text-sm text-slate-500">No one matches “{filter}”.</p>}
+      {(roles.length > 2 || colleges.length > 1) && (
+        <div className="border-b border-slate-100 py-1" data-testid="contact-filters">
+          {roles.length > 2 && <ChipRow label="Role" values={roles} counts={countBy(byCollege, (p) => p.role_name)} value={role} onChange={setRole} testid="contact-role" />}
+          <ChipRow label="College" values={colleges} counts={countBy(byRole, (p) => p.college)} value={college} onChange={setCollege} testid="contact-college" />
+        </div>
+      )}
+      {shown.length === 0 && <p className="px-4 py-6 text-center text-sm text-slate-500">{filter ? <>No one matches “{filter}”.</> : "No one matches these filters."}</p>}
       {groups.map((g) => (
         <div key={g}>
           <div className="bg-slate-50 px-4 py-1.5 text-xs font-medium uppercase tracking-wide text-slate-500">{g}</div>

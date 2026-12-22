@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { ErrorNote, Field, Input } from "@/components/ui/primitives";
 import { api } from "@/lib/api";
 import { useApi } from "@/lib/auth";
+import { certificateText } from "@/lib/validate";
 
 export type CertificateRef = { id: number; name: string };
 type Doc = { id: number; name: string; kind: string };
@@ -59,8 +60,8 @@ function Panel({ skill, value, onClose, onPick }: {
   const [tried, setTried] = useState(false);
 
   const fileErr = certificateFileError(file);
-  const titleErr = title.trim() ? null : "Enter the certificate name";
-  const issuerErr = issuer.trim() ? null : "Enter who issued it";
+  const titleErr = certificateText(title, "The certificate name");
+  const issuerErr = certificateText(issuer, "Who issued it");
   const dateErr = !issued ? "Enter the issue date" : issued > today() ? "The issue date can't be in the future" : null;
 
   const upload = async () => {
@@ -113,10 +114,10 @@ function Panel({ skill, value, onClose, onPick }: {
                    onChange={(e) => setFile(e.target.files?.[0] ?? null)} />}
           </Field>
           <Field label="Certificate name" error={tried ? titleErr : null}>
-            {(id) => <Input id={id} value={title} maxLength={200} data-testid="certificate-name" onChange={(e) => setTitle(e.target.value)} placeholder="e.g. AWS Cloud Practitioner" />}
+            {(id) => <Input id={id} value={title} maxLength={80} data-testid="certificate-name" onChange={(e) => setTitle(e.target.value)} placeholder="e.g. AWS Cloud Practitioner" />}
           </Field>
           <Field label="Issued by" error={tried ? issuerErr : null}>
-            {(id) => <Input id={id} value={issuer} maxLength={200} data-testid="certificate-issuer" onChange={(e) => setIssuer(e.target.value)} placeholder="e.g. Amazon Web Services" />}
+            {(id) => <Input id={id} value={issuer} maxLength={80} data-testid="certificate-issuer" onChange={(e) => setIssuer(e.target.value)} placeholder="e.g. Amazon Web Services" />}
           </Field>
           <Field label="Issue date" error={tried ? dateErr : null}>
             {(id) => <Input id={id} type="date" value={issued} max={today()} data-testid="certificate-date" onChange={(e) => setIssued(e.target.value)} />}

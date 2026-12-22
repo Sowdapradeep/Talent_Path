@@ -14,6 +14,8 @@ import { Documents, Security, Claims } from "./ProfileSettings";
 import type { PersonProfile } from "@/types/people";
 import type { LearningReport, PassportView } from "@/types/profile";
 import { formatCalendarDay } from "@/lib/dates";
+import { passportFieldError, passportRowError, telChars, timeZones, type Country } from "@/lib/passportRules";
+import { CountrySearch, PhoneInput } from "@/components/CountryFields";
 
 type Row = Record<string, string>;
 const root = "/api/passport";
@@ -31,10 +33,16 @@ function Section({ name, data, endpoint, saved, editing, toggle }: {
   const toast = useToast();
   const {refresh} = useAuth();
   const dirty = editing && JSON.stringify(rows)!==JSON.stringify(original);
+  const fieldsOf = (data.schema[name] ?? "").split("|").map((f:string)=>{const [title,kind="200"]=f.split(":");return {title,kind,k:title.replace("*","")};});
+  const needsCountries = fieldsOf.some(f=>f.kind==="country"||f.kind==="tel");
+  const countries = useApi<Country[]>(editing&&needsCountries?"/api/passport/countries":null).data ?? [];
+  const errorOf = (r:Row, f:{k:string;kind:string}) => passportFieldError(f.k,f.kind,r[f.k]??"",countries,r.Country);
+  const invalid = editing && rows.some(r=>!!passportRowError(r)||fieldsOf.some(f=>errorOf(r,f)));
   useUnsavedWarning(dirty);
   const save = async () => {
     setBusy(true); setError(null);
     try {
+      if(invalid) return;
       await api(endpoint+"/"+encodeURIComponent(name), {method:"PUT",json:{revision:data.revision,rows}});
       if(name==="Preferences") await refresh();
       toast.success(name+" saved"); toggle(""); saved();
@@ -73,22 +81,27 @@ function Section({ name, data, endpoint, saved, editing, toggle }: {
         {rows.map((r,i)=><fieldset key={i} className="grid gap-4 sm:grid-cols-2">
           {multi&&<div className="flex items-center justify-between border-b border-slate-200 pb-2 sm:col-span-2">
             <b className="text-sm">Entry {i+1}</b><Button type="button" variant="ghost" size="sm" onClick={()=>setRows(rows.filter((_,j)=>j!==i))}><Trash2 size={14}/> Remove</Button></div>}
-          {data.schema[name].split("|").map((field:string)=>{
-            const [title,kind="200"]=field.split(":");
-            const k=title.replace("*","");
-            const props={required:title.endsWith("*"),value:r[k]??"",onChange:(e:{target:{value:string}})=>setRows(rows.map((a,j)=>j===i?{...a,[k]:e.target.value}:a))};
+          {fieldsOf.map(({title,kind,k})=>{
+            const value=r[k]??"";
+            const setValue=(v:string)=>setRows(rows.map((a,j)=>j===i?{...a,[k]:v}:a));
+            const props={required:title.endsWith("*"),value,onChange:(e:{target:{value:string}})=>setValue(kind==="tel"?telChars(e.target.value):e.target.value)};
             const [min,max]=kind.split("-");
             const type=max?"number":["date","url","tel"].includes(kind)?kind:"text";
-            return <div key={k} className={kind==="1000"?"sm:col-span-2":""}><Field label={title} hint={type==="tel"?"Include the country code, e.g. +91":undefined}>{id=>
+            const zones=kind==="timezone"?timeZones():[];
+            return <div key={k} className={kind==="1000"?"sm:col-span-2":""}><Field label={title} error={errorOf(r,{k,kind})} hint={type==="tel"?"Choose the country code, then type the digits":kind==="country"?"Type to search, then pick from the list":undefined}>{id=>
+              kind==="country"?<CountrySearch id={id} value={value} countries={countries} required={props.required} onChange={setValue}/>:
+              kind==="tel"?<PhoneInput id={id} value={value} countries={countries} countryName={r.Country} required={props.required} onChange={setValue}/>:
+              kind==="timezone"?<Select id={id} {...props}><option value="">Choose…</option>{(value&&!zones.includes(value)?[value,...zones]:zones).map(z=><option key={z}>{z}</option>)}</Select>:
               kind.includes(",")?<Select id={id} {...props}><option value="">Choose…</option>{kind.split(",").map(v=><option key={v}>{v}</option>)}</Select>:
               kind==="1000"?<textarea className="min-h-28 w-full rounded-lg border border-slate-300 p-3 text-sm" id={id} maxLength={1000} {...props}/>:
-              <Input id={id} {...props} type={type} min={max?min:undefined} max={max} step={max?"any":undefined} maxLength={type==="text"?Number(kind):500} placeholder={type==="url"?"https://":undefined}/>
+              <Input id={id} {...props} type={type} inputMode={type==="tel"?"tel":undefined} min={max?min:undefined} max={max} step={max?"any":undefined} maxLength={type==="text"?Number(kind):500} placeholder={type==="url"?"https://":undefined}/>
             }</Field></div>
           })}
+          {passportRowError(r)&&<p role="alert" className="text-sm text-red-600 sm:col-span-2">{passportRowError(r)}</p>}
         </fieldset>)}
         {multi && rows.length<30&&<Button type="button" variant="outline" size="sm" onClick={()=>setRows([...rows,{}])}><Plus size={14}/> Add entry</Button>}
         <ErrorNote error={error}/>
-        <div className="flex gap-2"><Button loading={busy}>Save {name.toLowerCase()}</Button>
+        <div className="flex gap-2"><Button loading={busy} disabled={invalid}>Save {name.toLowerCase()}</Button>
         <Button type="button" variant="ghost" disabled={busy} onClick={()=>{if(!dirty||confirm(LEAVE_MESSAGE))toggle("")}}>Cancel</Button></div>
       </form>}
     </CardBody>
@@ -157,7 +170,7 @@ export function Passport({d,mine,children,edit}:{d:PersonProfile;mine:boolean;ch
     Portfolio:sections.filter(k=>data.multiple.includes(k)||k==="Links"),
     ...(r?{"Skills & learning":[]}:{}),
     // Preferences (visibility, reminders, message badges) are a mentor setting; everyone else keeps the defaults.
-    ...(mine?{Documents:[],"Privacy & security":d.person.role==="mentor"?["Preferences"]:[]}:{}),
+    ...(mine?{...(d.person.role!=="admin"?{Documents:[]}:{}),"Privacy & security":d.person.role==="mentor"?["Preferences"]:[]}:{}),
   };
   const workforce=data.workforce;
   const overview=tab==="Overview";
@@ -166,14 +179,15 @@ export function Passport({d,mine,children,edit}:{d:PersonProfile;mine:boolean;ch
       <div className="flex flex-wrap items-center justify-between gap-5">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-4">
           <Avatar name={d.person.name} src={d.person.avatar} className="h-16 w-16 text-xl ring-2 ring-white/30"/>
-          <div className="min-w-0 flex-1 basis-44"><p className="text-xs font-semibold uppercase tracking-[.16em] text-indigo-200">Skill passport · TP-{d.person.id}</p>
-          <h2 className="mt-2 break-words text-xl font-semibold">{intro?.Headline||d.person.role_title}</h2>
+          <div className="min-w-0 flex-1 basis-44">
+          <h2 className="break-words text-xl font-semibold">{d.person.role_title}</h2>
+          <p className="mt-0.5 break-words text-base font-medium text-white/90" data-testid="passport-name">{d.person.name}</p>
           <p className="mt-1 text-sm text-indigo-100">{[d.person.college,d.about.current_location,intro?.Country].filter(Boolean).join(" · ")}</p>
           <a className="block break-all text-sm text-indigo-100" href={"mailto:"+d.person.email}>{d.person.email}</a>
           {data.email_verified&&<span className="mt-2 flex items-center gap-1 text-xs text-emerald-200"><ShieldCheck size={15}/>Verified email</span>}
         </div>
         </div>
-        {mine&&<div className="w-full sm:w-72">
+        {mine&&(data.completion??0)<100&&<div className="w-full sm:w-72" data-testid="profile-completeness">{/* hidden once everything is filled in */}
           <div className="flex justify-between text-sm"><span>Profile completeness</span><b>{data.completion}%</b></div>
           <div className="my-2 h-2 overflow-hidden rounded-full bg-white/20"><div className="h-full rounded-full bg-teal-300" style={{width:data.completion+"%"}}/></div>
           <p className="text-xs text-indigo-100">{data.missing?.length?data.missing.length+" details left":"All core details complete"}</p>

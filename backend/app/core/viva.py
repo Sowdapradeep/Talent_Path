@@ -189,9 +189,50 @@ def _analyze_java(code: str, features: dict[str, str]) -> dict:
     return {"features": features, "functions": [n for n in names if n != "main"]}
 
 
+def _problem(db: Session, sub) -> dict:
+    from app.core.assessment import problem_for_submission
+    return problem_for_submission(db, sub)
+
+
+def _exercism_runs(code: str, problem: dict, runner, attempt: int) -> list[dict]:
+    """Function-call problems: what the candidate's own function returned for two example calls."""
+    from app.core import exercism
+    tests = [t for t in problem["tests"] if len(t["output"]) <= 60] or problem["tests"]
+    k = (attempt * 2) % len(tests)
+    tests = (tests[k:] + tests[:k])[:2]
+    outputs = {}
+    if runner is not None:
+        try:
+            res = exercism.run_cases(runner, problem, code, tests)
+            outputs = {i: o.actual for i, o in enumerate(res.tests) if o.actual is not None}
+        except Exception:  # noqa: BLE001 - no runner available: fall back to the expected values
+            outputs = {}
+    return [{"input": t["input"], "output": outputs.get(i, t["output"])} for i, t in enumerate(tests)]
+
+
+def _project_runs(code: str, problem: dict, runner, attempt: int) -> list[dict]:
+    """A project: two of its visible tests and what the candidate's own app did in them (or what it should do)."""
+    from app.core import projects
+    tests = [t for t in problem["tests"] if not t.get("hidden")] or problem["tests"]
+    k = (attempt * 2) % len(tests)
+    picked = (tests[k:] + tests[:k])[:2]
+    actual: dict[int, str] = {}
+    if runner is not None:
+        try:
+            res = projects.run_tests(runner, {**problem, "tests": picked}, code)
+            actual = {i: o.actual for i, o in enumerate(res.tests) if o.passed and o.actual}
+        except Exception:  # noqa: BLE001 - no runner available: fall back to the expected results
+            actual = {}
+    return [{"input": t["input"][:300], "output": (actual.get(i) or t["output"])[:300]} for i, t in enumerate(picked)]
+
+
 def real_runs(language: str, code: str, problem: dict, runner, attempt: int = 0) -> list[dict]:
     """Run the candidate's own code on the problem's inputs (short outputs, so they can be said aloud).
     These are the trace questions' answers: always the real output, never a model's guess."""
+    if problem.get("source") == "exercism":
+        return _exercism_runs(code, problem, runner, attempt)
+    if problem.get("source") == "project":
+        return _project_runs(code, problem, runner, attempt)
     tests = [t for t in problem.get("tests", []) if len(t["output"]) <= 60] or problem.get("tests", [])
     if tests:
         k = (attempt * 2) % len(tests)
@@ -216,8 +257,11 @@ def plan_questions(language: str, code: str, problem: dict, runner=None, llm=Non
                    attempt: int = 0) -> list[dict]:
     """15 questions in 6 rounds for THIS submission (see core/viva_plan.py)."""
     previous = previous or []
-    a = analyze_code(language, code)
     runs = real_runs(language, code, problem, runner, attempt)
+    if problem.get("source") == "project":  # the files without their marker lines, read as one program
+        from app.core.projects import FILE_MARKER
+        code = FILE_MARKER.sub("", code)
+    a = analyze_code(language, code)
     concept_for = lambda c: _concept_for(c, problem)  # noqa: E731
     templates = viva_plan.template_plan(language=language, code=code, problem=problem, features=a["features"],
                                         functions=a.get("functions", []), runs=runs, templates=TEMPLATES,
@@ -293,7 +337,7 @@ def start(db: Session, user: User, assessment: AssessmentSession, runner=None, l
         raise Conflict("This attempt used the chatbot, so it is practice: retake the assessment on your own",
                        code="assessment_not_counted")
     sub = db.get(Submission, assessment.result["viva_submission_id"])
-    problem = catalog.problem(sub.problem_id)
+    problem = _problem(db, sub)
     previous, attempt = _previous_questions(db, user.id, sub.problem_id)
     if runner is None:
         try:
@@ -328,7 +372,7 @@ def retake(db: Session, user: User, v: VivaSession, runner=None, llm=None) -> Vi
         raise Conflict("This viva is already passed", code="viva_passed")
     if len(taken) - 1 >= MAX_RETAKES:
         sub = db.get(Submission, v.submission_id)
-        problem = catalog.problem(sub.problem_id)
+        problem = _problem(db, sub)
         reason = f"Viva on {problem['title']} not passed after {MAX_RETAKES} retakes: mentor review needed"
         # mentors are college mentors: an associate (no college) has none, and an escalation needs a college
         if problem.get("concepts") and user.college_id and db.scalar(select(Escalation.id).where(  # asking again raises no second one
@@ -465,7 +509,7 @@ def _complete(db: Session, v: VivaSession) -> None:
     v.score = summary(v)["score"]
     v.status = "completed"
     sub = db.get(Submission, v.submission_id)
-    problem = catalog.problem(sub.problem_id)
+    problem = _problem(db, sub)
     for i, s in focus_scores.items():
         concept = v.plan[i]["concept_id"]
         targets = [concept] if concept else problem["concepts"][:1]

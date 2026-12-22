@@ -25,7 +25,9 @@ SECTION_MIN_TOPICS, SECTION_MAX_TOPICS, SECTION_MAX_HOURS = 3, 6, 8.0  # roadmap
 CHECK_EXPIRY_MINUTES = 60  # an abandoned check stops locking the tutor after this
 RECENCY_DECAY = 0.85  # each newer observation multiplies older weights by this
 MASTERED_SCORE = 0.70
-MASTERED_MIN_WEIGHT = 1.0
+MASTERED_MIN_WEIGHT = 3.0  # direct evidence weight needed: one question is never enough
+MASTERED_MIN_EVIDENCE = 3  # separate direct observations (inferred answers and hints do not count)
+INDIRECT_SOURCES = ("diagnostic_inferred", "hint")  # shape the score, never prove mastery
 NOT_UNDERSTOOD_SCORE = 0.40
 
 # ---- diagnostic assessment (core/assessment.py) ----

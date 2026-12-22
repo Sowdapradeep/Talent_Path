@@ -20,6 +20,20 @@ from app.seed import DEMO_PASSWORD
 TEST_DB = os.getenv("TALENTPATH_TEST_DATABASE_URL", "")
 
 
+EXERCISM_FIXTURES = os.path.join(os.path.dirname(__file__), "fixtures", "exercism")
+
+
+@pytest.fixture(autouse=True)
+def exercism_offline():
+    """Assessment problems come from saved Exercism files (MIT licensed), never the internet, in every test."""
+    from app.core import exercism
+    exercism.use_source(exercism.FolderSource(EXERCISM_FIXTURES))
+    exercism.seed(0)
+    yield
+    exercism.use_source(None)
+    exercism.seed(None)
+
+
 @pytest.fixture
 def session_factory():
     knowledge_graph.reset_cache()

@@ -2,6 +2,8 @@
 from datetime import date, timedelta
 from urllib.parse import urlsplit
 import re
+import unicodedata
+import zoneinfo
 
 import phonenumbers
 from sqlalchemy import select
@@ -13,18 +15,19 @@ from app.core.errors import Conflict, Forbidden, Invalid, NotFound
 from app.db.models import Passport, User, Roadmap, RoadmapItem, LearningGoal, Project, utcnow
 
 COMMON = {
-    "Introduction": "Headline:120|About me:1000|Country|Preferred language|Time zone|Mobile number:tel",
+    "Introduction": "About me:1000|Country:country|Preferred language:100|Time zone:timezone|Mobile number:tel",
     "Links": "LinkedIn:url|GitHub:url|Portfolio:url|LeetCode:url|HackerRank:url",
     "Experience": "Title*|Organization*|Role|Start date*:date|End date:date|Currently working:Yes,No|Responsibilities:1000|Achievements:1000|Evidence:url",
     "Projects": "Title*|Organization|Role|Technologies|Start date*:date|End date:date|Currently working:Yes,No|Description:1000|Contributions:1000|GitHub:url|Live project:url|Evidence:url",
-    "Credentials": "Certificate*|Issuer*|Credential ID|Issue date*:date|Expiry date:date|Verification link:url",
+    "Credentials": "Certificate*|Issuer*|Credential ID|Issue date:date|Expiry date:date|Verification link:url",
     "Achievements": "Title*|Category:Award,Hackathon,Badge,Other|Date:date|Description:1000|Evidence:url",
     "Skill experience": "Technology*|Category|Years:0-60|Last used:date|Evidence:url",
 }
 ROLES = {
     "student": {
         "Education": "University*|Registration number*|Degree*|Specialization|Semester*:1-16|Admission year*:1950-2100|Graduation year*:1951-2110|Grading scale:4,5,10,100|CGPA or percentage:0-100|Active backlogs:0-100",
-        "Career": "Target role|Technology stack|Preferred location|Internship experience:1000|Available for internships:Yes,No",
+        # students have no career path yet: what they want from an internship (finished internships go under Experience)
+        "Internship": "Looking for an internship*:Yes,No|Preferred role|Technology stack|Preferred location|Available from:date|Internship experience:1000",
         "Assignment": "Assigned mentor|Batch",
     },
     "associate": {
@@ -32,7 +35,8 @@ ROLES = {
         "Employment": "Employee ID*|Designation*|Department*|Business unit*|Band|Joining date*:date|Reporting manager*|Work location*",
         "Allocation": "Status*:Allocated,Bench,Training,Available|Allocation percentage*:0-100|Current project|Start date:date|End date:date|Bench since:date|Available from:date",
     },
-    "manager": {
+    "manager": {  # managers grew from associates: they keep the associate career details
+        "Career": "Primary skill*|Secondary skills|Relevant experience (years)*:0-60|Preferred career path",
         "Employment": "Employee ID*|Designation*|Department*|Business unit*|Reporting manager|Work location",
         "Leadership": "Technology expertise|Resource responsibilities:1000|Team",
     },
@@ -46,7 +50,67 @@ MANAGED = {"Assignment", "Employment", "Allocation"}
 DOMAINS = {"LinkedIn": "linkedin.com", "GitHub": "github.com", "LeetCode": "leetcode.com", "HackerRank": "hackerrank.com"}
 
 
+# ---- what each free-text field may contain (the website checks the same rules: frontend/src/lib/passportRules.ts) ----
+LEGACY_FIELDS = {"Headline"}  # removed from the form; dropped quietly when an old row is saved again
+_WORDS = " .'-\u2019"           # names of things: letters, spaces and . ' -
+_ORG = _WORDS + ",&()"          # organisations and universities may add , & ( )
+_GENERAL = _ORG + "/+#:0123456789"  # titles, skills and projects: also numbers and / + # : (C++, C#, Node.js)
+_PROSE = _GENERAL + ";!?%\n\r\t"   # longer descriptions: sentence punctuation as well
+RULES = {
+    "Country": (" ", "a country in words: letters and spaces only"),
+    "Preferred language": (" ,", "languages in words: letters, spaces and commas only"),
+    "About me": (" .,'-\u20190123456789\n\r", "words and numbers (with . , ' -) only"),
+    "Certificate": (" 0123456789", "letters, numbers and spaces only"),
+    "Issuer": (" 0123456789", "letters, numbers and spaces only"),
+    **{k: (_WORDS, "letters, spaces and . ' - only") for k in (
+        "Assigned mentor", "Reporting manager", "Designation", "Department", "Business unit", "Degree",
+        "Specialization", "Target role", "Preferred role", "Preferred career path", "Category", "Role")},
+    **{k: (_ORG, "letters, spaces and . , ' - & ( ) only") for k in ("University", "Organization", "Team")},
+    **{k: (_ORG + "/#0123456789", "letters, numbers, spaces and . , ' - & ( ) / # only") for k in (
+        "Work location", "Preferred location")},
+}
+
+
+def _countries() -> list[dict]:
+    """Every country or region the phone library knows: name, dialling code and valid mobile lengths."""
+    from phonenumbers import geocoder
+    out = []
+    for code in sorted(phonenumbers.SUPPORTED_REGIONS):
+        meta = phonenumbers.PhoneMetadata.metadata_for_region(code)
+        name = geocoder._region_display_name(code, "en")
+        if not meta or not name:
+            continue
+        dial = phonenumbers.country_code_for_region(code)
+        lengths = [n for n in (meta.mobile.possible_length if meta.mobile else ()) if n > 0] or \
+                  [n for n in meta.general_desc.possible_length if n > 0]
+        out.append({"code": code, "name": name, "dial": f"+{dial}", "lengths": sorted(set(lengths)),
+                    "main": phonenumbers.region_code_for_country_code(dial) == code})
+    return sorted(out, key=lambda c: c["name"])
+
+
+COUNTRIES = _countries()
+COUNTRY_NAMES = {c["name"].casefold(): c["name"] for c in COUNTRIES}
+
+
+def _text_rule(label: str, kind: str, value: str) -> None:
+    """Refuse symbols a field cannot need. Unlisted short fields allow words, numbers and . , ' - & ( ) / + # :"""
+    allowed, words = RULES.get(label, (_PROSE if kind == "1000" else _GENERAL, ""))
+    bad = sorted({c for c in value if not (c.isalpha() or c in allowed or unicodedata.category(c)[0] == "M")})
+    if bad:
+        what = words or ("words, numbers and sentence punctuation only" if kind == "1000"
+                         else "letters, numbers, spaces and . , ' - & ( ) / + # : only")
+        raise Invalid(f"{label}: use {what} (not {' '.join(bad[:6])})")
+    if not any(c.isalpha() for c in value) and label not in {"Band", "Batch", "Credential ID", "Assigned batches"}:
+        raise Invalid(f"Enter words for {label}")
+
+
+# administrators do not learn or build a portfolio: their passport is contact details only
+ADMIN_SPEC = {"Introduction": "Country:country|Preferred language:100|Time zone:timezone|Mobile number:tel"}
+
+
 def spec(role):
+    if role == "admin":
+        return dict(ADMIN_SPEC)
     return {"Introduction": COMMON["Introduction"], **ROLES.get(role, {}), **COMMON,
             "Preferences": "Portfolio visibility:Private,Managed viewers|Learning reminders:On,Off|Message notifications:On,Off"}
 
@@ -59,6 +123,7 @@ def fields(schema):
 
 def clean(schema, row):
     result = {}
+    row = {k: v for k, v in row.items() if k not in LEGACY_FIELDS}
     for label, kind, required in fields(schema):
         value = row.get(label, "").strip()
         if not value:
@@ -73,10 +138,19 @@ def clean(schema, row):
                 value = date.fromisoformat(value).isoformat()
                 if label in {"Joining date", "Bench since", "Issue date", "Last used"} and value > date.today().isoformat():
                     raise Invalid(f"{label} cannot be in the future")
+            elif kind == "country":
+                if value.casefold() not in COUNTRY_NAMES:
+                    raise Invalid("Country: choose a country from the suggestions")
+                value = COUNTRY_NAMES[value.casefold()]
+            elif kind == "timezone":
+                if value not in zoneinfo.available_timezones():
+                    raise Invalid("Choose a time zone from the list")
             elif kind == "tel":
+                if not re.fullmatch(r"\+[0-9]{6,15}", value):
+                    raise Invalid("Mobile number: use + and the country code, then digits only (e.g. +919876543210)")
                 phone = phonenumbers.parse(value, None)
                 if not phonenumbers.is_valid_number(phone):
-                    raise Invalid("Use a valid mobile number with country code")
+                    raise Invalid("Mobile number: this is not a valid number for the chosen country code")
                 value = phonenumbers.format_number(phone, phonenumbers.PhoneNumberFormat.E164)
             elif kind == "url":
                 u = urlsplit(value)
@@ -96,8 +170,8 @@ def clean(schema, row):
             elif label in {"Registration number", "Employee ID", "Mentor ID"}:
                 if not re.fullmatch(r"[A-Za-z0-9-]{2,20}", value):
                     raise Invalid(f"{label} needs 2–20 letters, digits or hyphens")
-            elif kind.isdigit() and not any(c.isalpha() for c in value) and label not in {"Band", "Batch", "Credential ID", "Assigned batches"}:
-                raise Invalid(f"Enter words for {label}")
+            elif kind.isdigit():
+                _text_rule(label, kind, value)
         except (ValueError, phonenumbers.NumberParseException):
             raise Invalid(f"Check {label}") from None
         result[label] = value
@@ -129,8 +203,25 @@ def editable(viewer, user, key):
     return key in MANAGED and viewer.role in {"admin", "manager", "mentor"}
 
 
+OLD_STUDENT_CAREER = {"Target role": "Preferred role", "Technology stack": "Technology stack",
+                      "Preferred location": "Preferred location", "Internship experience": "Internship experience",
+                      "Available for internships": "Looking for an internship"}
+
+
 def get_record(db, user):
     return db.get(Passport, user.id) or Passport(user_id=user.id, sections={}, pending={})
+
+
+def shown_sections(user, record) -> dict:
+    """The saved sections as the passport shows them. A student's old Career answers appear as Internship (read
+    only here, so the record's revision does not change; they are stored that way when Internship is next saved)."""
+    sections = record.sections or {}
+    if user.role == "student" and "Career" in sections and "Internship" not in sections:
+        old = (sections["Career"] or [{}])[0]
+        row = {new: old[k] for k, new in OLD_STUDENT_CAREER.items() if old.get(k)}
+        row.setdefault("Looking for an internship", "Yes")
+        return {**{k: v for k, v in sections.items() if k != "Career"}, "Internship": [row]}
+    return sections
 
 
 def save(db, viewer, user, key, rows, revision):
@@ -158,7 +249,7 @@ def save(db, viewer, user, key, rows, revision):
             raise Invalid("Department is limited to 100 characters")
         record.employee = employee.lower()
         user.employee_id, user.department = employee, data["Department"]
-    if key == "Career" and user.role == "associate":
+    if key == "Career" and user.role in {"associate", "manager"}:
         if user.experience_years is None or float(data["Relevant experience (years)"]) > user.experience_years:
             raise Invalid("Set total experience in Edit profile first. Relevant experience cannot exceed it.")
     if key == "Allocation":
@@ -173,7 +264,8 @@ def save(db, viewer, user, key, rows, revision):
         user.project_start_date = date.fromisoformat(data["Start date"]) if allocated else None
         user.project_end_date = date.fromisoformat(data["End date"]) if "End date" in data else None
         user.bench_days = (date.today() - date.fromisoformat(data["Bench since"])).days if "Bench since" in data else 0
-    record.sections = {**record.sections, key: entries}
+    record.sections = {**{k: v for k, v in (record.sections or {}).items()
+                          if not (key == "Internship" and k == "Career")}, key: entries}
     db.add(record)
     sessions.audit(db, user, f"Updated {key}", viewer)
     try:
@@ -216,14 +308,14 @@ def report(db, user):
 def view(db, viewer, user):
     record = get_record(db, user)
     own = viewer.id == user.id
-    sections = record.sections
+    sections = shown_sections(user, record)
     prefs = sections.get("Preferences", [{}])[0]
     visible = own or prefs.get("Portfolio visibility") == "Managed viewers"
     schema = {key: s for key, s in spec(user.role).items() if own or key in MANAGED or
-              key != "Preferences" and (visible or key in {"Education", "Career", "Teaching", "Leadership"})}
+              key != "Preferences" and (visible or key in {"Education", "Career", "Internship", "Teaching", "Leadership"})}
     data = {k: sections[k] for k in schema if k in sections}
     if not own and "Introduction" in data:
-        data["Introduction"] = [{k:v for k,v in data["Introduction"][0].items() if k in {"Headline", "About me"}}]
+        data["Introduction"] = [{k:v for k,v in data["Introduction"][0].items() if k == "About me"}]
     if "Employment" in schema and "Employment" not in data and user.employee_id:
         data["Employment"] = [{"Employee ID": user.employee_id}]
     bench = data.get("Allocation", [{}])[0].get("Bench since")
@@ -235,10 +327,14 @@ def view(db, viewer, user):
     if own:
         out["factor"] = bool(record.secret)
         checks = {"Name": user.name, "Email": user.email, "Location": user.current_location,
-                  "Headline": data.get("Introduction", [{}])[0].get("Headline"), "About me": data.get("Introduction", [{}])[0].get("About me"),
+                  "About me": data.get("Introduction", [{}])[0].get("About me"),
                   **{k: data.get(k) for k in ROLES.get(user.role, {}) if k not in MANAGED}}
         if user.role == "student":
             checks.update(College=user.college_id, Department=user.department, Year=user.year_of_study)
+        if user.role == "admin":
+            intro = data.get("Introduction", [{}])[0]
+            checks = {"Name": user.name, "Email": user.email, "Location": user.current_location,
+                      "Country": intro.get("Country"), "Mobile number": intro.get("Mobile number")}
         out["missing"] = [k for k,v in checks.items() if not v]
         out["completion"] = round(100*(1-len(out["missing"])/len(checks)))
     if user.role in {"student", "associate", "manager", "mentor"}:

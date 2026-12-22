@@ -227,8 +227,7 @@ def generate(db: Session, user: User, goal: LearningGoal, today: date | None = N
         r.position = i
     total_days = _layout(rows, daily)
     db.add_all(rows)
-    notes = [f"Skipped {len(gaps['summary']['covered_technologies'])} fully covered technologies and every concept "
-             f"you already demonstrated."]
+    notes: list[str] = []
     if deadline:
         available = (deadline - today).days
         if total_days > available:
@@ -369,7 +368,7 @@ def to_dict(db: Session, roadmap: Roadmap) -> dict:
         "goal": {"id": goal.id, "label": goal_label(db, goal), "entry_option": goal.entry_option,
                  "role_id": goal.role_id, "technology_ids": goal.technology_ids},
         "start_date": roadmap.start_date.isoformat(), "daily_hours": roadmap.daily_hours,
-        "deadline": roadmap.deadline.isoformat() if roadmap.deadline else None, "notes": roadmap.notes,
+        "deadline": roadmap.deadline.isoformat() if roadmap.deadline else None, "notes": [n for n in roadmap.notes if not _old_skip_note(n)],
         "progress": {"done": done, "total": len(rows), "ratio": round(done / len(rows), 3) if rows else 1.0},
         "slip_days": slip_days(roadmap, rows),
         "sections": [{k: sec[k] for k in ("number", "technology_id", "phase", "concepts", "checkpoint_id", "done")}
@@ -381,3 +380,8 @@ def to_dict(db: Session, roadmap: Roadmap) -> dict:
                    "date": (roadmap.start_date + timedelta(days=r.day_index)).isoformat(),
                    "week": r.day_index // 7 + 1, "status": r.status, "reason": r.reason} for r in rows],
     }
+
+
+def _old_skip_note(note: str) -> bool:
+    """The "Skipped N fully covered technologies" line older roadmaps stored; it is no longer shown."""
+    return note.startswith("Skipped ") and "fully covered technologies" in note

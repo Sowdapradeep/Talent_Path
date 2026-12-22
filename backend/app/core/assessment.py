@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 
 from app.core import catalog, help_review, mastery, policy, question_format, xapi
 from app.core import knowledge_graph as kg
+from app.core import exercism, projects
 from app.core.code_runner import CodeRunner, run_tests
 from app.core.errors import Conflict, Forbidden, Invalid, NotFound
 from app.core.profiling import claimed_levels, goal_requirements
@@ -29,18 +30,31 @@ from app.db.models import AssessmentSession, Concept, Evidence, LearningGoal, Su
 
 # ---------- item bank ----------
 
-def generate_item(db: Session, concept: Concept) -> dict:
-    """Generated conceptual item for concepts without authored questions: pick the
-    statement that is true about this concept among statements about sibling concepts."""
-    def first_sentence(text: str) -> str:
-        return text.split(". ")[0].rstrip(".") + "."
+def _sentences(text: str) -> list[str]:
+    return [p.strip().rstrip(".") + "." for p in re.split(r"(?<=[.!?])\s+", (text or "").strip()) if len(p.strip()) > 20]
 
+
+def generate_item(db: Session, concept: Concept) -> dict | None:
+    """Generated conceptual item for concepts without authored questions: pick the statement that is true about
+    this concept among statements about the OTHER topics of the same technology (never another technology, which
+    made the answer obvious: a Linux question offering Selenium facts). None when the technology doesn't have
+    enough other material for at least two wrong options; that topic then gets no generated question."""
+    right_sentences = _sentences(concept.notes)
+    if not right_sentences:
+        return None
+    right = right_sentences[0]
+    own = set(right_sentences) | set(_sentences(catalog.why(concept.id) or ""))  # all true about this topic
     siblings = [c for c in catalog.concepts_of(db, concept.technology_id) if c.id != concept.id]
-    if len(siblings) < 3:
-        siblings += list(db.scalars(select(Concept).where(Concept.technology_id != concept.technology_id)
-                                    .order_by(Concept.id).limit(3 - len(siblings) + 2)))
-    distractors = [first_sentence(c.notes) for c in siblings[:3]]
-    options = [first_sentence(concept.notes), *distractors]
+    # statements about the other topics of the technology: their notes first, then their "why we use it" texts
+    pools = [_sentences(c.notes) + _sentences(catalog.why(c.id) or "") for c in siblings]
+    distractors: list[str] = []
+    for depth in range(max((len(p) for p in pools), default=0)):
+        for p in pools:
+            if depth < len(p) and p[depth] not in own and p[depth] not in distractors:
+                distractors.append(p[depth])
+    if len(distractors) < 2:
+        return None
+    options = [right, *distractors[:3]]
     seed = int(hashlib.sha256(concept.id.encode()).hexdigest(), 16)
     rotation = seed % len(options)
     rotated = options[rotation:] + options[:rotation]
@@ -129,8 +143,8 @@ def quiz_pool(db: Session, concept: Concept) -> list[dict]:
     if w:
         pool.append(w)
     pool += output_items(concept.id)
-    if len(pool) < 3:
-        pool.append(generate_item(db, concept))
+    if len(pool) < 3 and (gen := generate_item(db, concept)) is not None:
+        pool.append(gen)
     return pool
 
 
@@ -142,7 +156,7 @@ def item_for(db: Session, concept_id: str, exclude: set[str] = frozenset(), targ
             return pool[0]
         return min(pool, key=lambda q: (abs(int(q.get("difficulty", 2)) - target), pool.index(q)))
     gen = generate_item(db, catalog.get_concept(db, concept_id))
-    if gen["id"] in exclude:
+    if gen is None or gen["id"] in exclude:
         raise NotFound("No more items for this concept")
     return gen
 
@@ -177,7 +191,10 @@ def get_item(db: Session, qid: str) -> dict:
         from app.core import question_bank
         return question_bank.get(db, qid)
     if qid.startswith("gen."):
-        return generate_item(db, catalog.get_concept(db, qid[4:]))
+        item = generate_item(db, catalog.get_concept(db, qid[4:]))
+        if item is None:
+            raise NotFound(f"Unknown item {qid}")
+        return item
     if qid.startswith("out."):
         for item in output_items(qid[4:qid.rindex(".")]):
             if item["id"] == qid:
@@ -250,8 +267,17 @@ def _advance(db: Session, s: AssessmentSession) -> None:
             st["pending"] = {"item_id": CODE_PREFIX + problem["id"], "tech": tech, "concept": problem["concepts"][0]}
             s.state = st
             return
-        concept = min(candidates, key=lambda c: (abs(g.nodes[f"concept:{c}"]["difficulty"] - target), c))
-        item = item_for(db, concept, set(st["asked_items"]), target)
+        # the topic nearest the target difficulty that has a question; a topic without one is skipped
+        item = concept = None
+        for c in sorted(candidates, key=lambda c: (abs(g.nodes[f"concept:{c}"]["difficulty"] - target), c)):
+            try:
+                item, concept = item_for(db, c, set(st["asked_items"]), target), c
+                break
+            except NotFound:
+                continue
+        if item is None:
+            q["done"] = True
+            continue
         st["pending"] = {"item_id": item["id"], "tech": tech, "concept": concept}
         s.state = st
         return
@@ -420,23 +446,80 @@ def quality_checks(language: str, code: str) -> dict:
 
 # ---------- independent assessment ----------
 
-def assessment_problems(tech_id: str) -> list[dict]:
-    return [p for p in catalog.problems() if p["tech"] == tech_id and p["pool"] == "assessment"
-            and question_format.passes(p)]
+def session_problem(s: AssessmentSession, problem_id: str) -> dict:
+    """A problem of this attempt: the Exercism problem or stack project kept with it, or (older attempts) one from
+    problems.json."""
+    st = s.state or {}
+    kept = {**st.get("exercism", {}), **st.get("projects", {})}
+    return kept[problem_id] if problem_id in kept else catalog.problem(problem_id)
 
 
-def start_independent(db: Session, user: User, tech_id: str) -> AssessmentSession:
+def problem_for_submission(db: Session, sub: Submission) -> dict:
+    s = db.get(AssessmentSession, sub.session_id) if sub.session_id else None
+    return session_problem(s, sub.problem_id) if s is not None else catalog.problem(sub.problem_id)
+
+
+def _run(runner: CodeRunner, problem: dict, code: str, include_hidden: bool):
+    if problem.get("source") == "exercism":
+        return exercism.run_tests(runner, problem, code, include_hidden=include_hidden)
+    if problem.get("source") == "project":
+        return projects.run_tests(runner, problem, code, include_hidden=include_hidden)
+    return run_tests(runner, problem, code, include_hidden=include_hidden)
+
+
+def _quality(problem: dict, code: str) -> dict:
+    """Code quality for the score. A project's files are checked together, without their file marker lines;
+    SQL and HTML have no code checks beyond every file being written and readable."""
+    if problem.get("source") != "project":
+        return quality_checks(problem["language"], code)
+    files = projects.split_files(code, problem)
+    own = {f["name"]: files.get(f["name"], "") for f in problem["files"] if not f.get("readonly")}
+    if problem["language"] in ("python", "javascript"):
+        return quality_checks(problem["language"], "\n\n".join(own.values()))
+    starters = {f["name"]: f["starter"] for f in problem["files"]}
+    checks = {"every_file_written": all(t.strip() and t.strip() != starters.get(n, "").strip() for n, t in own.items()),
+              "reasonable_line_length": all(len(line) <= 160 for t in own.values() for line in t.splitlines())}
+    return {"score": round(sum(checks.values()) / len(checks), 3), "checks": checks}
+
+
+def _seen_slugs(db: Session, user: User, tech_id: str) -> list[str]:
+    """Exercism problems and stack projects this learner already had for the technology, oldest first (never
+    repeated if avoidable)."""
+    out: list[str] = []
+    for old in db.scalars(select(AssessmentSession).where(AssessmentSession.user_id == user.id,
+                                                          AssessmentSession.kind == "independent",
+                                                          AssessmentSession.technology_id == tech_id)
+                          .order_by(AssessmentSession.id)):
+        st = old.state or {}
+        for p in [*st.get("exercism", {}).values(), *st.get("projects", {}).values()]:
+            if p.get("slug") in out:
+                out.remove(p["slug"])
+            out.append(p["slug"])
+    return out
+
+
+def start_independent(db: Session, user: User, tech_id: str, runner: CodeRunner | None = None) -> AssessmentSession:
+    """Three problems for this attempt (easy, medium, hard), none the learner had before, each verified by running
+    its reference solution through our runner: Exercism problems for a language (core/exercism.py), or for a stack
+    three projects that build an application until every test passes (core/projects)."""
     tech = catalog.get_technology(db, tech_id)
-    problems = assessment_problems(tech_id)
-    if not tech.executable_language or not problems:
+    stack = projects.available(tech_id)
+    if not stack and (not tech.executable_language or not exercism.available(tech_id)):
         raise Invalid(f"Practical verification for {tech.name} is not available yet", code="not_verifiable_yet")
     existing = db.scalar(select(AssessmentSession).where(AssessmentSession.user_id == user.id,
                                                          AssessmentSession.kind == "independent",
                                                          AssessmentSession.status == "open"))
     if existing:
         return existing
+    if runner is None:
+        from app.core.code_runner import default_runner
+        runner = default_runner()
+    chooser = projects.choose if stack else exercism.choose
+    choice = chooser(runner, tech_id, _seen_slugs(db, user, tech_id))
+    kept = {p["id"]: {k: v for k, v in p.items() if k != "reference"} for p in choice.problems}  # never sent out
     s = AssessmentSession(user_id=user.id, technology_id=tech_id, kind="independent",
-                          state={"problems": [p["id"] for p in problems], "submissions": {}})
+                          state={"problems": list(kept), "projects" if stack else "exercism": kept, "submissions": {},
+                                 "notes": choice.notes})
     db.add(s)
     db.flush()
     return s
@@ -450,9 +533,9 @@ def submit_independent(db: Session, user: User, s: AssessmentSession, problem_id
         raise Conflict("This assessment is not open")
     if problem_id not in s.state["problems"]:
         raise Invalid("Problem is not part of this assessment")
-    p = catalog.problem(problem_id)
-    result = run_tests(runner, p, code, include_hidden=True)
-    quality = quality_checks(p["language"], code)
+    p = session_problem(s, problem_id)
+    result = _run(runner, p, code, include_hidden=True)
+    quality = _quality(p, code)
     pass_ratio = result.passed / result.total if result.total else 0.0
     sub = Submission(user_id=user.id, session_id=s.id, problem_id=problem_id, language=p["language"], code=code,
                      passed=result.passed, total=result.total, mode="assessment",
@@ -475,8 +558,15 @@ def submit_independent(db: Session, user: User, s: AssessmentSession, problem_id
     return {"submission_id": sub.id, "run": result.public(), "quality": quality, "score": sub.result["score"]}
 
 
-def run_independent(user: User, s: AssessmentSession, problem_id: str, code: str, runner: CodeRunner) -> dict:
+MAX_CUSTOM_INPUTS = 5
+MAX_CUSTOM_INPUT_CHARS = 10_000
+
+
+def run_independent(user: User, s: AssessmentSession, problem_id: str, code: str, runner: CodeRunner,
+                    inputs: list[str] | None = None) -> dict:
     """Run the code against the visible examples only: compile errors, output and pass or fail per example.
+    With `inputs`, run it on those inputs instead (the learner's own test cases): an input equal to an example's
+    is checked against that example's output, any other input only shows what the program printed.
     Nothing is saved or graded; Submit runs the hidden tests too."""
     if s.user_id != user.id:
         raise Forbidden("Not your assessment")
@@ -484,7 +574,21 @@ def run_independent(user: User, s: AssessmentSession, problem_id: str, code: str
         raise Conflict("This assessment is not open")
     if problem_id not in s.state["problems"]:
         raise Invalid("Problem is not part of this assessment")
-    return run_tests(runner, catalog.problem(problem_id), code, include_hidden=False).public()
+    problem = session_problem(s, problem_id)
+    if inputs and problem.get("source") != "project":  # a project runs its visible tests: it has no own inputs
+        if len(inputs) > MAX_CUSTOM_INPUTS or any(len(i) > MAX_CUSTOM_INPUT_CHARS for i in inputs):
+            raise Invalid(f"Run at most {MAX_CUSTOM_INPUTS} test cases of up to {MAX_CUSTOM_INPUT_CHARS} characters each")
+        if problem.get("source") == "exercism":
+            samples = {t["input"].strip(): t for t in problem["tests"] if not t.get("hidden")}
+            cases = []
+            for text in inputs:
+                c = exercism.parse_input(problem, text)
+                match = samples.get(c["input"].strip())
+                cases.append({**c, "expected": match["expected"]} if match else c)  # own input: no expected value
+            return exercism.run_cases(runner, problem, code, cases).public()
+        examples = {t["input"].strip(): t["output"] for t in problem["tests"] if not t.get("hidden")}
+        problem = {**problem, "tests": [{"input": i, "output": examples.get(i.strip())} for i in inputs]}
+    return _run(runner, problem, code, include_hidden=False).public()
 
 
 def help_independent(db: Session, user: User, s: AssessmentSession, problem_id: str, message: str,
@@ -496,7 +600,7 @@ def help_independent(db: Session, user: User, s: AssessmentSession, problem_id: 
         raise Conflict("This assessment is not open")
     if problem_id not in s.state["problems"]:
         raise Invalid("Problem is not part of this assessment")
-    p = catalog.problem(problem_id)
+    p = session_problem(s, problem_id)
     return help_review.ask(db, user, s, item_id=problem_id, concept_id=p["concepts"][0],
                            question={"prompt": p["statement"], "title": p["title"]}, message=message, llm=llm,
                            code=code)
@@ -523,7 +627,7 @@ def finish_independent(db: Session, user: User, s: AssessmentSession, llm=None) 
         tech = catalog.get_technology(db, s.technology_id)
         asked = {d["item_id"] for d in help_review.doubts(s)}
         results = [{"concept_id": c, "score": sc, "helped": pid in asked} for pid, sc in zip(s.state["problems"], scores)
-                   for c in catalog.problem(pid)["concepts"]]
+                   for c in session_problem(s, pid)["concepts"]]
         s.result = {**s.result, **help_review.review(db, llm, title=f"Independent assessment: {tech.name}",
                                                      results=results, doubt_list=help_review.doubts(s),
                                                      score=score, pass_mark=policy.LEVEL_THRESHOLDS[-1][0])}
@@ -536,6 +640,8 @@ def finish_independent(db: Session, user: User, s: AssessmentSession, llm=None) 
 INTEGRITY_KINDS = ("fullscreen_exit", "tab_hidden", "window_blur", "copy_blocked", "paste_blocked", "cut_blocked",
                    "context_menu_blocked", "drop_blocked", "fullscreen_unavailable")
 INTEGRITY_LIMIT = 500
+LEAVE_KINDS = ("fullscreen_exit", "tab_hidden", "window_blur")
+LEAVE_LIMIT = 2  # leaving the independent assessment this many times ends it
 
 
 def record_integrity(db: Session, user: User, s: AssessmentSession, kind: str, phase: str) -> dict:
@@ -550,8 +656,26 @@ def record_integrity(db: Session, user: User, s: AssessmentSession, kind: str, p
     if len(log) < INTEGRITY_LIMIT:
         log.append({"kind": kind, "phase": phase, "at": utcnow().isoformat()})
     s.state = {**s.state, "integrity": log}
+    if phase == "assessment" and s.status == "open" and _left_in_assessment(s) >= LEAVE_LIMIT:
+        _end_for_leaving(db, s)
     db.flush()
     return integrity_summary(s)
+
+
+def _left_in_assessment(s: AssessmentSession) -> int:
+    return sum(1 for e in s.state.get("integrity", []) if e["kind"] in LEAVE_KINDS and e.get("phase") == "assessment")
+
+
+def _end_for_leaving(db: Session, s: AssessmentSession) -> None:
+    """The learner left the test LEAVE_LIMIT times: the attempt ends here, does not count and gets no viva.
+    Problems already submitted keep their score so the learner can see where they stood."""
+    subs = {pid: db.get(Submission, sid) for pid, sid in s.state.get("submissions", {}).items()}
+    scores = [float(subs[pid].result["score"]) if subs.get(pid) else 0.0 for pid in s.state["problems"]]
+    s.status = "completed"
+    s.completed_at = utcnow()
+    s.result = {"score": round(sum(scores) / len(scores), 3) if scores else 0.0,
+                "per_problem": dict(zip(s.state["problems"], scores)), "viva_submission_id": None,
+                "counted": False, "ended": "left_limit"}
 
 
 def integrity_summary(s: AssessmentSession) -> dict:
@@ -560,4 +684,6 @@ def integrity_summary(s: AssessmentSession) -> dict:
     for e in log:
         counts[e["kind"]] = counts.get(e["kind"], 0) + 1
     left = counts.get("fullscreen_exit", 0) + counts.get("tab_hidden", 0) + counts.get("window_blur", 0)
-    return {"total": len(log), "counts": counts, "left_assessment": left, "flagged": left >= 3}
+    return {"total": len(log), "counts": counts, "left_assessment": left, "flagged": left >= 3,
+            "left_in_assessment": _left_in_assessment(s), "leave_limit": LEAVE_LIMIT,
+            "ended": bool(s.result and s.result.get("ended"))}

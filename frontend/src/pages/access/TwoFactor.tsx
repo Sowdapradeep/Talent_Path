@@ -106,7 +106,7 @@ export function TwoFactor({info,reload}:{info:SecurityInfo;reload:()=>void}) {
         <label className="flex items-center gap-2"><input type="checkbox" required/>I saved my recovery codes</label>
       </div>}
       {step==="enable"&&<div className="max-w-sm"><Field label="4. Enter the six-digit app code" hint="Enabling signs you out on all devices. Sign back in with your password and authenticator.">{id=>
-        <Input id={id} required name="code" autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} placeholder="000000"/>}</Field></div>}
+        <Input id={id} required name="code" autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} placeholder="000000" onInput={e=>{const t=e.currentTarget;t.value=t.value.replace(/[^0-9]/g,"")}}/>}</Field></div>}
       <ErrorNote error={error}/>
       <div className="flex flex-wrap gap-2">
         <Button loading={busy} variant={step==="disable"?"destructive":"default"}>{{setup:"Continue",enable:"Verify and enable",disable:"Confirm and turn off",regenerate:"Replace codes",saved:"Done"}[step]}</Button>

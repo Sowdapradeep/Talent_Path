@@ -3,27 +3,43 @@ import { Link } from "react-router-dom";
 import { BellRing, CheckCircle2, UserRoundSearch } from "lucide-react";
 import { PageHeader, pageBody } from "@/components/Layout";
 import { Button } from "@/components/ui/button";
-import { Badge, Card, Empty, ErrorNote, PageSkeleton } from "@/components/ui/primitives";
+import { Badge, Card, Empty, ErrorNote, PageSkeleton, Tabs } from "@/components/ui/primitives";
 import { useToast } from "@/components/toast";
 import { api } from "@/lib/api";
-import { useApi } from "@/lib/auth";
+import { useApi, useAuth } from "@/lib/auth";
 
-type Reason = { code: "not_started" | "inactive" | "failed_check" | "viva_failures"; text: string };
+type Reason = { code: "not_started" | "inactive" | "failed_check" | "viva_failures" | "lead_never_signed_in" | "lead_inactive" | "team_stalled"; text: string };
+type Scope = "managers" | "mentors" | "learners";
 type Row = { user: { id: number; name: string; role: string; email: string }; last_active: string | null; reasons: Reason[];
   last_nudged: string | null; can_nudge: boolean };
 
-const TONE = { not_started: "slate", inactive: "amber", failed_check: "red", viva_failures: "red" } as const;
-const ROLE = { associate: "Associate", student: "Student" } as Record<string, string>;
+const TONE = { not_started: "slate", inactive: "amber", failed_check: "red", viva_failures: "red",
+  lead_never_signed_in: "slate", lead_inactive: "amber", team_stalled: "red" } as const;
+const ROLE = { associate: "Associate", student: "Student", manager: "Manager", mentor: "Mentor" } as Record<string, string>;
+const SUBTITLE: Record<Scope, string> = {
+  managers: "Managers who have not signed in for 7 days, or whose own people need attention.",
+  mentors: "Mentors who have not signed in for 7 days, or whose students need attention.",
+  learners: "Learners who have not been active for 7 days, did not pass their last check, or failed their viva twice in a row.",
+};
+const EMPTY: Record<Scope, string> = {
+  managers: "Every manager is active and their teams are on track.",
+  mentors: "Every mentor is active and their students are on track.",
+  learners: "Everyone you manage is on track. Nothing to follow up right now.",
+};
 const ago = (iso: string | null) => {
   if (!iso) return "Never";
   const days = Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000);
   return days <= 0 ? "Today" : days === 1 ? "Yesterday" : `${days} days ago`;
 };
 
-/** Mentors, managers and administrators: the learners who need attention, with a one-click reminder. */
+/** Mentors, managers and administrators: the people who need attention, with a one-click reminder. Administrators
+ * start with their managers and can switch to mentors or learners; managers can also look at their mentors. */
 export default function FollowUpPage() {
   const toast = useToast();
-  const { data, error, loading, reload, setData } = useApi<Row[]>("/api/messages/follow-up");
+  const { user } = useAuth();
+  const scopes: Scope[] = user?.role === "admin" ? ["managers", "mentors", "learners"] : user?.role === "manager" ? ["learners", "mentors"] : ["learners"];
+  const [scope, setScope] = useState<Scope>(scopes[0]!);
+  const { data, error, loading, reload, setData } = useApi<Row[]>(`/api/messages/follow-up?scope=${scope}`, [scope]);
   const [busy, setBusy] = useState<number | null>(null);
   const nudge = async (row: Row) => {
     setBusy(row.user.id);
@@ -39,10 +55,13 @@ export default function FollowUpPage() {
   };
   return (
     <>
-      <PageHeader title="Follow-up" subtitle="Learners who have not been active for 7 days, did not pass their last check, or failed their viva twice in a row." />
+      <PageHeader title="Follow-up" subtitle={SUBTITLE[scope]} />
       <div className={pageBody}>
-        {loading && !data ? <PageSkeleton rows={3} /> : error ? <ErrorNote error={error} onRetry={() => void reload()} /> : !data?.length ? (
-          <Empty icon={<CheckCircle2 size={28} className="text-emerald-600" />}>Everyone you manage is on track. Nothing to follow up right now.</Empty>
+        {scopes.length > 1 && (
+          <Tabs value={scope} onChange={setScope} tabs={scopes.map((id) => ({ id, label: id.charAt(0).toUpperCase() + id.slice(1) }))} />
+        )}
+        {loading ? <PageSkeleton rows={3} /> : error ? <ErrorNote error={error} onRetry={() => void reload()} /> : !data?.length ? (
+          <Empty icon={<CheckCircle2 size={28} className="text-emerald-600" />}>{EMPTY[scope]}</Empty>
         ) : (
           <Card>
             <p className="border-b border-slate-100 px-4 py-3 text-sm text-slate-600">

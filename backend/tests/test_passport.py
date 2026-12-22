@@ -24,7 +24,7 @@ def test_sections(client, as_user):
         assert res.status_code == expected, res.text
         if expected == 200:
             p.update(res.json())
-    put("Introduction", {"Headline": "Software engineer", "Mobile number": "+14155552671"})
+    put("Introduction", {"About me": "Software engineer with 2 years of practice", "Mobile number": "+14155552671"})
     put("Links", {"GitHub":"https://github.com.invalid/person"}, 422)
     put("Education", {"University":"University", "Registration number":"AB-12","Degree":"BSc","Semester":"3","Admission year":"2025","Graduation year":"2023"},422)
     put("Projects", {"Title":"Project","Start date":"2026-01-01","End date":"2025-10-01"},422)
@@ -32,7 +32,7 @@ def test_sections(client, as_user):
     put("Assignment", {"Assigned mentor":"Ada"}, h=mentor)
     put("Preferences", {"Portfolio visibility":"Managed viewers"})
     shared = client.get(url, headers=mentor).json()["data"]["Introduction"][0]
-    assert shared == {"Headline":"Software engineer"}
+    assert shared == {"About me": "Software engineer with 2 years of practice"}
     assert client.get(url, headers=student).json()["completion"] > 0
 
 
@@ -108,3 +108,122 @@ def test_authenticator_setup_and_recovery(client, as_user):
     assert sign(codes[2]).status_code == 422
     assert client.post(url+"disable",headers=new,json={**body,"otp":replacement[0]}).is_success
     assert sign("").is_success
+
+
+def test_each_introduction_field_has_its_own_rule(client, as_user):
+    student, url = identity(client, as_user, "student")
+    rev = lambda: client.get(url, headers=student).json()["revision"]  # noqa: E731
+    put = lambda row: client.put(url + "/Introduction", headers=student, json={"revision": rev(), "rows": [row]})  # noqa: E731
+    for row, words in [({"Country": "dxfcbnk;!@#$^OP7845"}, "from the suggestions"), ({"Country": "Indiaa"}, "from the suggestions"),
+                       ({"Mobile number": "+911234"}, "not a valid number"),
+                       ({"Preferred language": "!@#$%^&*(AEWSD887"}, "languages in words"),
+                       ({"About me": "dxfcbnk;!@#$^OP7845"}, "words and numbers"),
+                       ({"Time zone": "dxfcbnk;!@#$^OP7845"}, "time zone from the list"),
+                       ({"Mobile number": "awsedrghjkml!@#$%^&*()_89456"}, "digits only"),
+                       ({"Mobile number": "9876543210"}, "digits only")]:
+        r = put(row)
+        assert r.status_code == 422 and words in r.json()["message"], (row, r.text)
+    ok = {"About me": "Final year student, 3 projects.", "Country": "India", "Preferred language": "Tamil, English",
+          "Time zone": "Asia/Kolkata", "Mobile number": "+919876543210"}
+    assert put(ok).status_code == 200
+    # an old row that still carries the removed Headline saves without it
+    assert put({**ok, "Headline": "Old headline"}).status_code == 200
+    assert put({**ok, "Country": "united arab emirates"}).status_code == 200  # saved with its proper name
+    assert client.get(url, headers=student).json()["data"]["Introduction"][0]["Country"] == "United Arab Emirates"
+    saved = client.get(url, headers=student).json()["data"]["Introduction"][0]
+    assert "Headline" not in saved
+    assert "Headline" not in client.get(url, headers=student).json()["schema"]["Introduction"]
+
+
+def test_other_passport_text_fields_refuse_symbols(client, as_user):
+    student, url = identity(client, as_user, "student")
+    rev = client.get(url, headers=student).json()["revision"]
+    r = client.put(url + "/Projects", headers=student, json={"revision": rev, "rows": [
+        {"Title": "Shop@#$%", "Start date": "2026-01-01"}]})
+    assert r.status_code == 422 and "Title" in r.json()["message"]
+    r = client.put(url + "/Projects", headers=student, json={"revision": rev, "rows": [
+        {"Title": "C++ inventory app 2", "Technologies": "C#, Node.js", "Start date": "2026-01-01",
+         "Description": "Built the API; tested it (90% coverage)!"}]})
+    assert r.status_code == 200, r.text
+
+
+def test_name_is_saved_from_first_middle_and_last(client, as_user):
+    h = as_user("student@demo.talentpath.dev")
+    r = client.put("/api/me/profile", json={"first_name": "Raja", "middle_name": "Ganapathi", "last_name": "M"}, headers=h)
+    assert r.status_code == 200 and r.json()["name"] == "Raja Ganapathi M"
+    assert client.put("/api/me/profile", json={"first_name": "Raja", "last_name": "M1"}, headers=h).status_code == 422
+    assert client.put("/api/me/profile", json={"first_name": "", "last_name": "Kumar"}, headers=h).status_code == 422
+    assert client.put("/api/me/profile", json={"first_name": "Priya"}, headers=h).json()["name"] == "Priya"
+
+
+def test_managers_keep_the_associate_career_details(client, as_user):
+    manager, url = identity(client, as_user, "manager")
+    assert "Career" in client.get(url, headers=manager).json()["schema"]
+    r = client.put("/api/me/profile", json={"experience_years": 9, "skill_cluster": "Java full stack"}, headers=manager)
+    assert r.status_code == 200, r.text
+    rev = client.get(url, headers=manager).json()["revision"]
+    r = client.put(url + "/Career", headers=manager, json={"revision": rev, "rows": [
+        {"Primary skill": "Java", "Relevant experience (years)": "6", "Preferred career path": "Delivery leadership"}]})
+    assert r.status_code == 200, r.text
+
+
+def test_active_sessions_are_for_administrators_only(client, as_user, db):
+    student, _ = identity(client, as_user, "student")
+    info = client.get(ROOT + "/security", headers=student).json()
+    assert info["sessions"] == [] and info["history"] == []
+    from app.core import accounts
+    raw = accounts.bootstrap_admin(db, "Admin@Virtusa.example")
+    db.commit()
+    token = client.post(f"/api/invites/token/{raw}/accept", json={"name": "Virtusa Admin", "password": "admin-pass-1",
+                                                                  "consent": True}).json()["token"]
+    info = client.get(ROOT + "/security", headers={"Authorization": f"Bearer {token}"}).json()
+    assert info["sessions"] and any(s["current"] for s in info["sessions"])
+
+
+def test_country_list_gives_names_codes_and_mobile_lengths(client, as_user):
+    h, _ = identity(client, as_user, "student")
+    rows = {c["code"]: c for c in client.get(ROOT + "/countries", headers=h).json()}
+    assert rows["IN"] == {"code": "IN", "name": "India", "dial": "+91", "lengths": [10], "main": True}
+    assert rows["US"]["main"] and not rows["CA"]["main"] and rows["CA"]["dial"] == "+1"
+    assert len(rows) > 200
+
+
+def test_students_have_internship_instead_of_career(client, as_user, db):
+    from app.db.models import Passport, User
+    student, url = identity(client, as_user, "student")
+    schema = client.get(url, headers=student).json()["schema"]
+    assert "Internship" in schema and "Career" not in schema
+    # answers saved in the old Career section show up as Internship, and the next save still works
+    uid = client.get("/api/me", headers=student).json()["id"]
+    record = db.get(Passport, uid) or Passport(user_id=uid, sections={}, pending={})
+    record.sections = {**(record.sections or {}), "Career": [{"Target role": "Data analyst", "Available for internships": "No"}]}
+    db.add(record)
+    db.commit()
+    p = client.get(url, headers=student).json()
+    assert p["data"]["Internship"] == [{"Preferred role": "Data analyst", "Looking for an internship": "No"}]
+    r = client.put(url + "/Internship", headers=student, json={"revision": p["revision"], "rows": [
+        {"Looking for an internship": "Yes", "Preferred role": "Data analyst", "Available from": "2027-05-01"}]})
+    assert r.status_code == 200, r.text
+    db.expire_all()
+    assert "Career" not in db.get(Passport, uid).sections
+    r = client.put(url + "/Internship", headers=student, json={"revision": r.json()["revision"], "rows": [
+        {"Looking for an internship": "Yes", "Preferred role": "Data@analyst"}]})
+    assert r.status_code == 422
+
+
+def test_administrator_profile_has_only_what_an_admin_needs(client, db):
+    from app.core import accounts
+    raw = accounts.bootstrap_admin(db, "Admin@Virtusa.example")
+    db.commit()
+    h = {"Authorization": "Bearer " + client.post(f"/api/invites/token/{raw}/accept", json={
+        "name": "Virtusa Admin", "password": "admin-pass-1", "consent": True}).json()["token"]}
+    uid = client.get("/api/me", headers=h).json()["id"]
+    p = client.get(f"{ROOT}/person/{uid}", headers=h).json()
+    assert list(p["schema"]) == ["Introduction"] and "About me" not in p["schema"]["Introduction"]
+    assert set(p["missing"]) <= {"Name", "Email", "Location", "Country", "Mobile number"}
+    assert client.put("/api/me/profile", json={"daily_learning_hours": 3}, headers=h).status_code == 422
+    assert client.put("/api/me/profile", json={"current_location": "Chennai"}, headers=h).status_code == 200
+    about = client.get(f"/api/people/{uid}", headers=h).json()["about"]
+    assert "daily_learning_hours" not in about and about["current_location"] == "Chennai"
+    r = client.post(ROOT + "/documents/Resume", headers=h, files={"file": ("cv.pdf", b"%PDF-1.4", "application/pdf")})
+    assert r.status_code == 403

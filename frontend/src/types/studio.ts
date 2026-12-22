@@ -10,7 +10,13 @@ export type PracticeProblem = {
   tests: { input: string; output: string; explanation?: string }[];
   hidden_test_count: number;
   input_format?: string; output_format?: string; constraints?: string[]; edge_cases?: string[]; follow_up?: string;
+  /** assessment problems fetched from Exercism, or stack projects written by TalentPath: origin and licence */
+  source?: "exercism" | "project"; source_url?: string; license?: string;
+  /** a stack project's files (backend core/projects): the learner edits all but the read-only ones */
+  files?: ProjectFile[]; tier?: number; domain?: string;
 };
+
+export type ProjectFile = { name: string; language: string; starter: string; readonly?: boolean };
 
 /** A quick-check question (assessment.public_item). */
 export type QuizItem = {

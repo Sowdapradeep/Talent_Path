@@ -1,0 +1,54 @@
+{
+  "exercises": {
+    "practice": [
+      {
+        "slug": "reverse-string",
+        "name": "Reverse String",
+        "uuid": "2c8afeed-480e-41f3-ad58-590fa8f88029",
+        "practices": [
+          "strings"
+        ],
+        "prerequisites": [
+          "chars"
+        ],
+        "difficulty": 1
+      },
+      {
+        "slug": "two-fer",
+        "name": "Two Fer",
+        "uuid": "74515d45-565b-4be2-96c4-77e58efa9257",
+        "practices": [],
+        "prerequisites": [
+          "strings",
+          "if-else-statements"
+        ],
+        "difficulty": 1
+      },
+      {
+        "slug": "isogram",
+        "name": "Isogram",
+        "uuid": "c3e89c7c-3a8a-4ddc-b653-9b0ff9e1d7d8",
+        "practices": [
+          "strings"
+        ],
+        "prerequisites": [
+          "if-else-statements",
+          "for-loops",
+          "strings"
+        ],
+        "difficulty": 4
+      },
+      {
+        "slug": "flatten-array",
+        "name": "Flatten Array",
+        "uuid": "a732a838-8170-458a-a85e-d6b4c46f97a1",
+        "practices": [],
+        "prerequisites": [
+          "lists",
+          "generic-types"
+        ],
+        "difficulty": 5
+      }
+    ]
+  }
+}

@@ -82,10 +82,25 @@ def test_profile_text_fields_need_words_and_refuse_angle_brackets(client, as_use
     h = as_user(STUDENT)
     for field in ("department", "career_goal", "current_location", "permanent_location"):
         _refused(client.put("/api/me/profile", json={field: "...."}, headers=h), "words")
-        _refused(client.put("/api/me/profile", json={field: "Data <b>science</b>"}, headers=h), "< and >")
+        # locations allow only address characters, so their message names those (< and > included)
+        _refused(client.put("/api/me/profile", json={field: "Data <b>science</b>"}, headers=h),
+                 "location may use" if field.endswith("location") else "< and >")
     r = client.put("/api/me/profile", json={"department": "  Computer   Science ", "current_location": ""}, headers=h)
     assert r.status_code == 200, r.text
     assert r.json()["department"] == "Computer Science"
+
+
+def test_locations_refuse_at_signs_and_other_symbols_but_keep_real_addresses(client, as_user):
+    h = as_user(STUDENT)
+    for field in ("current_location", "permanent_location"):
+        for bad in ("@", "Chennai@home", "Madurai $", "Coimbatore 100%"):
+            _refused(client.put("/api/me/profile", json={field: bad}, headers=h), "location may use")
+    address = "No. 12/4, Anna Nagar (West), Chennai - 600040 #3"
+    r = client.put("/api/me/profile", json={"permanent_location": address, "current_location": "Bengaluru"}, headers=h)
+    assert r.status_code == 200, r.text
+    assert r.json()["permanent_location"] == address
+    mh = as_user(MANAGER)
+    _refused(client.post("/api/manager/projects", json=_project(location="Pune@office"), headers=mh), "location may use")
 
 
 def test_employee_ids_are_letters_digits_and_hyphens(client, db):
@@ -174,6 +189,20 @@ def test_the_email_cannot_be_the_password(client, db):
 def test_sign_in_refuses_a_huge_password_without_hashing_it(client):
     r = client.post("/api/auth/login", json={"email": STUDENT, "password": "x" * 129})
     _refused(r, "too long")
+
+
+# ---------- interests: words only ----------
+
+@pytest.mark.parametrize("bad", ["esrdtfg@#$%89456", "web3", "C++", "AI/ML", "12"])
+def test_interests_are_words_only(client, as_user, bad):
+    h = as_user(STUDENT)
+    _refused(client.put("/api/me/profile", json={"interests": [bad]}, headers=h), "words only")
+
+
+def test_interests_in_words_are_saved(client, as_user):
+    h = as_user(STUDENT)
+    r = client.put("/api/me/profile", json={"interests": ["web apps", "data science", "இணையம்"]}, headers=h)
+    assert r.status_code == 200, r.text
 
 
 # ---------- list sizes (bugs 17-19) ----------

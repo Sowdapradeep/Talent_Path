@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.agents.runtime import AgentRuntime
 from app.api.deps import current_user, get_db, get_runner, get_runtime, optional_user
-from app.core import access, analytics, assessment, catalog_ai, gap_analysis, profiling, recommendation, roadmap, topic_check, xapi
+from app.core import access, analytics, assessment, catalog_ai, gap_analysis, profiling, projects, recommendation, roadmap, topic_check, xapi
 from app.core import knowledge_graph as kg
 from app.core.code_runner import CodeRunner
 from app.core.errors import Forbidden, NotFound
@@ -33,7 +33,7 @@ def catalog_view(user: User | None = Depends(optional_user), db: Session = Depen
                    "ai": ai.get(r.id)}
                   for r in db.scalars(select(CareerRole).order_by(CareerRole.name)) if r.id not in hidden_roles],
         "technologies": [{"id": t.id, "name": t.name, "category": t.category,
-                          "practical_verification": bool(t.executable_language), "ai": ai.get(t.id)}
+                          "practical_verification": bool(t.executable_language) or projects.available(t.id), "ai": ai.get(t.id)}
                          for t in db.scalars(select(Technology).order_by(Technology.category, Technology.name))
                          if t.id not in hidden_techs],
         "concepts": [{"id": c.id, "name": c.name, "technology_id": c.technology_id, "difficulty": c.difficulty,
@@ -205,9 +205,17 @@ def my_analytics(user: User = Depends(current_user), db: Session = Depends(get_d
 
 
 @router.get("/notifications")
-def notifications(after: int = 0, user: User = Depends(current_user), rt: AgentRuntime = Depends(get_runtime)):
-    """Polling fallback for the WebSocket: pass the last seen `seq` as `after`."""
-    return rt.notifications(user.id, after=after)
+def notifications(after: int = 0, latest: bool = False, user: User = Depends(current_user),
+                  rt: AgentRuntime = Depends(get_runtime)):
+    """Polling fallback for the WebSocket: pass the last seen `seq` as `after`. With `latest`, the newest 30 (the
+    bell loads these when a page opens, with their read state, so its count survives a reload)."""
+    return rt.notifications(user.id, after=after, latest=latest, limit=30 if latest else 50)
+
+
+@router.post("/notifications/read")
+def notifications_read(user: User = Depends(current_user), rt: AgentRuntime = Depends(get_runtime)):
+    """The bell was opened: everything up to now is read."""
+    return {"last_read_seq": rt.mark_notifications_read(user.id)}
 
 
 @router.get("/agent-activity")

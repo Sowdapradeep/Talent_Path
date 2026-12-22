@@ -65,8 +65,9 @@ def sent(user: User = Depends(current_user), db: Session = Depends(get_db)):
 
 
 @router.get("/follow-up")
-def follow_up(user: User = Depends(current_user), db: Session = Depends(get_db)):
-    return messages.follow_up(db, user)
+def follow_up(scope: str | None = None, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """`scope`: learners, managers or mentors; by default managers for an administrator, learners for others."""
+    return messages.follow_up(db, user, scope)
 
 
 @router.post("/follow-up/{user_id}/nudge", status_code=201)

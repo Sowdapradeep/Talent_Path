@@ -1,0 +1,124 @@
+{
+  "exercises": {
+    "practice": [
+      {
+        "slug": "pangram",
+        "name": "Pangram",
+        "uuid": "da5b2b34-a1a7-4970-81f9-4665d875398b",
+        "practices": [],
+        "prerequisites": [
+          "strings",
+          "array-analysis"
+        ],
+        "difficulty": 2,
+        "topics": [
+          "algorithms",
+          "conditionals",
+          "loops",
+          "lists",
+          "maps",
+          "searching",
+          "strings"
+        ]
+      },
+      {
+        "slug": "scrabble-score",
+        "name": "Scrabble Score",
+        "uuid": "11771d47-1109-4579-a62b-e0b8e9583485",
+        "practices": [],
+        "prerequisites": [
+          "strings",
+          "array-transformations"
+        ],
+        "difficulty": 5,
+        "topics": [
+          "conditionals",
+          "loops",
+          "maps",
+          "strings"
+        ]
+      },
+      {
+        "slug": "perfect-numbers",
+        "name": "Perfect Numbers",
+        "uuid": "c6691fd2-e10d-47df-acbf-3adeac5a2f89",
+        "practices": [],
+        "prerequisites": [
+          "numbers",
+          "arrays",
+          "conditionals",
+          "errors",
+          "for-loops"
+        ],
+        "difficulty": 3,
+        "topics": [
+          "arrays",
+          "conditionals",
+          "loops",
+          "integers",
+          "math"
+        ]
+      },
+      {
+        "slug": "spiral-matrix",
+        "name": "Spiral Matrix",
+        "uuid": "c1abafcc-0d44-4fb5-afae-bff3ce2e1b39",
+        "practices": [],
+        "prerequisites": [
+          "arrays",
+          "for-loops",
+          "conditionals"
+        ],
+        "difficulty": 4,
+        "topics": [
+          "arrays",
+          "conditionals",
+          "data_structures",
+          "loops",
+          "matrices"
+        ]
+      },
+      {
+        "slug": "binary-search",
+        "name": "Binary Search",
+        "uuid": "7c569e5d-bb00-44b8-8adc-34253790c19b",
+        "practices": [],
+        "prerequisites": [
+          "arrays",
+          "comparison",
+          "conditionals",
+          "errors",
+          "while-loops"
+        ],
+        "difficulty": 7,
+        "topics": [
+          "algorithms",
+          "arrays",
+          "conditionals",
+          "loops",
+          "recursion"
+        ]
+      },
+      {
+        "slug": "atbash-cipher",
+        "name": "Atbash Cipher",
+        "uuid": "a70e6027-eebe-43a1-84a6-763faa736169",
+        "practices": [],
+        "prerequisites": [
+          "strings",
+          "arrays",
+          "loops"
+        ],
+        "difficulty": 7,
+        "topics": [
+          "algorithms",
+          "arrays",
+          "conditionals",
+          "loops",
+          "regular_expressions",
+          "text_formatting"
+        ]
+      }
+    ]
+  }
+}

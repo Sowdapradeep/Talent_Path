@@ -114,6 +114,24 @@ def attachment(db: Session, viewer: User, query_id: int, attachment_id: int) -> 
     return a
 
 
+def admin_ids(db: Session) -> list[int]:
+    from app.core.accounts import is_disabled
+    return [u.id for u in db.scalars(select(User).where(User.role == "admin")) if not is_disabled(db, u.id)]
+
+
+def notify(rt, db: Session, q, author: User, new: bool) -> None:
+    """Bell notifications for the help desk: a new query or a user's message goes to every administrator, an
+    administrator's reply to the person who asked. The author is never notified of their own message."""
+    payload = {"query_id": q.id, "subject": q.subject, "from_role": author.role}
+    if author.role == "admin" and not new:
+        targets = [q.user_id]
+    else:
+        targets = admin_ids(db)
+    for uid in targets:
+        if uid != author.id:
+            rt.publish("query.new" if new else "query.reply", payload, user_id=uid)
+
+
 def admin_emails(db: Session) -> list[str]:
     from app.core.accounts import is_disabled
     return [u.email for u in db.scalars(select(User).where(User.role == "admin")) if not is_disabled(db, u.id)]

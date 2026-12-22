@@ -5,7 +5,8 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.api.deps import current_user, get_db
+from app.agents.runtime import AgentRuntime
+from app.api.deps import current_user, get_db, get_runtime
 from app.config import settings
 from app.core import emails, mailer, queries
 from app.core.validation import line, text
@@ -35,9 +36,11 @@ def _mail_all(to: list[str], message: tuple[str, str]) -> None:
 
 
 @router.post("", status_code=201)
-def create(body: QueryIn, background: BackgroundTasks, user: User = Depends(current_user), db: Session = Depends(get_db)):
+def create(body: QueryIn, background: BackgroundTasks, user: User = Depends(current_user), db: Session = Depends(get_db),
+           rt: AgentRuntime = Depends(get_runtime)):
     q = queries.create(db, user, body.subject, body.body, body.category)
     db.commit()
+    queries.notify(rt, db, q, user, new=True)
     background.add_task(_mail_all, queries.admin_emails(db),
                         emails.query_new(user.role, q.category, q.subject, body.body, f"{settings.public_url}/queries/{q.id}"))
     return queries.detail(db, q)
@@ -61,9 +64,10 @@ def get_attachment(query_id: int, attachment_id: int, user: User = Depends(curre
 
 @router.post("/{query_id}/messages")
 def add_message(query_id: int, body: MessageIn, background: BackgroundTasks, user: User = Depends(current_user),
-                db: Session = Depends(get_db)):
+                db: Session = Depends(get_db), rt: AgentRuntime = Depends(get_runtime)):
     q = queries.reply(db, user, query_id, body.body)
     db.commit()
+    queries.notify(rt, db, q, user, new=False)
     link = f"{settings.public_url}/queries/{q.id}"
     if user.role == "admin":
         owner = db.get(User, q.user_id)

@@ -46,6 +46,15 @@ def test_contacts_follow_the_chain_up_and_down(client, db, as_user):
     assert set(ids.values()) <= everyone
 
 
+def test_contacts_carry_the_college_for_the_admin_filters(client, db, as_user):
+    from app.db.models import College
+    _admin(db)
+    people = client.get("/api/chat/contacts", headers=as_user("chatadmin@demo.talentpath.dev")).json()
+    student = _user(db, STUDENT)
+    row = next(p for p in people if p["id"] == student.id)
+    assert row["college"] == db.get(College, student.college_id).name
+    assert next(p for p in people if p["id"] == _user(db, MANAGER).id)["college"] is None   # no college of their own
+
 def test_student_writes_to_mentor_who_replies_in_the_same_thread(client, db, as_user):
     s, m = as_user(STUDENT), as_user(MENTOR)
     student_id, mentor_id = _user(db, STUDENT).id, _user(db, MENTOR).id

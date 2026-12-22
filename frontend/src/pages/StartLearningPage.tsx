@@ -243,7 +243,9 @@ function matchLabel(score: number) {
 }
 
 function Recommendations({ busy, onPick, query, onClear }: { busy: string | null; onPick: (b: StartBody, key: string) => void; query: string; onClear: () => void }) {
-  const recs = useApi<Recommendations>("/api/recommendations");
+  // recommendations follow the learner's interests and goal: saving new ones above reloads them
+  const { user } = useAuth();
+  const recs = useApi<Recommendations>("/api/recommendations", [(user?.interests ?? []).join("|"), user?.career_goal ?? ""]);
   const [rejected, setRejected] = useState<string[]>([]);
   const column = (i: number) => <div className="space-y-3"><Skeleton className="h-5 w-48" />{[0, 1].map((k) => <Skeleton key={`${i}${k}`} className="h-36 rounded-xl" />)}</div>;
   return (
@@ -251,6 +253,15 @@ function Recommendations({ busy, onPick, query, onClear }: { busy: string | null
       {(data) => {
         const techs = data.technologies.filter((t) => !rejected.includes(`t:${t.technology_id}`) && matches(query, t.name, ...t.reasons));
         const roles = data.roles.filter((r) => !rejected.includes(`r:${r.role_id}`) && matches(query, r.name, ...r.reasons));
+        if (data.basis.needs_interests) {
+          return (
+            <div className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-600" data-testid="recs-need-interests">
+              <WandSparkles size={22} className="mx-auto mb-2 text-brand-600" aria-hidden />
+              Add your <b>interests</b> above (for example web apps, data, AI) or a <b>career goal</b>, then save.
+              Recommendations are matched to them, so you only see what fits you.
+            </div>
+          );
+        }
         if (query && techs.length === 0 && roles.length === 0) return <NoMatch query={query} onClear={onClear} />;
         const reject = (key: string) => setRejected((x) => [...x, key]);
         const restore = (prefix: string) => setRejected((x) => x.filter((k) => !k.startsWith(prefix)));
@@ -260,7 +271,7 @@ function Recommendations({ busy, onPick, query, onClear }: { busy: string | null
             {/* Technologies and career roles side by side: two ways to act on the same analysis. */}
             <div className="grid items-start gap-6 lg:grid-cols-2">
               <RecColumn title="Recommended technologies" subtitle="Learn one technology or stack" count={techs.length}
-                         empty={query ? "No technology matches your search." : data.technologies.length ? <>You declined every technology. <button className="text-brand-600 underline" onClick={() => restore("t:")}>Show them again</button></> : "No technology suggestions yet."}>
+                         empty={query ? "No technology matches your search." : data.technologies.length ? <>You declined every technology. <button className="text-brand-600 underline" onClick={() => restore("t:")}>Show them again</button></> : "No technology matches your interests yet. Try adding another interest."}>
                 {techs.map((t) => (
                   <RecCard key={t.technology_id} kind="technology" name={t.name} score={t.score} reasons={t.reasons}
                            meta={`≈ ${t.estimated_hours} h · ${t.estimated_days_at_your_pace} days at your pace`}
@@ -270,7 +281,7 @@ function Recommendations({ busy, onPick, query, onClear }: { busy: string | null
                 ))}
               </RecColumn>
               <RecColumn title="Suggested career roles" subtitle="Work towards a whole role" count={roles.length}
-                         empty={query ? "No role matches your search." : data.roles.length ? <>You declined every role. <button className="text-brand-600 underline" onClick={() => restore("r:")}>Show them again</button></> : "No role suggestions yet."}>
+                         empty={query ? "No role matches your search." : data.roles.length ? <>You declined every role. <button className="text-brand-600 underline" onClick={() => restore("r:")}>Show them again</button></> : "No role matches your interests yet. Try adding another interest."}>
                 {roles.map((r) => (
                   <RecCard key={r.role_id} kind="role" name={r.name} score={r.score} reasons={r.reasons}
                            busy={busy} busyKey={`r:${r.role_id}`}
@@ -338,9 +349,9 @@ function KnowItDialog({ label, role, onAnswer, onCancel }: { label: string; role
     return () => window.removeEventListener("keydown", onKey);
   }, [onCancel]);
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="know-it-title"
+    <div className="tp-overlay fixed inset-0 z-50 grid place-items-center bg-black/50 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="know-it-title"
          onClick={(e) => { if (e.target === e.currentTarget) onCancel(); }}>
-      <div className="w-full max-w-md rounded-xl border border-slate-200 bg-surface p-5 shadow-2xl" data-testid="know-it-dialog">
+      <div className="tp-pop w-full max-w-md rounded-xl border border-slate-200 bg-surface p-5 shadow-2xl" data-testid="know-it-dialog">
         <h2 id="know-it-title" className="font-heading text-lg font-semibold text-slate-900">
           {role ? `Do you already know the technologies for ${label}?` : `Do you already know ${label}?`}
         </h2>

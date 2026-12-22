@@ -34,6 +34,11 @@ def _sentences(text: str) -> list[str]:
     return [p if p.endswith((".", "?", "!")) else p + "." for p in parts]
 
 
+def _norm(sentence: str) -> str:
+    """A sentence reduced to its words, so the same point written with other punctuation or case still matches."""
+    return " ".join(re.findall(r"[a-z0-9]+", sentence.lower()))
+
+
 def _try_line(code: str | None) -> str | None:
     for line in (code or "").splitlines():
         t = line.strip().lstrip("#/ ").strip()
@@ -47,13 +52,17 @@ def lesson(db: Session, user: User, concept: Concept, language: str | None, prob
     authored = catalog.questions_for(concept.id)
     curated = catalog.lesson_content(concept.id)
     example =teaching.EXAMPLES.get(concept.id) or catalog.starter(concept.id)
-    # key points: the notes and what the concept questions teach; watch out: what the debugging questions teach
-    key_points = _sentences(concept.notes)
+    # key points: what the concept questions teach, minus anything the theory already says (so the two never
+    # repeat each other); watch out: what the debugging questions teach
+    lesson_parts = [(curated or {}).get("intro") or ""] + [sec.get("body") or "" for sec in (curated or {}).get("sections", [])]
+    theory_text = " ".join([concept.notes or "", *lesson_parts])
+    said = {_norm(x) for x in _sentences(theory_text)}
+    key_points: list[str] = []
     watch_out: list[str] = []
     for q in authored:
         target = watch_out if q["type"] in ("debugging", "scenario") else key_points
         for s in _sentences(q.get("explanation", "")):
-            if s not in key_points and s not in watch_out:
+            if _norm(s) not in said and s not in key_points and s not in watch_out:
                 target.append(s)
 
     practice = practice_problems(concept.id)

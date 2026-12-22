@@ -6,7 +6,8 @@ from fastapi import APIRouter, BackgroundTasks, Depends
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.api.deps import current_user, get_db
+from app.agents.runtime import AgentRuntime
+from app.api.deps import current_user, get_db, get_runtime
 from app.api.routes.auth import user_out
 from app.api.security import create_token
 from app.config import settings
@@ -55,9 +56,10 @@ def _mail_admins(to: list[str], message: tuple[str, str]) -> None:
 
 @router.post("/reports", status_code=201)
 def report(body: ReportIn, background: BackgroundTasks, user: User = Depends(current_user),
-           db: Session = Depends(get_db)):
+           db: Session = Depends(get_db), rt: AgentRuntime = Depends(get_runtime)):
     q = testing.report(db, user, body.title, body.description, body.page, body.device, body.screenshot)
     db.commit()
+    queries.notify(rt, db, q, user, new=True)
     background.add_task(_mail_admins, queries.admin_emails(db),
                         emails.query_new("tester", q.category, q.subject, body.description,
                                          f"{settings.public_url}/queries/{q.id}"))

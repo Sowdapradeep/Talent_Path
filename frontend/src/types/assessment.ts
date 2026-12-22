@@ -5,13 +5,23 @@ import type { Reteach } from "@/pages/CheckPage";
 import type { PracticeProblem } from "@/types/studio";
 
 /** Proctoring events of an assessment (assessment.integrity_summary). */
-export type IntegritySummary = { total: number; counts: Record<string, number>; left_assessment: number; flagged: boolean };
+export type IntegritySummary = {
+  total: number; counts: Record<string, number>; left_assessment: number; flagged: boolean;
+  /** times the learner left during the independent assessment itself (the viva is not counted) */
+  left_in_assessment?: number;
+  /** leaving this many times ends the independent assessment */
+  leave_limit?: number;
+  /** the assessment was ended because the learner left too often */
+  ended?: boolean;
+};
 
 export type Doubt = { item_id: string; concept_id: string; message: string; reply: string };
 
 /** Set when the attempt is finished. With chatbot help it is a practice result with a re-teach (help_review.review). */
 export type AssessmentResult = {
-  score: number; per_problem: Record<string, number>; viva_submission_id: number; counted: boolean;
+  score: number; per_problem: Record<string, number>; viva_submission_id: number | null; counted: boolean;
+  /** "left_limit": ended by the proctor after the learner left the test too often */
+  ended?: "left_limit";
   analysis?: string; strengths?: string[]; weaknesses?: string[]; reteach?: Reteach[]; help_used?: number;
 };
 

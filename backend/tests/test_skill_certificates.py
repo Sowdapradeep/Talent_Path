@@ -41,7 +41,21 @@ def test_upload_needs_valid_details_and_file(client, as_user):
     assert _upload(client, h, name="").status_code == 422
     assert _upload(client, h, day="2999-01-01").status_code == 422
     assert _upload(client, h, raw=b"not a pdf").status_code == 422
+    assert _upload(client, h, name="asfxgh1234!@$%").status_code == 422  # letters, numbers and spaces only
+    assert _upload(client, h, issuer="Amazon@AWS").status_code == 422
     assert client.get(ROOT + "/documents", headers=h).json() == []
+
+
+def test_profile_certificate_needs_only_provider_name_and_file(client, as_user):
+    h = as_user("associate@demo.talentpath.dev")
+    r = client.post(ROOT + "/certificates", headers=h, data={"certificate": "Cloud Practitioner 2024", "issuer": "Amazon"},
+                    files={"file": ("aws.pdf", _pdf(), "application/pdf")})
+    assert r.status_code == 200, r.text
+    assert r.json()["certification"] == "Cloud Practitioner 2024 · Amazon"
+    assert "Cloud Practitioner 2024 · Amazon" in client.get("/api/me", headers=h).json()["certifications"]
+    # it can be removed from the profile, and a hand-typed entry with symbols is refused
+    assert client.put("/api/me/profile", json={"certifications": []}, headers=h).status_code == 200
+    assert client.put("/api/me/profile", json={"certifications": ["asfxgh1234!@$%"]}, headers=h).status_code == 422
 
 
 def test_claim_links_an_uploaded_certificate(client, as_user):

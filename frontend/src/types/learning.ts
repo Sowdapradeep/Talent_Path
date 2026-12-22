@@ -24,7 +24,9 @@ export type RoleRecommendation = {
 
 /** GET /api/recommendations: related knowledge makes learning easier; it is not verified competency. */
 export type Recommendations = {
-  basis: { known_technologies: string[]; interests: string[]; career_goal: string | null; daily_learning_hours: number; note: string };
+  basis: { known_technologies: string[]; interests: string[]; career_goal: string | null; daily_learning_hours: number; note: string;
+    /** no interests and no career goal yet: nothing is recommended until the learner adds some */
+    needs_interests?: boolean };
   technologies: TechnologyRecommendation[];
   roles: RoleRecommendation[];
 };

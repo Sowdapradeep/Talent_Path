@@ -92,6 +92,25 @@ def test_recommendations_are_explained_and_related_knowledge_is_not_verified(cli
     assert "angular" not in {v["technology_id"] for v in profile["verified"]}
 
 
+def test_recommendations_follow_the_learners_interests(client, as_user):
+    h = as_user("associate@demo.talentpath.dev")
+    # no interests and no goal: nothing is recommended, the page asks for interests
+    client.put("/api/me/profile", json={"interests": [], "career_goal": ""}, headers=h)
+    empty = client.get("/api/recommendations", headers=h).json()
+    assert empty["basis"]["needs_interests"] and empty["technologies"] == [] and empty["roles"] == []
+    # interested in data: only data technologies and roles that use them
+    client.put("/api/me/profile", json={"interests": ["data"]}, headers=h)
+    recs = client.get("/api/recommendations", headers=h).json()
+    assert not recs["basis"]["needs_interests"]
+    assert recs["technologies"] and all("Matches your stated interests" in t["reasons"] for t in recs["technologies"])
+    assert {t["category"] for t in recs["technologies"]} <= {"Data", "AI"}
+    assert recs["roles"] and all("Matches your interests" in r["reasons"] for r in recs["roles"])
+    # "AI" is a word, not letters inside another name
+    from app.core.recommendation import _interest_terms, interest_match
+    assert not interest_match(["Tailwind", "Frontend"], _interest_terms(["AI"]))
+    assert interest_match(["Machine Learning Fundamentals", "AI"], _interest_terms(["AI"]))
+
+
 def test_associate_roadmap_respects_bench_days(client, as_user):
     h = as_user("associate@demo.talentpath.dev")  # 20 bench days
     client.post("/api/goals", json={"entry_option": "technology", "technology_ids": ["angular"]}, headers=h)
@@ -100,6 +119,7 @@ def test_associate_roadmap_respects_bench_days(client, as_user):
     rm = client.get("/api/roadmap", headers=h).json()
     assert rm["deadline"] is not None
     assert any("bench days" in n for n in rm["notes"])
+    assert not any("fully covered technologies" in n for n in rm["notes"])  # the "Skipped N ..." line is gone
 
 
 def test_new_to_the_stack_skips_the_diagnostic_and_starts_from_the_fundamentals(client, as_user):
@@ -120,3 +140,18 @@ def test_knowing_the_stack_starts_the_diagnostic(client, as_user):
                                            "knows_it": True}, headers=h).json()
     g = next(x for x in client.get("/api/goals", headers=h).json() if x["id"] == goal["id"])
     assert g["diagnostic"] and g["diagnostic"]["status"] == "open"
+
+
+def test_older_roadmaps_no_longer_show_the_skipped_note(client, db, as_user):
+    from sqlalchemy import select
+
+    from app.db.models import Roadmap
+    h = as_user("associate@demo.talentpath.dev")
+    client.post("/api/goals", json={"entry_option": "technology", "technology_ids": ["angular"]}, headers=h)
+    sid = client.get("/api/goals/active", headers=h).json()["diagnostic"]["session_id"]
+    _answer_all(client, h, sid, correct_for=set())
+    road = db.scalars(select(Roadmap).order_by(Roadmap.id.desc())).first()
+    road.notes = ["Skipped 0 fully covered technologies and every concept you already demonstrated.", *road.notes]
+    db.commit()
+    notes = client.get("/api/roadmap", headers=h).json()["notes"]
+    assert notes and not any(n.startswith("Skipped ") for n in notes)

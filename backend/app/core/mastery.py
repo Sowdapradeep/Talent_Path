@@ -2,6 +2,7 @@
 
 mastery = sum(w_i * s_i) / sum(w_i), where w_i = source weight * decay^(newer observations)
 State: unknown (no evidence) | not_understood | partial | mastered.
+Mastered needs MASTERED_MIN_EVIDENCE direct observations worth MASTERED_MIN_WEIGHT; until then a strong score stays partial.
 Not Bayesian by design (Section 22 of the brief): every value lists the evidence ids behind it."""
 from __future__ import annotations
 
@@ -36,7 +37,11 @@ def compute(evidence: list[Evidence], concept_id: str) -> MasteryValue:
         den += w
     score = num / den if den else 0.0
     raw_weight = sum(policy.EVIDENCE_WEIGHTS[e.source] for e in scored)
-    if score >= policy.MASTERED_SCORE and raw_weight >= policy.MASTERED_MIN_WEIGHT:
+    # Mastery needs breadth: several direct observations, not one lucky answer or an inference.
+    direct = [e for e in scored if e.source not in policy.INDIRECT_SOURCES]
+    direct_weight = sum(policy.EVIDENCE_WEIGHTS[e.source] for e in direct)
+    enough = len(direct) >= policy.MASTERED_MIN_EVIDENCE and direct_weight >= policy.MASTERED_MIN_WEIGHT
+    if score >= policy.MASTERED_SCORE and enough:
         state = "mastered"
     elif score < policy.NOT_UNDERSTOOD_SCORE:
         state = "not_understood"
@@ -65,3 +70,13 @@ def mastery_map(db: Session, user_id: int) -> dict[str, ConceptMastery]:
 
 def is_mastered(m: ConceptMastery | None) -> bool:
     return m is not None and m.state == "mastered"
+
+
+def is_shown(m: ConceptMastery | None) -> bool:
+    """Strong direct evidence (e.g. right in the diagnostic): enough to skip teaching it on the roadmap,
+    not enough to call it mastered."""
+    if m is None:
+        return False
+    if m.state == "mastered":
+        return True
+    return m.state == "partial" and m.score >= policy.MASTERED_SCORE and m.weight > 0
