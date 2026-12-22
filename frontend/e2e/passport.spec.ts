@@ -22,5 +22,6 @@ test("skill passport persists a private introduction and displays learning and s
   await expect(page.getByText("Private documents")).toBeVisible();
   await tab("Privacy & security");
   await expect(page.getByText("Active sessions",{exact:true})).toBeVisible();
+  await expect(page.getByText("Portfolio visibility")).toHaveCount(0); // Preferences are for mentors only
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });

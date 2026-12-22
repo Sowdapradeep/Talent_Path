@@ -156,7 +156,8 @@ export function Passport({d,mine,children,edit}:{d:PersonProfile;mine:boolean;ch
     "Professional details":sections.filter(k=>!data.multiple.includes(k)&&!["Preferences","Links"].includes(k)),
     Portfolio:sections.filter(k=>data.multiple.includes(k)||k==="Links"),
     ...(r?{"Skills & learning":[]}:{}),
-    ...(mine?{Documents:[],"Privacy & security":["Preferences"]}:{}),
+    // Preferences (visibility, reminders, message badges) are a mentor setting; everyone else keeps the defaults.
+    ...(mine?{Documents:[],"Privacy & security":d.person.role==="mentor"?["Preferences"]:[]}:{}),
   };
   const workforce=data.workforce;
   const overview=tab==="Overview";
