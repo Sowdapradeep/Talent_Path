@@ -187,7 +187,7 @@ export function Passport({d,mine,children,edit}:{d:PersonProfile;mine:boolean;ch
           {data.email_verified&&<span className="mt-2 flex items-center gap-1 text-xs text-emerald-200"><ShieldCheck size={15}/>Verified email</span>}
         </div>
         </div>
-        {mine&&(data.completion??0)<100&&<div className="w-full sm:w-72" data-testid="profile-completeness">{/* hidden once everything is filled in */}
+        {mine&&typeof data.completion==="number"&&data.completion<100&&(data.missing?.length??0)>0&&<div className="w-full sm:w-72" data-testid="profile-completeness">{/* hidden once everything is filled in */}
           <div className="flex justify-between text-sm"><span>Profile completeness</span><b>{data.completion}%</b></div>
           <div className="my-2 h-2 overflow-hidden rounded-full bg-white/20"><div className="h-full rounded-full bg-teal-300" style={{width:data.completion+"%"}}/></div>
           <p className="text-xs text-indigo-100">{data.missing?.length?data.missing.length+" details left":"All core details complete"}</p>
