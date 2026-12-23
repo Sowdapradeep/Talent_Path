@@ -4,6 +4,7 @@ from __future__ import annotations
 from app.core import sessions
 from fastapi import APIRouter, BackgroundTasks, Depends
 from pydantic import BaseModel, Field
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.agents.runtime import AgentRuntime
@@ -43,8 +44,15 @@ def views(user: User = Depends(current_user), db: Session = Depends(get_db)):
 
 @router.post("/view-as")
 def view_as(body: ViewAsIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    u = testing.view_as(db, user, body.role)
-    db.commit()
+    try:
+        u = testing.view_as(db, user, body.role)
+        db.commit()
+    except IntegrityError:
+        # two switches at the same moment both created the test college and accounts; the other one won:
+        # start again, and this time they are found
+        db.rollback()
+        u = testing.view_as(db, user, body.role)
+        db.commit()
     return {"token": sessions.issue(db, u), "user": user_out(u, db)}
 
 

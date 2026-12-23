@@ -466,18 +466,28 @@ class GrokBackend:
         self.api_key, self.model, self.base_url = api_key, model, base_url.rstrip("/")
         self.client = client or httpx.Client(timeout=20)
 
+    def _reasoning(self) -> dict:
+        """Extra request fields and token headroom for a model that thinks before it answers (none here)."""
+        return {}
+
     def generate(self, system: str, prompt: str, max_tokens: int = 600, temperature: float = 0.4,
                  timeout: float | None = None) -> str:
+        extra = self._reasoning()
+        headroom = extra.pop("headroom", 0)
         r = self.client.post(f"{self.base_url}/chat/completions",
                              headers={"Authorization": f"Bearer {self.api_key}"},
-                             json={"model": self.model, "temperature": temperature, "max_tokens": max_tokens,
+                             json={"model": self.model, "temperature": temperature,
+                                   "max_tokens": max_tokens + headroom, **extra,
                                    "messages": [{"role": "system", "content": system},
                                                 {"role": "user", "content": prompt}]},
                              **({"timeout": timeout} if timeout else {}))
         r.raise_for_status()
-        text = r.json()["choices"][0]["message"]["content"]
+        choice = r.json()["choices"][0]
+        text = choice["message"]["content"]
         if not text or not text.strip():
             raise ValueError(f"empty {self.name} response")
+        if choice.get("finish_reason") == "length":  # cut off mid-answer: let the next backend answer instead
+            raise ValueError(f"{self.name} response cut off at the token limit")
         return text.strip()
 
 
@@ -488,6 +498,13 @@ class GroqBackend(GrokBackend):
     def __init__(self, api_key: str, model: str, base_url: str = "https://api.groq.com/openai/v1",
                  client: httpx.Client | None = None) -> None:
         super().__init__(api_key, model, base_url, client)
+
+    def _reasoning(self) -> dict:
+        """gpt-oss models reason before answering, and the reasoning counts against max_tokens: with the plain limit a
+        short answer (a viva mark has 60) came back empty. Ask for brief reasoning and leave room for it."""
+        if "gpt-oss" in self.model:
+            return {"reasoning_effort": "low", "headroom": 1024}
+        return {}
 
 
 class GeminiBackend:
@@ -507,9 +524,12 @@ class GeminiBackend:
         r = self.client.post(url, headers={"x-goog-api-key": self.api_key}, json=body,
                              **({"timeout": timeout} if timeout else {}))
         r.raise_for_status()
-        text = r.json()["candidates"][0]["content"]["parts"][0]["text"]
+        cand = r.json()["candidates"][0]
+        text = cand["content"]["parts"][0]["text"]
         if not text or not text.strip():
             raise ValueError("empty Gemini response")
+        if cand.get("finishReason") == "MAX_TOKENS":  # cut off mid-answer: the curated fallback is better
+            raise ValueError("Gemini response cut off at the token limit")
         return text.strip()
 
 
@@ -594,7 +614,8 @@ class ModelLLM:
             "example": f"Show this small example and explain what each line does: {step.get('code')}",
             "watch_out": f"Explain these common mistakes briefly, one line each: {step.get('points')}",
             "task": (f"Tell the learner exactly what to do next in the editor: {lesson.get('task')}. "
-                     f"Say you will give hints, not the answer."),
+                     f"Say you will give hints, not the answer. The editor's buttons are named exactly "
+                     f"**Run code** (runs the program, no grading) and **Submit** (runs the graded tests)."),
         }.get(kind, "")
         p = (f"You are teaching step {number} of {total} of a lesson on {name} ({tech}). {focus}\n"
              f"Topic notes: {c.get('notes')}\n"

@@ -7,7 +7,7 @@ import { ErrorNote, Textarea } from "@/components/ui/primitives";
 import { api, tokenStore } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { Markdown } from "./Markdown";
-import { speechRecognizer, transcriptOf, type SpeechRecognizer } from "@/lib/speech";
+import { useSpeechInput } from "@/lib/useSpeechInput";
 import type { StudioContext } from "@/types/studio";
 import { PanelCard } from "./PanelCard";
 
@@ -61,30 +61,6 @@ function NotesDownload({ conceptId, topicName, subjectName }: { conceptId: strin
       )}
     </div>
   );
-}
-
-function useSpeechInput(onText: (t: string) => void) {
-  const rec = useRef<SpeechRecognizer | null>(null);
-  const [listening, setListening] = useState(false);
-  const SR = speechRecognizer();
-  useEffect(() => () => rec.current?.stop(), []);
-  return {
-    supported: !!SR,
-    listening,
-    toggle: () => {
-      if (listening) { rec.current?.stop(); return; }
-      if (!SR) return;
-      const r = new SR();
-      r.lang = "en-IN";
-      r.interimResults = false;
-      r.onresult = (e) => onText(transcriptOf(e));
-      r.onend = () => setListening(false);
-      r.onerror = () => setListening(false);
-      r.start();
-      rec.current = r;
-      setListening(true);
-    },
-  };
 }
 
 export function TutorPanel({ ctx, problemId, locked, failing, onChange }: { ctx: StudioContext; problemId: string | null; locked: boolean; failing: boolean; onChange: () => void }) {

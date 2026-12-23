@@ -1,6 +1,7 @@
 """C02 FastAPI application factory."""
 from __future__ import annotations
 
+import asyncio
 import os
 
 import logging
@@ -82,6 +83,20 @@ def _security_headers(request: Request, response) -> None:
         h.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
 
 
+def db_gate_size(session_factory) -> int | None:
+    """How many requests may use the database at once: the connection pool's size and overflow, less two kept for the
+    agents' background work (TALENTPATH_DB_CONCURRENCY overrides). None (no gate) for a pool without a limit.
+    Without the gate, a burst of requests took every worker thread while waiting for a connection, and the requests
+    holding connections then waited for a thread: every request hung until the 30 s pool timeout (load test, 50 users)."""
+    if os.getenv("TALENTPATH_DB_CONCURRENCY", "").isdigit():
+        return max(1, int(os.environ["TALENTPATH_DB_CONCURRENCY"]))
+    pool = getattr(getattr(session_factory, "kw", {}).get("bind"), "pool", None)
+    size, overflow = getattr(pool, "size", None), getattr(pool, "_max_overflow", None)
+    if not callable(size) or not isinstance(overflow, int) or overflow < 0:
+        return None
+    return max(1, size() + overflow - 2)
+
+
 def create_app(session_factory: sessionmaker | None = None, llm: LLMProvider | None = None,
                runner_factory=None, seed_demo: bool | None = None, bus=None) -> FastAPI:
     if seed_demo is None:
@@ -126,10 +141,18 @@ def create_app(session_factory: sessionmaker | None = None, llm: LLMProvider | N
     app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins), allow_credentials=True,
                        allow_methods=["*"], allow_headers=["*"])
 
+    gate_size = db_gate_size(session_factory)
+    app.state.db_gate = asyncio.Semaphore(gate_size) if gate_size else None
+
     @app.middleware("http")
     async def request_id(request: Request, call_next):
         request.state.request_id = uuid.uuid4().hex[:12]
-        response = await call_next(request)
+        gate = app.state.db_gate
+        if gate is None or request.url.path == "/health":
+            response = await call_next(request)
+        else:
+            async with gate:  # requests beyond the pool wait here, holding no thread and no connection
+                response = await call_next(request)
         response.headers["X-Request-ID"] = request.state.request_id
         _security_headers(request, response)
         return response

@@ -201,6 +201,21 @@ def input_text(names: list[str], args: list) -> str:
     return "\n".join(f"{n} = {show(a)}" for n, a in zip(names, args))
 
 
+_JS_EXPORT = re.compile(r"^\s*export\s+(?:default\s+)?(?:async\s+)?(function\s*\*?|const|let|var|class)\s+([A-Za-z_$][\w$]*)", re.M)
+_JS_EXPORT_LIST = re.compile(r"^\s*export\s*\{([^}]*)\}", re.M)
+
+
+def js_exports(starter: str) -> tuple[list[str], list[str]]:
+    """The functions and the classes a JavaScript starter file exports: what the learner must write, under the
+    track's own names (Exercism's shared data may name the function differently, e.g. `total` for `cost`)."""
+    fns, classes = [], []
+    for kind, name in _JS_EXPORT.findall(starter):
+        (classes if kind == "class" else fns).append(name)
+    for group in _JS_EXPORT_LIST.findall(starter):
+        fns += [n.split(" as ")[-1].strip() for n in group.split(",") if n.strip()]
+    return fns, classes
+
+
 def build(tech: str, entry: dict) -> dict | None:
     """The problem for one exercise, not yet verified; None when it can't be used (files missing, several files,
     too few cases, cases that are not plain function calls)."""
@@ -217,6 +232,11 @@ def build(tech: str, entry: dict) -> dict | None:
     instructions = _get(track, f"exercises/practice/{slug}/.docs/instructions.md")
     if not starter or not example or not instructions:
         return None
+    js_fns: list[str] = []
+    if tech == "javascript":
+        js_fns, js_classes = js_exports(starter)
+        if (js_classes and not js_fns) or re.search(r"\bDate\b", starter + example):
+            return None  # an object driven step by step, or dates: not plain JSON function calls
     append = _get(track, f"exercises/practice/{slug}/.docs/instructions.append.md")
     skip = _excluded(_get(track, f"exercises/practice/{slug}/.meta/tests.toml"))
     cases = []
@@ -227,7 +247,11 @@ def build(tech: str, entry: dict) -> dict | None:
         if isinstance(exp, dict) and set(exp) == {"error"}:
             exp = {"error": str(exp["error"])}
         names = list(c["input"].keys())
-        cases.append({"fn": c["property"], "names": names, "args": [c["input"][n] for n in names],
+        fn = c["property"]
+        norm = lambda n: re.sub(r"[^a-z0-9]", "", n.lower())  # noqa: E731
+        if len(js_fns) == 1 and norm(fn) not in {norm(f) for f in js_fns}:
+            fn = js_fns[0]  # the track names it differently: call the function the learner writes
+        cases.append({"fn": fn, "names": names, "args": [c["input"][n] for n in names],
                       "expected": exp, "explanation": c.get("description", "")})
     cases = cases[:MAX_CASES]
     if len(cases) < MIN_CASES:
@@ -722,7 +746,10 @@ def choose(runner: CodeRunner, tech: str, seen: list[str], rng: random.Random | 
             rng.shuffle(fresh)
             # all of this difficulty already had: the one had longest ago comes first
             again = sorted((e for e in pool if e["slug"] in seen_set), key=lambda e: seen.index(e["slug"]))
-            for e in (fresh + again)[:MAX_TRIES_PER_TIER]:
+            with _lock:  # problems already known to be unusable are skipped, not counted as tries
+                known_bad = {k[1] for k, (at, v) in _verified.items()
+                             if k[0] == tech and v is None and time.time() - at < CACHE_SECONDS}
+            for e in [e for e in fresh + again if e["slug"] not in known_bad][:MAX_TRIES_PER_TIER]:
                 problem = verified(runner, tech, e)
                 if problem:
                     if e["slug"] in seen_set:

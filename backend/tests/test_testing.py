@@ -105,3 +105,30 @@ def test_admin_can_invite_a_tester(client, db):
     assert client.post("/api/testing/view-as", json={"role": "student"}, headers=tester).status_code == 200
     r = client.post("/api/invites/bulk", json={"emails": "t2@example.com, t3@example.com", "role": "tester"}, headers=admin)
     assert r.status_code in (200, 201), r.text
+
+
+def test_switching_views_at_the_same_moment_does_not_fail(tmp_path):
+    """Two switches at once both created the test college: the second failed with a server error (e2e, View as)."""
+    import concurrent.futures
+
+    from fastapi.testclient import TestClient
+    from sqlalchemy.orm import sessionmaker
+
+    from app.ai.llm import FakeLLM
+    from app.core.code_runner import LocalRunner
+    from app.db.session import create_schema, make_engine
+    from app.main import create_app
+    from app.seed import DEMO_PASSWORD
+
+    engine = make_engine(f"sqlite:///{tmp_path / 'views.db'}")  # a file: real concurrent connections
+    create_schema(engine)
+    app = create_app(sessionmaker(bind=engine, autoflush=False, expire_on_commit=False), llm=FakeLLM(),
+                     runner_factory=LocalRunner, seed_demo=True)
+    c = TestClient(app, raise_server_exceptions=False)
+    token = c.post("/api/auth/login", json={"email": "tester@demo.talentpath.dev", "password": DEMO_PASSWORD}).json()["token"]
+    h = {"Authorization": f"Bearer {token}"}
+    with concurrent.futures.ThreadPoolExecutor(4) as ex:
+        codes = list(ex.map(lambda r: c.post("/api/testing/view-as", json={"role": r}, headers=h).status_code,
+                            ["student", "associate", "student", "mentor"]))
+    engine.dispose()
+    assert codes == [200, 200, 200, 200]

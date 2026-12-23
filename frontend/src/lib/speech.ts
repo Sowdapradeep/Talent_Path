@@ -11,6 +11,7 @@ export interface SpeechRecognizer {
   onerror: ((e: { error?: string }) => void) | null;
   start(): void;
   stop(): void;
+  abort?(): void;
 }
 
 type RecognizerClass = new () => SpeechRecognizer;

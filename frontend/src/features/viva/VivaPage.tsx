@@ -10,36 +10,8 @@ import { Badge, Card, CardBody, CardHeader, ErrorNote, LoadState, Skeleton } fro
 import { api, levelName } from "@/lib/api";
 import { useApi } from "@/lib/auth";
 import { cn } from "@/lib/utils";
-import { speechRecognizer, transcriptOf, type SpeechRecognizer } from "@/lib/speech";
+import { useSpeechInput } from "@/lib/useSpeechInput";
 import type { Verification, Viva, VivaStep, VivaSummary } from "@/types/assessment";
-
-/** Browser speech recognition (development STT). Production can post audio to /api/viva/transcribe (Whisper). */
-function useSpeechInput(onText: (t: string) => void) {
-  const recRef = useRef<SpeechRecognizer | null>(null);
-  const [listening, setListening] = useState(false);
-  const [denied, setDenied] = useState(false);
-  const SR = speechRecognizer();
-  const start = () => {
-    if (!SR) return;
-    const rec = new SR();
-    rec.lang = "en-IN";
-    rec.interimResults = false;
-    rec.continuous = true;
-    rec.onresult = (e) => onText(transcriptOf(e));
-    rec.onend = () => setListening(false);
-    rec.onerror = (e: { error?: string }) => {
-      setListening(false);
-      if (e?.error === "not-allowed" || e?.error === "service-not-allowed") setDenied(true);
-    };
-    setDenied(false);
-    rec.start();
-    recRef.current = rec;
-    setListening(true);
-  };
-  const stop = () => recRef.current?.stop();
-  useEffect(() => () => recRef.current?.stop(), []);
-  return { supported: !!SR, listening, denied, start, stop };
-}
 
 const blockedCount = (i: { counts: Record<string, number> }) =>
   Object.entries(i.counts).reduce((n, [k, c]) => (k.endsWith("_blocked") ? n + c : n), 0);
@@ -109,7 +81,7 @@ export default function VivaPage() {
   const open = viva.data?.status === "open";
   useEffect(() => { if (viva.data && !open) exitFullscreen(); }, [viva.data, open]);
   // The viva is voice-only: the answer is what the microphone heard, never typed.
-  const speech = useSpeechInput((t) => setAnswer(t));
+  const speech = useSpeechInput((t) => setAnswer(t), { continuous: true });
   const q = viva.data?.current_question;
   const end = useRef<HTMLDivElement>(null);
   const timer = useTimer(q);
@@ -227,7 +199,7 @@ export default function VivaPage() {
                         <Button variant="outline" onClick={speech.listening ? speech.stop : () => { setAnswer(""); speech.start(); }} data-testid="viva-mic">
                           {speech.listening ? <><MicOff size={14} /> Stop</> : <><Mic size={14} /> {answer ? "Record again" : "Start speaking"}</>}
                         </Button>
-                        <Button className="flex-1" onClick={submit} loading={sending} disabled={!answer.trim() || speech.listening} data-testid="viva-send">{!sending && <Send size={14} />} Send answer</Button>
+                        <Button className="flex-1" onClick={submit} loading={sending} disabled={!answer.trim() || speech.listening || speech.finishing} data-testid="viva-send">{!sending && <Send size={14} />} Send answer</Button>
                       </div>
                     ) : (
                       <p role="alert" className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800" data-testid="viva-voice-unsupported">

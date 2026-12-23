@@ -108,3 +108,31 @@ def test_the_ai_tutor_teaches_one_short_step_and_falls_back_to_the_template_step
     assert "Next step" not in prompts[1]  # the last step hands over the task instead
     offline = llm.ModelLLM([_grok(down)]).lesson_step(ctx, {"kind": "idea"}, 1, 4)
     assert offline.startswith("Hi Asha! Let's start") and "4 short steps" in offline
+
+
+def test_an_answer_cut_off_at_the_token_limit_falls_through():
+    cut = lambda r: httpx.Response(200, json={"choices": [{"message": {"content": "age = \"21\"  # a str"},  # noqa: E731
+                                                            "finish_reason": "length"}]})
+    m = llm.ModelLLM([_grok(cut), _gemini(gemini_ok)])
+    assert m.tutor_reply(CTX, "why?") == "from gemini"
+    gem_cut = lambda r: httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": "half"}]},  # noqa: E731
+                                                                  "finishReason": "MAX_TOKENS"}]})
+    m = llm.ModelLLM([_gemini(gem_cut)])
+    assert m.hint(CTX, 1) == llm.FakeLLM().hint(CTX, 1) and m.last_backend == "curated"
+
+
+def test_groq_reasoning_model_gets_room_to_think_before_a_short_answer():
+    """gpt-oss reasons first and the reasoning counts against max_tokens: a 60-token viva mark came back empty."""
+    seen = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.update(__import__("json").loads(request.content))
+        return httpx.Response(200, json={"choices": [{"message": {"content": "{\"score\": 0.5}"}, "finish_reason": "stop"}]})
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    m = llm.ModelLLM([llm.GroqBackend("g", "openai/gpt-oss-120b", client=client)])
+    assert m.viva_mark("Why?", [["zero"]], "zero") == 0.5
+    assert seen["reasoning_effort"] == "low" and seen["max_tokens"] == 60 + 1024
+    seen.clear()
+    llm.GroqBackend("g", "llama-3.3-70b", client=client).generate("s", "p", max_tokens=60)
+    assert "reasoning_effort" not in seen and seen["max_tokens"] == 60

@@ -31,7 +31,7 @@ export function AvatarCropper({ img, crop, onChange }: { img: HTMLImageElement; 
         className="relative mx-auto cursor-grab touch-none select-none active:cursor-grabbing overflow-hidden rounded-xl bg-slate-100 outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
         style={{ width: FRAME, height: FRAME }}
         onPointerDown={(e) => {
-          e.currentTarget.setPointerCapture(e.pointerId);
+          try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* capture refused (Safari, a stale pointer): the drag still works inside the frame */ }
           drag.current = { id: e.pointerId, px: e.clientX, py: e.clientY, start: crop };
         }}
         onPointerMove={(e) => {

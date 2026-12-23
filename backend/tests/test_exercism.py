@@ -142,3 +142,35 @@ def test_values_compare_by_meaning():
 def test_instructions_lose_links_and_note_boxes():
     md = "# Instructions\n\nRead [the rules][r] and [this](http://x).\n\n~~~~exercism/note\nBe careful.\n~~~~\n\n[r]: https://r"
     assert exercism._clean_md(md) == "Read the rules and this.\n\nBe careful."
+
+
+def test_javascript_starter_exports_name_the_function_the_learner_writes():
+    """Exercism's shared data may name a function differently from the JavaScript track (`total` for `cost`):
+    the starter's export is what gets called."""
+    assert exercism.js_exports("export const cost = (books) => {\n  throw new Error('Remove this line');\n};\n") == (["cost"], [])
+    assert exercism.js_exports("export function hey(message) {}\nconst helper = 1;\n") == (["hey"], [])
+    assert exercism.js_exports("export class Forth {\n  evaluate() {}\n}\n") == ([], ["Forth"])
+    assert exercism.js_exports("const a = () => 1;\nconst b = () => 2;\nexport { a, b as bee };\n") == (["a", "bee"], [])
+
+
+def test_problems_already_known_to_be_unusable_do_not_use_up_the_tries(monkeypatch):
+    """Without this, a start that met eight known-broken problems first failed with 'Couldn't prepare the
+    assessment problems' although a good one was next in line."""
+    entries = [{"slug": f"bad{t}-{i}", "difficulty": d} for t, d in ((1, 2), (2, 5), (3, 8)) for i in range(10)]
+    entries += [{"slug": f"good{t}", "difficulty": d} for t, d in ((1, 2), (2, 5), (3, 8))]
+    monkeypatch.setattr(exercism, "index", lambda tech: entries)
+    import time
+    monkeypatch.setattr(exercism, "_verified", {("javascript", e["slug"]): (time.time(), None)
+                                                 for e in entries if e["slug"].startswith("bad")})
+    tried = []
+
+    def fake_verified(runner, tech, e):
+        tried.append(e["slug"])
+        return {"slug": e["slug"], "difficulty": exercism.tier_of(e["difficulty"])} if e["slug"].startswith("good") else None
+    monkeypatch.setattr(exercism, "verified", fake_verified)
+
+    class InOrder:  # no shuffling: the known-bad problems come first
+        def shuffle(self, xs): pass
+    choice = exercism.choose(None, "javascript", [], rng=InOrder())
+    assert [p["slug"] for p in choice.problems] == ["good1", "good2", "good3"]
+    assert tried == ["good1", "good2", "good3"]

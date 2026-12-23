@@ -204,6 +204,14 @@ test("learner: proctored assessment and viva can be ended early", async ({ page 
 });
 
 test("learner: a stack assessment is three projects that build an app until the tests pass", async ({ page }) => {
+  // A speech recogniser like Chrome's in continuous mode: stop() does not report the end by itself.
+  await page.addInitScript(() => {
+    class FakeRecognizer { lang = ""; continuous = false; interimResults = false; onresult: ((e: unknown) => void) | null = null;
+      onend: (() => void) | null = null; onerror: (() => void) | null = null;
+      start() { setTimeout(() => this.onresult?.({ results: [[{ transcript: "It builds a small SQL schema" }]] }), 100); }
+      stop() { /* Chrome may not call onend for seconds */ } abort() { this.onend?.(); } }
+    (window as unknown as { SpeechRecognition: unknown }).SpeechRecognition = FakeRecognizer;
+  });
   await page.goto("/login");
   await page.getByTestId("demo-associate").click();
   await expect(page.getByText("Welcome,")).toBeVisible();
@@ -231,7 +239,13 @@ test("learner: a stack assessment is three projects that build an app until the 
   await expect(page.getByText("AI technical viva")).toBeVisible();
   await expect(page.getByTestId("viva-answer")).toBeVisible();
   await expect(page.getByRole("textbox", { name: /your answer/i })).toHaveCount(0);
-  await expect(page.getByTestId("viva-mic").or(page.getByTestId("viva-voice-unsupported"))).toBeVisible();
+  // Stop works at once: the button changes back while the browser has not reported the end yet
+  await page.getByTestId("viva-mic").click();
+  await expect(page.getByTestId("viva-mic")).toContainText("Stop");
+  await expect(page.getByTestId("viva-answer")).toContainText("It builds a small SQL schema");
+  await page.getByTestId("viva-mic").click();
+  await expect(page.getByTestId("viva-mic")).toContainText("Record again", { timeout: 500 });
+  await expect(page.getByTestId("viva-send")).toBeEnabled({ timeout: 3_000 });
   await page.getByTestId("end-viva").click();
   await page.getByTestId("confirm-end-viva").click();
   await expect(page.getByText("Competency verification")).toBeVisible();
