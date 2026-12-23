@@ -125,8 +125,8 @@ def logical_layers():
             "C02 REST API (FastAPI + Pydantic)     C03 Authentication (JWT) & RBAC with college scope\n"
             "C24 WebSocket notifications            Assessment Mode lock enforced on the server", BLUE, BLUE_BG)
     package(ax, 2, 40, 58, 22, "<<layer>> Agents",
-            "C21 Seven agents (shared by all roles)\n A1 Skill Profiling    A2 Role & Gap Analysis\n A3 Learning Path     A4 Content Curation & Tutor\n"
-            " A5 Assessment        A6 Coach       A7 Analytics\nC18 Event bus (Redis Streams / in-memory)\nC19 A2A (Agent Cards, JSON-RPC)   C20 MCP tools",
+            "C21 Eight agents (shared by all roles)\n A1 Skill Profiling    A2 Role & Gap Analysis\n A3 Learning Path     A4 Content Curation & Tutor (E.D.I.T.H.)\n"
+            " A5 Assessment        A6 Coach\n A7 Analytics           A8 Curriculum\nC18 Event bus (Redis Streams / in-memory)\nC19 A2A (Agent Cards, JSON-RPC)   C20 MCP tools",
             AMBER, AMBER_BG)
     package(ax, 66, 40, 92, 22, "<<layer>> Domain (core business rules)",
             "C04 Catalog & knowledge graph     C05 Recommendation       C06 Skill profile & mastery\n"
