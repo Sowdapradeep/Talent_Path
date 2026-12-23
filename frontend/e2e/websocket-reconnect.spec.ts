@@ -18,7 +18,11 @@ test("reconnects after a socket closes", async ({ page }) => {
     await page.goto("/login");
     const frames: { url: string; payload: string }[] = [];
     page.on("websocket", (ws) => { if (new URL(ws.url()).pathname === "/ws") ws.on("framesent", ({ payload }) => frames.push({ url: ws.url(), payload: String(payload) })); });
+    // The bell loads stored notices after sign-in; read the starting count only once they have arrived, or a slow
+    // load lands after it and the count jumps by more than this test's one notice.
+    const noticesLoaded = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/notifications" && r.ok());
     await page.getByTestId("demo-student").click();
+    await noticesLoaded;
     await expect.poll(() => frames.length).toBeGreaterThan(0);
     const beforeFrames = frames.length;
     await page.waitForLoadState("networkidle");
