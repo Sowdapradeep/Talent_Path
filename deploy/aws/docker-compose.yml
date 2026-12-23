@@ -1,5 +1,5 @@
 # TalentPath backend + Judge0 on one small x86 server (AWS EC2 t3.small, 2 GB + swap).
-# api: FastAPI and the seven agents. caddy: HTTPS (automatic certificate). judge0*: the code sandbox,
+# api: FastAPI and the eight agents. caddy: HTTPS (automatic certificate). judge0*: the code sandbox,
 # reachable only inside this server (no public port), with one worker to fit in 2 GB.
 # Settings come from .env next to this file (never committed); setup.sh creates it.
 services:

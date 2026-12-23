@@ -1,7 +1,7 @@
 [project]
 name = "talentpath-backend"
 version = "1.0.0"
-description = "TalentPath backend — FastAPI, seven cooperating agents, learning and verification engine"
+description = "TalentPath backend — FastAPI, eight cooperating agents, learning and verification engine"
 requires-python = ">=3.12"
 dependencies = [
   "fastapi>=0.115",
