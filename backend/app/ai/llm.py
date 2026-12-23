@@ -1,8 +1,9 @@
 """C17 LLM provider interface.
 
 - FakeLLM: deterministic, grounded in curated teaching content; used in development and tests.
-- ModelLLM: the same teaching prompts sent to model backends in order: xAI Grok (main),
-  then Google Gemini (backup), then FakeLLM's curated answer if both fail (Section 2.8).
+- ModelLLM: the same teaching prompts sent to model backends in order: Groq (main),
+  then a second Groq key, then xAI Grok (only if configured), then Google Gemini (backup),
+  then FakeLLM's curated answer if all of them fail (Section 2.8).
 
 Rules for every provider: never give a complete solution; teach with hints that
 increase in specificity; ground answers in the supplied context."""
@@ -458,7 +459,7 @@ class ModelBackend(Protocol):
 
 
 class GrokBackend:
-    """xAI Grok, through its OpenAI-compatible chat completions API. The primary model."""
+    """xAI Grok, through its OpenAI-compatible chat completions API. Optional; used after Groq when XAI_API_KEY is set."""
     name = "grok"
 
     def __init__(self, api_key: str, model: str, base_url: str = "https://api.x.ai/v1",

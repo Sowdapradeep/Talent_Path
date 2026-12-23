@@ -109,7 +109,7 @@ components:
     name: LLM provider
     section: "4.2"
     status: partial
-    limitation: Groq, then Grok, then Gemini, then curated content is tested with stand-in HTTP responses. Groq (openai/gpt-oss-120b) runs live in the Stage 2 deployment (checked by hand); Grok and Gemini have not run against their live APIs.
+    limitation: Groq, then the second Groq key, then Grok, then Gemini (each used only when its key is set), then curated content is tested with stand-in HTTP responses. Groq (openai/gpt-oss-120b) runs live in the Stage 2 deployment (checked by hand); Grok is supported but not configured, and Gemini (the backup) has not been checked against its live API.
     code: [backend/app/ai/llm.py, backend/app/ai/teaching.py, backend/app/ai/reply_format.py]
     tests: [backend/tests/test_adaptive_loop.py, backend/tests/test_llm_chain.py, backend/tests/test_topic_checks.py, backend/tests/test_accounts.py]
   - id: C18

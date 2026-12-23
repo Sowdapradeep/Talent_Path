@@ -225,7 +225,7 @@ Everything runs in Docker containers: on Docker Compose locally, and on AWS in p
 - The LLM chain: if Groq (main) fails or returns nothing, the same request goes to the second Groq key, then to Gemini (backup). If all are unavailable, the tutor degrades to curated content and fixed hint ladders. Learning Mode keeps working.
 - If Judge0 is unavailable or reports an internal error, the submission is retried once, then the user sees a clear "execution service busy" message and can submit again. Nothing is silently graded.
 
-> **Stage 2 POC:** there is no availability target. Everything runs on one server; its containers restart automatically after a crash or a reboot, but while the server is down the app is down. The in-memory event bus does not redeliver: an event that an agent is handling when the API restarts is not handled again. The model chain is Groq, then Grok, then Gemini (each used only when its key is set), then the curated tutor, so learning never waits for a model.
+> **Stage 2 POC:** there is no availability target. Everything runs on one server; its containers restart automatically after a crash or a reboot, but while the server is down the app is down. The in-memory event bus does not redeliver: an event that an agent is handling when the API restarts is not handled again. The model chain is Groq, then the second Groq key, then Grok, then Gemini (each used only when its key is set), then the curated tutor, so learning never waits for a model.
 
 ## 2.9 Performance
 
@@ -696,7 +696,7 @@ The EC2 instance is a t3.small with a 40 GB disk (the Judge0 image does not fit 
 | C14 | Verification | implemented | — |
 | C15 | Talent selection | implemented | — |
 | C16 | Analytics | implemented | — |
-| C17 | LLM provider | partial | Groq, then Grok, then Gemini, then curated content is tested with stand-in HTTP responses. Groq (openai/gpt-oss-120b) runs live in the Stage 2 deployment (checked by hand); Grok and Gemini have not run against their live APIs. |
+| C17 | LLM provider | partial | Groq, then the second Groq key, then Grok, then Gemini (each used only when its key is set), then curated content is tested with stand-in HTTP responses. Groq (openai/gpt-oss-120b) runs live in the Stage 2 deployment (checked by hand); Grok is supported but not configured, and Gemini (the backup) has not been checked against its live API. |
 | C18 | Event bus | partial | The Redis Streams bus (delivery, retry, dead letter, replica takeover, API + separate worker) is tested against an in-memory Redis (fakeredis); it has not yet run against a real Redis server. |
 | C19 | A2A layer (Agent Cards, JSON-RPC message/send) | implemented | — |
 | C20 | MCP tool registry | implemented | — |
