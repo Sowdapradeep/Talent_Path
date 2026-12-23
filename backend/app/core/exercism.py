@@ -355,7 +355,7 @@ JS_DRIVER = r'''
   const __fns = {};
   __NAMES__
   const __plain = (v) => JSON.parse(JSON.stringify(v, (k, x) => x instanceof Set ? [...x] : x instanceof Map ? Object.fromEntries(x)
-    : typeof x === "bigint" ? Number(x) : x === undefined ? null : x) ?? "null");
+    : typeof x === "bigint" ? Number(x) : x === undefined ? null : x) || "null");
   __data.cases.forEach((c, i) => {
     const out = [];
     const log = console.log;
@@ -363,7 +363,7 @@ JS_DRIVER = r'''
     let status = "ok", value = null;
     try {
       const only = Object.values(__fns);
-      const f = __fns[__norm(c.fn)] ?? (only.length === 1 ? only[0] : undefined); // named differently by the track
+      const f = __fns[__norm(c.fn)] || (only.length === 1 ? only[0] : undefined); // named differently by the track
       if (typeof f !== "function") throw new ReferenceError(c.fn + " is not defined");
       value = __plain(f(...c.args));
     } catch (e) {

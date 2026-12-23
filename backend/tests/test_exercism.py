@@ -174,3 +174,12 @@ def test_problems_already_known_to_be_unusable_do_not_use_up_the_tries(monkeypat
     choice = exercism.choose(None, "javascript", [], rng=InOrder())
     assert [p["slug"] for p in choice.problems] == ["good1", "good2", "good3"]
     assert tried == ["good1", "good2", "good3"]
+
+
+def test_the_javascript_driver_runs_on_the_live_code_runners_node_12():
+    """Judge0 1.13.1 runs JavaScript on Node.js 12.14.0, which has no ?? or ?. operators: one ?? in the driver made
+    every JavaScript reference fail there, so every JavaScript assessment start failed live (Node 24 locally passed)."""
+    import re as _re
+    assert "??" not in exercism.JS_DRIVER
+    assert not _re.search(r"\?\.[A-Za-z_$(\[]", exercism.JS_DRIVER)
+    assert "replaceAll" not in exercism.JS_DRIVER and "structuredClone" not in exercism.JS_DRIVER
