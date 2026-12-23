@@ -352,8 +352,7 @@ def insert_remediation(db: Session, roadmap: Roadmap, concept_id: str, reason: s
     db.add(item)
     db.flush()
     reschedule(db, roadmap)
-    roadmap.version += 1
-    roadmap.notes = [*roadmap.notes, f"Added targeted practice for {concept.name}: {reason}"]
+    roadmap.version += 1  # no plan tip: the practice item shows on the roadmap with its reason
     db.flush()
     return item
 
@@ -521,5 +520,6 @@ def to_dict(db: Session, roadmap: Roadmap) -> dict:
 
 
 def _old_skip_note(note: str) -> bool:
-    """The "Skipped N fully covered technologies" line older roadmaps stored; it is no longer shown."""
-    return note.startswith("Skipped ") and "fully covered technologies" in note
+    """Lines older roadmaps stored that are no longer shown: "Skipped N fully covered technologies", and the
+    "Added targeted practice for ..." line written for every practice item (the item itself shows its reason)."""
+    return (note.startswith("Skipped ") and "fully covered technologies" in note) or note.startswith("Added targeted practice for ")

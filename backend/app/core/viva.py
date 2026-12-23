@@ -488,7 +488,7 @@ def _focus_scores(v: VivaSession) -> dict[int, float]:
 
 
 def summary(v: VivaSession) -> dict:
-    """Round scores, the weighted viva score and the pass decision: 85% or more overall and no round below 60%.
+    """Round scores, the weighted viva score and the pass decision: 50% or more overall and no round below 40%.
     Unanswered questions score zero."""
     focus = _focus_scores(v)
     if not any(p.get("round") for p in v.plan):  # a viva planned before rounds existed: plain average

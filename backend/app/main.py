@@ -11,7 +11,7 @@ from fastapi import FastAPI, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from app.api.responses import JSONResponse
 from sqlalchemy.orm import sessionmaker
 
 from app.agents.runtime import AgentRuntime
@@ -103,7 +103,7 @@ def create_app(session_factory: sessionmaker | None = None, llm: LLMProvider | N
         seed_demo = settings.seed_demo
     # The interactive API docs map every endpoint: on in development, off in production unless asked for.
     docs = settings.env != "production" or os.getenv("TALENTPATH_API_DOCS", "").lower() in ("1", "true", "yes")
-    app = FastAPI(title="TalentPath API", version="1.0.0",
+    app = FastAPI(title="TalentPath API", version="1.0.0", default_response_class=JSONResponse,
                   description="Agentic AI-powered smart learning and skill recommendation platform (Team Inspira).",
                   docs_url="/docs" if docs else None, redoc_url="/redoc" if docs else None,
                   openapi_url="/openapi.json" if docs else None)
@@ -169,6 +169,11 @@ def create_app(session_factory: sessionmaker | None = None, llm: LLMProvider | N
                                                       "details": jsonable_encoder(exc.errors(),
                                                                                   custom_encoder={Exception: str}),
                                                       "request_id": getattr(request.state, "request_id", None)})
+
+    @app.get("/", include_in_schema=False)
+    def root():
+        """The API has no page of its own: say what it is and where its health check is."""
+        return {"name": "TalentPath API", "health": "/health"}
 
     @app.get("/health")
     def health():

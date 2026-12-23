@@ -162,10 +162,15 @@ CONCEPT_WORDS = {
 DEFAULT_CONCEPTS = {"python": ["python.functions"], "javascript": ["javascript.functions"], "java": ["java.basics"]}
 
 
-def concepts_for(tech: str, topics: list[str]) -> list[str]:
+def all_concepts(tech: str, topics: list[str]) -> list[str]:
+    """Every catalog concept an exercise's topic tags touch (its practices, prerequisites and topics)."""
     text = " ".join(topics).lower()
     found = [cid for cid, words in CONCEPT_WORDS.get(tech, []) if any(w in text for w in words)]
-    return (found or DEFAULT_CONCEPTS.get(tech, []))[:3]
+    return found or DEFAULT_CONCEPTS.get(tech, [])
+
+
+def concepts_for(tech: str, topics: list[str]) -> list[str]:
+    return all_concepts(tech, topics)[:3]
 
 
 # ---------- building a problem ----------
@@ -729,6 +734,43 @@ def verified(runner: CodeRunner, tech: str, entry: dict) -> dict | None:
     return problem
 
 
+def _known_bad(tech: str) -> set[str]:
+    with _lock:
+        return {k[1] for k, (at, v) in _verified.items() if k[0] == tech and v is None and time.time() - at < CACHE_SECONDS}
+
+
+def choose_within(runner: CodeRunner, tech: str, concepts: list[str], seen: list[str], focus: list[str] | None = None,
+                  rng: random.Random | None = None) -> dict | None:
+    """One verified problem for a section checkpoint: every topic the exercise needs (its practices, prerequisites
+    and topics) is among `concepts`, the topics the learner has learned, and at least one is in `focus` (the
+    section's own topics). The easiest difficulty first and, within it, problems not had before (`seen`, oldest
+    first). None when no exercise fits or Exercism can't be reached: the checkpoint then uses one of our own
+    practice problems."""
+    rng = rng or _rng
+    allowed, wanted = set(concepts), set(focus or concepts)
+    fits = lambda cs: set(cs) <= allowed and bool(set(cs) & wanted)  # noqa: E731
+    try:
+        entries = [e for e in index(tech) if fits(all_concepts(tech, e["topics"]))]
+    except ExternalServiceError:
+        return None
+    seen_set = set(seen)
+    for tier in sorted(TIERS):
+        lo, hi = TIERS[tier]
+        pool = [e for e in entries if lo <= e["difficulty"] <= hi]
+        fresh = [e for e in pool if e["slug"] not in seen_set]
+        rng.shuffle(fresh)
+        again = sorted((e for e in pool if e["slug"] in seen_set), key=lambda e: seen.index(e["slug"]))
+        bad = _known_bad(tech)
+        for e in [e for e in fresh + again if e["slug"] not in bad][:MAX_TRIES_PER_TIER]:
+            try:
+                problem = verified(runner, tech, e)
+            except ExternalServiceError:
+                return None
+            if problem:
+                return {**problem, "concepts": [c for c in all_concepts(tech, e["topics"]) if c in allowed]}
+    return None
+
+
 def choose(runner: CodeRunner, tech: str, seen: list[str], rng: random.Random | None = None) -> Choice:
     """One verified problem per difficulty (easy, medium, hard), none the learner has had before when possible.
     `seen` lists the slugs of their earlier attempts, oldest first. A difficulty with no usable problem left takes
@@ -746,9 +788,7 @@ def choose(runner: CodeRunner, tech: str, seen: list[str], rng: random.Random | 
             rng.shuffle(fresh)
             # all of this difficulty already had: the one had longest ago comes first
             again = sorted((e for e in pool if e["slug"] in seen_set), key=lambda e: seen.index(e["slug"]))
-            with _lock:  # problems already known to be unusable are skipped, not counted as tries
-                known_bad = {k[1] for k, (at, v) in _verified.items()
-                             if k[0] == tech and v is None and time.time() - at < CACHE_SECONDS}
+            known_bad = _known_bad(tech)  # problems already known to be unusable are skipped, not counted as tries
             for e in [e for e in fresh + again if e["slug"] not in known_bad][:MAX_TRIES_PER_TIER]:
                 problem = verified(runner, tech, e)
                 if problem:

@@ -117,11 +117,11 @@ def test_student_invite_email_reads_exactly_as_agreed(monkeypatch):
     assert text == (
         "Hello,\n\nYou have been invited to join TalentPath as a Student for KIT.\n\n"
         "TalentPath is Virtusa's learning platform. It finds what you already know, builds a learning path for your "
-        "goal, teaches each topic with an AI tutor, and verifies skills through hands-on coding, assessments and a viva, "
+        "goal, teaches each topic with E.D.I.T.H., an AI tutor, and verifies skills through hands-on coding, assessments and a viva, "
         "so that every skill on a profile is backed by evidence.\n\n"
         "As a Student you will be able to:\n"
         "  - Follow a personalised roadmap built from a short diagnostic of what you already know.\n"
-        "  - Learn each topic step by step in the Studio with an AI tutor that explains why and how.\n"
+        "  - Learn each topic step by step in the Studio with E.D.I.T.H., an AI tutor that explains why and how.\n"
         "  - Write and run code in the browser, take topic checks and checkpoints, and see your strong and weak areas.\n"
         "  - Prove your skill with an independent assessment and a viva on your own code.\n\n"
         "HOW TO JOIN\n  1. Open the link below.\n  2. Enter your name and choose a password (at least 8 characters).\n"

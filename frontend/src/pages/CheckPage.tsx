@@ -13,10 +13,18 @@ import { Badge, Card, CardBody, CardHeader, ErrorNote, Progress, Skeleton, Texta
 import { api } from "@/lib/api";
 import { useApi } from "@/lib/auth";
 import { cn } from "@/lib/utils";
-import { phoneEditorOptions } from "@/lib/languages";
+import { languageName, phoneEditorOptions } from "@/lib/languages";
 import { ProblemSpec, type Spec } from "@/components/ProblemSpec";
+import { AssessmentInstructions } from "@/features/assessment/AssessmentInstructions";
+import { checkpointRules } from "@/features/assessment/checkpointRules";
+import { AssessmentWorkspace } from "@/features/assessment/AssessmentWorkspace";
+import type { AssessmentSession, IntegritySummary } from "@/types/assessment";
 
-type Question = { id: string; concept: string; type: string; prompt: string; options: string[]; title?: string; language?: string; starter?: string; examples?: { input: string; output: string }[]; spec?: Spec };
+type Question = {
+  id: string; concept: string; type: string; prompt: string; options: string[]; title?: string; language?: string; starter?: string; examples?: { input: string; output: string }[]; spec?: Spec;
+  /** a coding question as the coding workspace shows it (id is the question's id) */
+  problem?: AssessmentSession["problems"][number];
+};
 type ReviewRow = {
   id: string; concept_name: string; type: string; prompt: string; answered: boolean; score: number; helped: boolean;
   options?: string[]; your_choice?: number | null; correct_choice?: number; explanation?: string; passed?: number; total?: number;
@@ -30,12 +38,19 @@ type Result = {
   strengths: string[]; weaknesses: string[]; analysis: string; by_concept: { concept_id: string; name: string; score: number }[];
   review: ReviewRow[]; doubts: { concept: string; message: string }[]; reteach: Reteach[];
   topics?: Topic[]; needs_practice?: string[];
+  /** a section checkpoint with a coding question: cleared only when the code passes every test */
+  coding_required?: boolean; coding_cleared?: boolean;
+  /** "left_limit": ended by the proctor after the learner left too often */
+  ended?: "left_limit";
 };
 type Check = {
   id: number; status: string; title: string; item_id: number; pass_mark: number;
   questions?: Question[]; answered?: string[]; doubts?: Doubt[]; result?: Result;
-  given?: Record<string, { choice?: number; code?: string }>;
-  integrity?: { total: number; counts: Record<string, number>; left_assessment?: number; flagged?: boolean };
+  given?: Record<string, { choice?: number; code?: string; passed?: number; total?: number }>;
+  integrity?: IntegritySummary;
+  technology_id: string;
+  /** a section checkpoint: instructions first, leaving `leave_limit` times ends it, the coding question is mandatory */
+  checkpoint?: boolean; coding_required?: boolean; leave_limit?: number | null;
 };
 
 
@@ -46,16 +61,27 @@ export default function CheckPage() {
   const { id } = useParams();
   const check = useApi<Check>(`/api/checks/${id}`, [id]);
   const data = check.data;
+  const navigate = useNavigate();
+  // a checkpoint starts from its instructions page, whose button enters full screen
+  const [begun, setBegun] = useState(false);
+  const instructions = data?.status === "open" && data.checkpoint && !begun;
+  const limit = data?.leave_limit ?? 2;
   return (
     <div>
-      <PageHeader back="/roadmap" title={data ? `Topic check: ${data.title}` : "Topic check"}
+      <PageHeader back="/roadmap" title={data ? (data.checkpoint ? data.title : `Topic check: ${data.title}`) : "Topic check"}
         subtitle={data?.status === "open"
           ? `Pass mark ${pct(data.pass_mark)}. The chatbot is here if you need it, but only an attempt without it completes the topic.`
           : "Your result and what to work on next."} />
       <div className="space-y-4 p-4 sm:p-8">
         <ErrorNote error={check.error} onRetry={check.error && !data ? check.reload : undefined} />
         {check.loading && !data && <Skeleton className="h-72 rounded-xl" />}
-        {data?.status === "open" && <Taking check={data} onDone={(c) => check.setData(c)} onChange={(c) => check.setData(c)} />}
+        {instructions && (
+          <AssessmentInstructions technology={languageName(data.technology_id)} what="checkpoint"
+            micWhy={{ label: "Microphone allowed", hint: "Allow the microphone before you start: the voice viva after your assessment is answered by voice." }}
+            title={`Before you start · ${data.title}`} leaveLimit={limit} rules={checkpointRules(limit, !!data.coding_required)}
+            busy={false} error={null} onBegin={() => { void enterFullscreen(); setBegun(true); }} onCancel={() => navigate("/roadmap")} />
+        )}
+        {data?.status === "open" && !instructions && <Taking check={data} onDone={(c) => check.setData(c)} onChange={(c) => check.setData(c)} />}
         {data?.result && <Results check={data} />}
       </div>
     </div>
@@ -89,6 +115,11 @@ function Taking({ check, onDone, onChange }: { check: Check; onDone: (c: Check) 
   const used = doubts.length > 0;
   const helped = q ? doubts.some((d) => d.item_id === q.id) : false;
   const remaining = qs.filter((x) => !answered.has(x.id)).length;
+  // a checkpoint's coding question is answered in the coding workspace, like the independent assessment
+  const codingQs = check.checkpoint ? qs.filter((x) => x.type === "coding" && x.problem) : [];
+  const inWorkspace = !!q && codingQs.some((x) => x.id === q.id);
+  const firstMcq = qs.findIndex((x) => !codingQs.includes(x));
+  const [submittedNow, setSubmittedNow] = useState<Record<string, boolean>>({});
 
   const go = (i: number) => { setIndex(i); setRunOut(null); setAsk(""); setError(null); };
 
@@ -130,19 +161,63 @@ function Taking({ check, onDone, onChange }: { check: Check; onDone: (c: Check) 
     onDone(out);
   });
 
+  // the proctor ended the checkpoint (left too many times): show its result
+  const ended = () => run("finish", async () => {
+    exitFullscreen();
+    onDone(await api<Check>(`/api/checks/${check.id}`));
+  });
+
+  const finishControl = confirm ? (
+    <div className="flex flex-wrap items-center gap-2 rounded-md bg-amber-50 px-3 py-1.5 text-sm text-amber-900">
+      <span>{remaining > 0 ? `${remaining} unanswered (count as 0). ` : ""}Finish and see your result?</span>
+      <Button size="sm" data-testid="check-confirm-finish" loading={busy === "finish"} onClick={finish}>Finish</Button>
+      <Button size="sm" variant="ghost" onClick={() => setConfirm(false)}>Keep going</Button>
+    </div>
+  ) : <Button size="sm" variant={remaining ? "outline" : "default"} data-testid="check-finish" onClick={() => setConfirm(true)}>Finish check</Button>;
+
+  const workspaceSession = {
+    id: check.id, technology_id: check.technology_id, status: check.status, mode: "assessment", ai_assistance: "",
+    doubts: doubts, result: null, viva_id: null, integrity: check.integrity ?? { total: 0, counts: {}, left_assessment: 0, flagged: false },
+    // your saved code comes back after a reload
+    problems: codingQs.map((x) => ({ ...x.problem!, starter: check.given?.[x.id]?.code ?? x.problem!.starter })),
+    submissions: Object.fromEntries(codingQs.flatMap((x) => {
+      const g = check.given?.[x.id];
+      return g?.total ? [[x.id, { id: 0, passed: g.passed ?? 0, total: g.total, score: (g.passed ?? 0) / g.total }]] : [];
+    })),
+  } satisfies AssessmentSession;
+
 
   return (
-    <Proctor phase="checkpoint" reportUrl={`/api/checks/${check.id}/integrity`} integrity={check.integrity}>
-      <div className="flex min-h-[calc(100vh-2.25rem)] flex-col lg:h-[calc(100vh-2.25rem)]" data-testid="check-taking">
+    <Proctor phase="checkpoint" reportUrl={`/api/checks/${check.id}/integrity`} integrity={check.integrity}
+      leaveLimit={check.checkpoint ? check.leave_limit ?? 2 : undefined} onEnded={check.checkpoint ? ended : undefined}>
+      {codingQs.length > 0 && (
+        <div className={inWorkspace ? undefined : "hidden"} data-testid="check-workspace">
+          <AssessmentWorkspace session={workspaceSession} heading={check.title}
+            urls={{ run: `/api/checks/${check.id}/run`, submit: `/api/checks/${check.id}/submit`, help: `/api/checks/${check.id}/help` }}
+            chatNote="Stuck? Ask. It explains the idea without writing your code, but then this attempt will not clear the checkpoint."
+            submittedNow={submittedNow}
+            onSubmitted={(qid) => {
+              setSubmittedNow((m) => ({ ...m, [qid]: true }));
+              onChange({ ...check, answered: [...new Set([...(check.answered ?? []), qid])] });
+            }}
+            onAsked={(d) => onChange({ ...check, doubts: [...doubts, { ...d, concept_id: codingQs.find((x) => x.id === d.item_id)?.concept ?? "" }] })}
+            endControl={<>
+              {firstMcq >= 0 && <Button size="sm" variant="outline" onClick={() => go(firstMcq)} data-testid="check-back-to-questions">Questions</Button>}
+              {finishControl}
+            </>} />
+        </div>
+      )}
+      {!inWorkspace && <div className="flex min-h-[calc(100vh-2.25rem)] flex-col lg:h-[calc(100vh-2.25rem)]" data-testid="check-taking">
         {/* top bar: title, progress, question numbers, finish */}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-slate-200 bg-surface px-4 py-2.5">
           <div className="min-w-0">
             <div className="truncate font-heading text-base font-bold">{check.title}</div>
-            <div className="text-xs text-slate-500">{answered.size} of {qs.length} answered · pass mark {pct(check.pass_mark)}</div>
+            <div className="text-xs text-slate-500">{answered.size} of {qs.length} answered · pass mark {pct(check.pass_mark)}{check.coding_required ? " · the coding question must pass every test" : ""}</div>
           </div>
           <div className="flex flex-1 flex-wrap justify-center gap-1.5" aria-label="Questions">
             {qs.map((x, i) => (
-              <button key={x.id} onClick={() => go(i)} aria-label={`Question ${i + 1}`} aria-current={i === index}
+              <button key={x.id} onClick={() => go(i)} aria-label={`Question ${i + 1}${codingQs.includes(x) ? ", coding" : ""}`} aria-current={i === index}
+                title={codingQs.includes(x) ? "Coding question: opens the coding workspace" : undefined}
                 className={cn("grid size-8 place-items-center rounded-md border text-sm font-medium",
                   i === index ? "border-brand-500 ring-2 ring-brand-200" : "border-slate-200",
                   answered.has(x.id) ? "bg-slate-900 text-surface" : "bg-surface text-slate-700 hover:bg-slate-50")}>
@@ -150,13 +225,7 @@ function Taking({ check, onDone, onChange }: { check: Check; onDone: (c: Check) 
               </button>
             ))}
           </div>
-          {confirm ? (
-            <div className="flex flex-wrap items-center gap-2 rounded-md bg-amber-50 px-3 py-1.5 text-sm text-amber-900">
-              <span>{remaining > 0 ? `${remaining} unanswered (count as 0). ` : ""}Finish and see your result?</span>
-              <Button size="sm" data-testid="check-confirm-finish" loading={busy === "finish"} onClick={finish}>Finish</Button>
-              <Button size="sm" variant="ghost" onClick={() => setConfirm(false)}>Keep going</Button>
-            </div>
-          ) : <Button size="sm" variant={remaining ? "outline" : "default"} data-testid="check-finish" onClick={() => setConfirm(true)}>Finish check</Button>}
+          {finishControl}
         </div>
         <div className="px-4 pt-2"><Progress value={answered.size / Math.max(1, qs.length)} label="Check progress" /></div>
         {error ? <div className="px-4 pt-2"><ErrorNote error={error} /></div> : null}
@@ -242,7 +311,7 @@ function Taking({ check, onDone, onChange }: { check: Check; onDone: (c: Check) 
             )}
           </section>
         </div>
-      </div>
+      </div>}
     </Proctor>
   );
 }
@@ -269,7 +338,8 @@ function Results({ check }: { check: Check }) {
           <CardBody className="space-y-3">
             <div className={cn("flex items-center gap-2 text-sm font-medium", r.passed ? "text-emerald-700" : "text-amber-700")}>
               {r.passed ? <CheckCircle2 size={18} /> : <CircleAlert size={18} />}
-              {r.passed ? "Cleared: the topic is marked done" : r.counted ? "Not cleared yet" : "Practice attempt: the chatbot was used"}
+              {r.ended === "left_limit" ? "Ended: you left the checkpoint too many times"
+                : r.passed ? "Cleared: the topic is marked done" : r.counted ? "Not cleared yet" : "Practice attempt: the chatbot was used"}
             </div>
             <div data-testid="check-score" className="text-4xl font-semibold tabular-nums">{pct(r.score)}</div>
             <Progress value={r.score} label="Check score" />
@@ -279,7 +349,13 @@ function Results({ check }: { check: Check }) {
                 {check.integrity.total} proctoring event{check.integrity.total === 1 ? "" : "s"} recorded (leaving the tab or full screen, blocked copy or paste). They are kept with the result for your mentor.
               </div>
             )}
-            {!r.counted && <p className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900">Only an attempt without the chatbot completes the topic. Study the re-teach below, then retake it on your own.</p>}
+            {r.ended === "left_limit" ? <p className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900" data-testid="check-ended">Leaving the checkpoint a second time ended it, so it does not count. Retake it and stay in full screen.</p>
+              : !r.counted && <p className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900">Only an attempt without the chatbot completes the topic. Study the re-teach below, then retake it on your own.</p>}
+            {r.coding_required && !r.coding_cleared && r.ended !== "left_limit" && (
+              <p className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900" data-testid="coding-required">
+                The coding question is required: the checkpoint is cleared only when your code passes every test, the hidden ones too.
+              </p>
+            )}
             <div className="flex flex-wrap gap-2 pt-1">
               {r.passed ? <Link to="/roadmap"><Button size="sm">Back to my roadmap</Button></Link>
                 : <Button size="sm" loading={busy} onClick={retake}><RotateCcw size={14} /> Retake the check</Button>}

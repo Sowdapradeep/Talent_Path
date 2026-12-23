@@ -198,7 +198,7 @@ def test_notes_download_as_pdf_for_a_topic_or_the_whole_subject(client, as_user)
     # Lesson notes are there even before anything is discussed.
     first = client.get("/api/studio/tutor/notes?concept_id=java.basics", headers=h)
     assert 'filename="talentpath-java-syntax-and-types-notes.pdf"' in first.headers["content-disposition"]
-    assert "Why we use it" in text(first) and "Your questions to the AI tutor" not in text(first)
+    assert "Why we use it" in text(first) and "Your questions to E.D.I.T.H." not in text(first)
     client.post("/api/studio/tutor", headers=h, json={"concept_id": "java.basics", "message": "what is <static>? →"})
     topic = text(client.get("/api/studio/tutor/notes?concept_id=java.basics", headers=h))
     assert "Java syntax and types: study notes" in topic and "Q: what is <static>? ->" in topic

@@ -42,6 +42,9 @@ export function collegeName(value: string): string | null {
   if (letters(v) < 2) return "Enter the college name (at least 2 letters)";
   if ([...v].some((c) => !(LETTER_OR_MARK.test(c) || /\d/.test(c) || COLLEGE_PUNCT.has(c))))
     return "A college name may use letters, numbers, spaces and . , & ' ( ) - / only";
+  // a slash only between words: nothing that reads like a file path (the server refuses it too)
+  if (v.includes("..") || v.includes("//") || v.startsWith("/") || v.endsWith("/"))
+    return "A college name can't start or end with /, or contain .. or //";
   return null;
 }
 

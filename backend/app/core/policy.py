@@ -20,7 +20,7 @@ CHECK_PASS_SCORE = 0.70  # share of the check's credit needed to clear a roadmap
 CHECK_MAX_QUESTIONS = 6
 CHECK_MIN_QUESTIONS = 4  # short topics borrow questions from their direct prerequisites
 CHECK_OWN_QUESTIONS = 4  # questions on the topic itself (the AI writes more when needed); prerequisites fill in only if too few
-CHECKPOINT_CODE_TASKS = 2  # coding tasks in a section checkpoint when the stack runs in the browser
+CHECKPOINT_CODE_TASKS = 1  # the coding question of a section checkpoint (mandatory: every test must pass)
 SECTION_MIN_TOPICS, SECTION_MAX_TOPICS, SECTION_MAX_HOURS = 3, 6, 8.0  # roadmap sections, each ending in a checkpoint
 CHECK_EXPIRY_MINUTES = 60  # an abandoned check stops locking the tutor after this
 RECENCY_DECAY = 0.85  # each newer observation multiplies older weights by this
@@ -55,8 +55,8 @@ VERIFICATION_WEIGHTS = {
 }
 GATE_INDEPENDENT_MIN = 0.60  # must pass the independent coding assessment
 GATE_VIVA_MIN = 0.85  # must show understanding of own code
-VIVA_PASS_SCORE = 0.85  # viva pass: 85% or more overall...
-VIVA_ROUND_MIN = 0.60  # ...and no round below this
+VIVA_PASS_SCORE = 0.50  # viva pass: 50% or more overall...
+VIVA_ROUND_MIN = 0.40  # ...and no round below 40%
 LEVEL_THRESHOLDS = [(0.85, 3), (0.60, 2)]  # score -> verified level; L4 needs human endorsement (planned)
 
 LEVEL_NAMES = {0: "No knowledge", 1: "Awareness", 2: "Working knowledge", 3: "Practitioner", 4: "Expert"}

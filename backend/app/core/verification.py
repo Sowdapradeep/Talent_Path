@@ -58,7 +58,7 @@ def verify(db: Session, user_id: int, assessment: AssessmentSession, viva: VivaS
     total_w = sum(policy.VERIFICATION_WEIGHTS[k] for k in used)
     score = round(sum(policy.VERIFICATION_WEIGHTS[k] * v for k, v in used.items()) / total_w, 3)
     gates = {"independent_assessment": components["independent_assessment"] >= policy.GATE_INDEPENDENT_MIN,
-             "viva": viva_summary(viva)["passed"]}  # 85% or more, and no viva round below 60%
+             "viva": viva_summary(viva)["passed"]}  # 50% or more, and no viva round below 40%
     level = 0
     if all(gates.values()):
         for threshold, lvl in policy.LEVEL_THRESHOLDS:

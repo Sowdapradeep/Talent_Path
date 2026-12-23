@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import { Markdown } from "./Markdown";
 import type { Intervention, PracticeProblem, QuizItem, ResourceRef, StudioContext } from "@/types/studio";
 import { PanelCard } from "./PanelCard";
+import { TUTOR } from "@/lib/brand";
 
 type LearnTab = "learn" | "practice" | "quiz" | "resources";
 
@@ -195,7 +196,7 @@ export function LearningPanel({ ctx, problem, intervention, locked, onChoose, on
               ))}
               {ctx.practice.length === 0 && (
                 <div className="rounded-lg bg-slate-50 p-3 text-slate-600">
-                  No graded exercise for this topic yet. {ctx.concept.language ? "Use the editor's scratchpad to try ideas, and the quiz to check your understanding." : "Use the quiz and the tutor."}
+                  No graded exercise for this topic yet. {ctx.concept.language ? "Use the editor's scratchpad to try ideas, and the quiz to check your understanding." : `Use the quiz and ${TUTOR}.`}
                 </div>
               )}
             </div>
@@ -227,7 +228,7 @@ export function LearningPanel({ ctx, problem, intervention, locked, onChoose, on
                   </span>
                 )}
                 {quizScore === quizTotal ? "All correct. Move on to the next topic, or take the topic check from your roadmap to clear this one."
-                  : "Re-read the Learn tab for the ones you missed, ask the tutor about them, then try a new set of questions."}
+                  : `Re-read the Learn tab for the ones you missed, ask ${TUTOR} about them, then try a new set of questions.`}
               </p>
               <div className="flex flex-wrap gap-2">
                 {onNextTopic && <Button size="sm" onClick={onNextTopic} data-testid="quiz-next-topic">Next topic: {ctx.sequence.next?.name} <ChevronRight size={14} aria-hidden /></Button>}
@@ -301,7 +302,7 @@ function Resources({ res, topic }: { res?: { key_points: string[]; builds_on: To
   );
   return (
     <div className="space-y-5">
-      {empty && <div className="text-slate-500">No study material for this topic yet. Ask the tutor for an explanation.</div>}
+      {empty && <div className="text-slate-500">No study material for this topic yet. Ask {TUTOR} for an explanation.</div>}
       {res.key_points.length > 0 && (
         <section className="space-y-2">
           <h3 className="font-semibold">Key points</h3>

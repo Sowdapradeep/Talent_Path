@@ -11,12 +11,12 @@ SIGNATURE = ("\n\n--\nTalentPath\nAI-powered learning, practice and skill verifi
 ROLE_INTRO = {
     "student": ("a Student",
                 ["Follow a personalised roadmap built from a short diagnostic of what you already know.",
-                 "Learn each topic step by step in the Studio with an AI tutor that explains why and how.",
+                 "Learn each topic step by step in the Studio with E.D.I.T.H., an AI tutor that explains why and how.",
                  "Write and run code in the browser, take topic checks and checkpoints, and see your strong and weak areas.",
                  "Prove your skill with an independent assessment and a viva on your own code."]),
     "associate": ("an Associate",
                   ["Choose a target role or technology and get a roadmap that fits your current skills.",
-                   "Learn and practise in the Studio with an AI tutor and real code runs.",
+                   "Learn and practise in the Studio with E.D.I.T.H., the AI tutor, and real code runs.",
                    "Verify your skills through an assessment and viva, so your profile shows proven competency."]),
     "mentor": ("a Mentor",
                ["Invite the students of your college to TalentPath.",
@@ -38,7 +38,7 @@ ROLE_INTRO = {
 }
 
 ABOUT = ("TalentPath is Virtusa's learning platform. It finds what you already know, "
-         "builds a learning path for your goal, teaches each topic with an AI tutor, and verifies skills through "
+         "builds a learning path for your goal, teaches each topic with E.D.I.T.H., an AI tutor, and verifies skills through "
          "hands-on coding, assessments and a viva, so that every skill on a profile is backed by evidence.")
 
 

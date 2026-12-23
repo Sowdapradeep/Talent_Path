@@ -155,3 +155,24 @@ def test_older_roadmaps_no_longer_show_the_skipped_note(client, db, as_user):
     db.commit()
     notes = client.get("/api/roadmap", headers=h).json()["notes"]
     assert notes and not any(n.startswith("Skipped ") for n in notes)
+
+
+def test_targeted_practice_is_not_a_plan_tip(client, db, as_user):
+    from sqlalchemy import select
+
+    from app.core import roadmap as roadmaps
+    from app.db.models import Roadmap
+    h = as_user("associate@demo.talentpath.dev")
+    client.post("/api/goals", json={"entry_option": "technology", "technology_ids": ["angular"]}, headers=h)
+    sid = client.get("/api/goals/active", headers=h).json()["diagnostic"]["session_id"]
+    _answer_all(client, h, sid, correct_for=set())
+    road = db.scalars(select(Roadmap).order_by(Roadmap.id.desc())).first()
+    before = list(road.notes)
+    concept = next(i.concept_id for i in roadmaps.items(db, road) if i.concept_id)
+    item = roadmaps.insert_remediation(db, road, concept, "2 incorrect quiz answers")
+    road.notes = [*road.notes, "Added targeted practice for Something: an older roadmap's line"]
+    db.commit()
+    out = client.get("/api/roadmap", headers=h).json()
+    # the practice item is on the roadmap with its reason; the plan tips do not list it, old or new
+    assert any(i["id"] == item.id and i["reason"] == "2 incorrect quiz answers" for i in out["items"])
+    assert out["notes"] == [n for n in before if not n.startswith("Skipped ")]

@@ -14,6 +14,7 @@ from __future__ import annotations
 import ast
 import hashlib
 import re
+from collections.abc import Callable
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -576,7 +577,12 @@ def run_independent(user: User, s: AssessmentSession, problem_id: str, code: str
         raise Conflict("This assessment is not open")
     if problem_id not in s.state["problems"]:
         raise Invalid("Problem is not part of this assessment")
-    problem = session_problem(s, problem_id)
+    return run_problem(runner, session_problem(s, problem_id), code, inputs)
+
+
+def run_problem(runner: CodeRunner, problem: dict, code: str, inputs: list[str] | None = None) -> dict:
+    """Run on the visible examples, or on the learner's own inputs (see run_independent). Shared with the
+    coding question of a section checkpoint."""
     if inputs and problem.get("source") != "project":  # a project runs its visible tests: it has no own inputs
         if len(inputs) > MAX_CUSTOM_INPUTS or any(len(i) > MAX_CUSTOM_INPUT_CHARS for i in inputs):
             raise Invalid(f"Run at most {MAX_CUSTOM_INPUTS} test cases of up to {MAX_CUSTOM_INPUT_CHARS} characters each")
@@ -643,12 +649,20 @@ INTEGRITY_KINDS = ("fullscreen_exit", "tab_hidden", "window_blur", "copy_blocked
                    "context_menu_blocked", "drop_blocked", "fullscreen_unavailable")
 INTEGRITY_LIMIT = 500
 LEAVE_KINDS = ("fullscreen_exit", "tab_hidden", "window_blur")
-LEAVE_LIMIT = 2  # leaving the independent assessment this many times ends it
+LEAVE_LIMIT = 2  # leaving the independent assessment (or a section checkpoint) this many times ends it
 
 
-def record_integrity(db: Session, user: User, s: AssessmentSession, kind: str, phase: str) -> dict:
+def _leave_phase(s: AssessmentSession) -> str:
+    """The phase whose leaving counts: the test itself (a topic check's events are all phase "check")."""
+    return "check" if s.kind == "topic_check" else "assessment"
+
+
+def record_integrity(db: Session, user: User, s: AssessmentSession, kind: str, phase: str,
+                     on_limit: Callable[[], None] | None = None) -> dict:
     """Log a proctoring event. Browsers cannot stop someone switching tabs, so the client detects it and the
-    server keeps the record; the count is shown with the verification result for reviewers to judge."""
+    server keeps the record; the count is shown with the verification result for reviewers to judge.
+    Leaving LEAVE_LIMIT times ends an independent assessment here; for a section checkpoint the caller passes
+    `on_limit`, which ends it."""
     if s.user_id != user.id:
         raise Forbidden("Not your assessment")
     if kind not in INTEGRITY_KINDS:
@@ -658,14 +672,18 @@ def record_integrity(db: Session, user: User, s: AssessmentSession, kind: str, p
     if len(log) < INTEGRITY_LIMIT:
         log.append({"kind": kind, "phase": phase, "at": utcnow().isoformat()})
     s.state = {**s.state, "integrity": log}
-    if phase == "assessment" and s.status == "open" and _left_in_assessment(s) >= LEAVE_LIMIT:
-        _end_for_leaving(db, s)
+    if s.status == "open" and phase == _leave_phase(s) and _left_in_assessment(s) >= LEAVE_LIMIT:
+        if phase == "assessment":
+            _end_for_leaving(db, s)
+        elif on_limit is not None:
+            on_limit()
     db.flush()
     return integrity_summary(s)
 
 
 def _left_in_assessment(s: AssessmentSession) -> int:
-    return sum(1 for e in s.state.get("integrity", []) if e["kind"] in LEAVE_KINDS and e.get("phase") == "assessment")
+    phase = _leave_phase(s)
+    return sum(1 for e in s.state.get("integrity", []) if e["kind"] in LEAVE_KINDS and e.get("phase") == phase)
 
 
 def _end_for_leaving(db: Session, s: AssessmentSession) -> None:

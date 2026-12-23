@@ -1,3 +1,4 @@
+import { TUTOR } from "@/lib/brand";
 // Plain-language text for agent events (A2A topics), shared by notifications and the dashboard.
 
 const TOPIC_TEXT: Record<string, (p: Record<string, unknown>) => string> = {
@@ -10,7 +11,7 @@ const TOPIC_TEXT: Record<string, (p: Record<string, unknown>) => string> = {
   "schedule.slipped": (p) => `Coach Agent noticed you are behind plan${p.slip_days ? ` (${p.slip_days} days)` : ""}`,
   "intervention.requested": (p) => `Coach Agent asked the Tutor for another way to teach ${p.concept_id ?? "a concept"}`,
   "code.executed": () => "You ran your code in the Learning Studio",
-  "tutor.asked": () => "You asked the AI tutor",
+  "tutor.asked": () => `You asked ${TUTOR}, the AI tutor`,
   "hint.requested": () => "You asked for a hint",
   "quiz.answered": () => "You answered a quick check",
   "assessment.finished": () => "You finished an independent assessment",

@@ -34,7 +34,7 @@ function useTimer(key: unknown) {
   return `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`;
 }
 
-/** Round scores against the pass rule: 85% overall and no round below 60%. */
+/** Round scores against the pass rule: 50% overall and no round below 40%. */
 function RoundSummary({ s }: { s: VivaSummary | null }) {
   if (!s) return null;
   return (
@@ -142,7 +142,7 @@ export default function VivaPage() {
 
   const body = (v: Viva) => (
         <div>
-          <PageHeader title="AI technical viva" back={v.status === "open" ? undefined : "/assessment"} subtitle={`15 questions in 6 rounds, generated from your own submission (${v.problem_id}), plus up to 5 follow-ups. Pass: 85% overall and every round at least 60%.`}
+          <PageHeader title="AI technical viva" back={v.status === "open" ? undefined : "/assessment"} subtitle={`15 questions in 6 rounds, generated from your own submission (${v.problem_id}), plus up to 5 follow-ups. Pass: 50% overall and every round at least 40%.`}
             action={v.status === "open" ? (confirmEnd ? (
               <div className="flex flex-wrap items-center gap-2 text-sm">
                 <span>Unanswered questions score zero. End the viva?</span>

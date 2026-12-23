@@ -71,3 +71,11 @@ describe("employeeId", () => {
     expect(v.employeeId("VS 1024")).toMatch(/2–20/);
   });
 });
+
+describe("collegeName", () => {
+  it("allows a slash between words but nothing that reads like a file path", () => {
+    expect(v.collegeName("A/B Engineering College")).toBeNull();
+    for (const bad of ["../../etc/passwd", "/colleges", "Engineering College/", "A//B College", "St.. Mary"])
+      expect(v.collegeName(bad)).toMatch(/can't start or end with/);
+  });
+});

@@ -1,3 +1,4 @@
+import { TUTOR } from "@/lib/brand";
 import { useEffect, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Card } from "@/components/ui/primitives";
@@ -31,7 +32,7 @@ export default function PrivacyPage() {
             <li><b>Account:</b> your name, email, role, password (stored only as a one-way hash), and your college and
               department or employee ID.</li>
             <li><b>Profile:</b> what you tell us about your skills, interests, goals and learning hours.</li>
-            <li><b>Learning activity:</b> quiz and check answers, the code you write and run, questions you ask the AI tutor
+            <li><b>Learning activity:</b> quiz and check answers, the code you write and run, questions you ask the AI tutor ({TUTOR})
               and its replies, assessment and viva answers, scores and the skills verified.</li>
             <li><b>Assessment integrity:</b> during an assessment or viva we record events such as leaving full screen,
               switching tabs or blocked copy and paste. We do not use your camera.</li>

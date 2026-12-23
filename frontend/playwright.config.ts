@@ -9,7 +9,9 @@ export default defineConfig({
   // On CI: retry a failed journey once (shared runners are sometimes slow) and report failures as annotations.
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["github"], ["list"]] : "list",
-  use: { baseURL: "http://localhost:5174", trace: "retain-on-failure" },
+  // The assessment asks for the microphone (voice viva) before it starts: granted here, with a fake microphone.
+  use: { baseURL: "http://localhost:5174", trace: "retain-on-failure", permissions: ["microphone"],
+         launchOptions: { args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] } },
   webServer: [
     {
       command: "node ../scripts/e2e-backend.mjs",

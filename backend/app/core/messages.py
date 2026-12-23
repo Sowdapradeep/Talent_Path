@@ -243,7 +243,7 @@ def nudge_text(reasons: list[dict]) -> tuple[str, str]:
     if "inactive" in codes:
         lines.append("It has been a while since your last session. Even 30 minutes today keeps your roadmap on schedule.")
     if "failed_check" in codes:
-        lines.append("Your last check was not passed yet. Review the weak areas it showed, ask the AI tutor about them, then retake it.")
+        lines.append("Your last check was not passed yet. Review the weak areas it showed, ask E.D.I.T.H., the AI tutor, about them, then retake it.")
     if "viva_failures" in codes:
         lines.append("Your viva needs another try. Go through the re-teach steps on your roadmap first; ask your mentor if you are stuck.")
     lines.append("If something is blocking you, reply through Help & queries in TalentPath.")

@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { languageName, phoneEditorOptions } from "@/lib/languages";
 import type { PracticeProblem, ScratchRun, StudioContext } from "@/types/studio";
 import { PanelCard } from "./PanelCard";
+import { TUTOR } from "@/lib/brand";
 
 /** Where a stack without a Studio editor is actually practised. */
 const TOOLING_HINT: Record<string, string> = {
@@ -33,7 +34,7 @@ export function CodePanel(props: {
           <div className="font-medium text-slate-600">No code editor for {ctx.concept.technology_name}</div>
           <div className="max-w-sm text-xs">
             The Studio runs Python and JavaScript, and practises many other stacks in them (REST, auth, SQL, FastAPI, Node, TypeScript and more).
-            {" "}{ctx.concept.technology_name} is used through its own tools ({TOOLING_HINT[ctx.concept.technology_id] ?? "outside the browser"}), so learn it here with the Learn tab, the quiz and the tutor.
+            {" "}{ctx.concept.technology_name} is used through its own tools ({TOOLING_HINT[ctx.concept.technology_id] ?? "outside the browser"}), so learn it here with the Learn tab, the quiz and {TUTOR}.
           </div>
         </div>
       </PanelCard>

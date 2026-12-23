@@ -6,7 +6,13 @@ import { api } from "@/lib/api";
 import type { AssessmentSession, Doubt } from "@/types/assessment";
 
 /** The assessment's own chatbot. It explains without solving; any use makes the attempt practice. */
-export function AssessmentChat({ session, codes, onAsked }: { session: AssessmentSession; codes: Record<string, string>; onAsked: (d: Doubt) => void }) {
+export function AssessmentChat({ session, codes, onAsked, helpUrl, note }: {
+  session: AssessmentSession; codes: Record<string, string>; onAsked: (d: Doubt) => void;
+  /** the help endpoint: the assessment's unless given */
+  helpUrl?: string;
+  /** shown before the chatbot is used */
+  note?: string;
+}) {
   const [problem, setProblem] = useState<string>(session.problems[0]?.id ?? "");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -16,7 +22,7 @@ export function AssessmentChat({ session, codes, onAsked }: { session: Assessmen
     if (!message.trim()) return;
     setBusy(true); setError(null);
     try {
-      const out = await api<{ reply: string }>(`/api/assessments/${session.id}/help`,
+      const out = await api<{ reply: string }>(helpUrl ?? `/api/assessments/${session.id}/help`,
         { method: "POST", json: { problem_id: problem, message: message.trim(), code: codes[problem] || undefined } });
       onAsked({ item_id: problem, concept_id: "", message: message.trim(), reply: out.reply });
       setMessage("");
@@ -26,7 +32,7 @@ export function AssessmentChat({ session, codes, onAsked }: { session: Assessmen
     <Card>
       <CardHeader title={<span className="flex items-center gap-2"><LifeBuoy size={16} /> Chatbot</span>}
         subtitle={doubts.length ? "Used: this attempt is practice. Your questions shape the re-teach you get at the end."
-          : "Stuck? Ask. It explains the idea without writing your code, but then this attempt will not go on to the viva."} />
+          : note ?? "Stuck? Ask. It explains the idea without writing your code, but then this attempt will not go on to the viva."} />
       <CardBody className="space-y-3">
         <ErrorNote error={error} />
         {doubts.length > 0 && (

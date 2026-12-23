@@ -11,6 +11,7 @@ import type { PracticeProblem, PracticeRun, ScratchRun, StudioContext } from "@/
 import { CodePanel } from "./CodePanel";
 import { LearningPanel } from "./LearningPanel";
 import { TutorPanel } from "./TutorPanel";
+import { TUTOR } from "@/lib/brand";
 
 /**
  * Interactive AI Learning Studio: three sections sharing one context.
@@ -22,7 +23,7 @@ type PanelId = "tutor" | "learn" | "code";
 const PANELS: { id: PanelId; label: string; icon: typeof Bot }[] = [
   { id: "learn", label: "Learn & practise", icon: FlaskConical },
   { id: "code", label: "Code", icon: Code2 },
-  { id: "tutor", label: "AI Tutor", icon: Bot },
+  { id: "tutor", label: TUTOR, icon: Bot },
 ];
 // Lesson on the left, editor in the centre, tutor on the right.
 const DEFAULT_WIDTHS: Record<PanelId, number> = { tutor: 0.28, code: 0.42, learn: 0.3 };
@@ -291,7 +292,7 @@ export default function StudioPage() {
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
-          <Badge tone={locked ? "red" : "green"}>{locked ? <><Lock size={11} /> Assessment Mode · AI off</> : "Learning Mode · AI tutor on"}</Badge>
+          <Badge tone={locked ? "red" : "green"}>{locked ? <><Lock size={11} /> Assessment Mode · AI off</> : `Learning Mode · ${TUTOR} on`}</Badge>
           <div className="flex items-center gap-2" title="Concept mastery from your evidence">
             <span>Mastery</span>
             <div className="w-24"><Progress value={ctx.mastery.score} label="Concept mastery" /></div>
@@ -307,7 +308,7 @@ export default function StudioPage() {
 
       {locked && (
         <div role="alert" className="flex flex-wrap items-center justify-between gap-2 border-b border-red-200 bg-red-50 px-5 py-2 text-sm text-red-800">
-          <span className="flex items-center gap-2"><Lock size={14} /> You have an independent assessment in progress. The tutor, hints, quizzes and code runs here are off until you finish it.</span>
+          <span className="flex items-center gap-2"><Lock size={14} /> You have an independent assessment in progress. {TUTOR}, hints, quizzes and code runs here are off until you finish it.</span>
           <Link to="/assessment"><Button size="sm" variant="outline">Go to assessment</Button></Link>
         </div>
       )}

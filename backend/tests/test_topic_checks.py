@@ -1,6 +1,6 @@
 """Topic checks: a roadmap topic is cleared only by passing a check taken without the AI tutor; help is
 allowed, but an attempt that used it is practice; the doubts are analysed and re-taught (C07, C09, C10)."""
-from app.core import topic_check
+from app.core import exercism, topic_check
 
 
 def _python_roadmap(client, h, tech="python"):
@@ -13,11 +13,18 @@ def _first(road, kind="learn"):
     return next(i for i in road["items"] if i["kind"] == kind and i["status"] != "done")
 
 
+def _reference(q):
+    """Exercism's own solution of a checkpoint's coding question (it passes every test)."""
+    _, _, tech, slug = q["id"].split(".", 3)  # code.ex.<tech>.<slug>
+    return exercism.reference(tech, slug)
+
+
 def _answer_all(client, h, db, check, right=True, skip_code=True):
     for q in check["questions"]:
         if q["type"] == "coding":
             if not skip_code:
-                client.post(f"/api/checks/{check['id']}/answer", json={"item_id": q["id"], "code": "pass"}, headers=h)
+                code = _reference(q) if right and q["id"].startswith("code.ex.") else "pass"
+                client.post(f"/api/checks/{check['id']}/answer", json={"item_id": q["id"], "code": code}, headers=h)
             continue
         key = topic_check._get(db, q["id"])["answer"]
         choice = key if right else (key + 1) % len(q["options"])
@@ -242,3 +249,101 @@ def test_practice_quiz_has_a_pool_and_output_questions_are_marked_right(client, 
     key = assessment.get_item(None, out["id"])["answer"]
     assert client.post("/api/studio/quiz", json={"item_id": out["id"], "choice": key}, headers=h).json()["correct"]
     assert not client.post("/api/studio/quiz", json={"item_id": out["id"], "choice": (key + 1) % 4}, headers=h).json()["correct"]
+
+
+def _open_checkpoint(client, h, db):
+    """A learner who cleared every topic of the first Python section, with its checkpoint open."""
+    road = _python_roadmap(client, h)
+    sec = [s for s in road["sections"] if s["technology_id"] == "python"][0]
+    for c in sec["concepts"]:
+        item = next(i for i in road["items"] if i["concept_id"] == c and i["kind"] == "learn")
+        assert clear_topic(client, h, db, item["id"])["result"]["passed"]
+    return road, sec, client.post("/api/checks", json={"item_id": sec["checkpoint_id"]}, headers=h).json()
+
+
+def test_a_checkpoint_codes_an_exercism_problem_on_learned_topics_in_the_workspace(client, as_user, db):
+    h = as_user("student2@demo.talentpath.dev")
+    road, sec, check = _open_checkpoint(client, h, db)
+    assert check["checkpoint"] and check["coding_required"] and check["leave_limit"] == 2
+    coding = [q for q in check["questions"] if q["type"] == "coding"]
+    assert len(coding) == 1
+    q = coding[0]
+    p = q["problem"]
+    # an Exercism problem, verified, in the workspace's shape: hidden tests stay on the server
+    assert q["id"].startswith("code.ex.python.") and p["id"] == q["id"] and p["source"] == "exercism"
+    assert p["hidden_test_count"] > 0 and all(not t.get("hidden") for t in p["tests"]) and "reference" not in p
+    assert p["spec"]["description"] and p["starter"]
+    # it needs only topics learned by now, and tests at least one of this section's
+    learned = set(topic_check._learned(db, db.get(topic_check.RoadmapItem, sec["checkpoint_id"]), sec["concepts"]))
+    entry = next(e for e in exercism.index("python") if e["slug"] == p["slug"])
+    needs = set(exercism.all_concepts("python", entry["topics"]))
+    assert needs <= learned and needs & set(sec["concepts"]) and q["concept"] in sec["concepts"]
+    # Run: the examples, or the learner's own input; nothing saved
+    run = client.post(f"/api/checks/{check['id']}/run", json={"problem_id": q["id"], "code": _reference(q)}, headers=h).json()
+    assert run["total"] == len(p["tests"]) and run["passed"] == run["total"]
+    own = client.post(f"/api/checks/{check['id']}/run", headers=h,
+                      json={"problem_id": q["id"], "code": _reference(q), "inputs": [p["tests"][0]["input"], "number = 7"]}).json()
+    assert own["total"] == 2 and own["tests"][0]["passed"]
+    too_many = client.post(f"/api/checks/{check['id']}/run", headers=h,
+                           json={"problem_id": q["id"], "code": "pass", "inputs": ["number = 1"] * 6})
+    assert too_many.status_code == 422
+    # the chatbot gets the code too
+    assert client.post(f"/api/checks/{check['id']}/help", headers=h,
+                       json={"problem_id": q["id"], "message": "how do I start?", "code": "def x(): pass"}).status_code == 200
+
+
+def test_the_checkpoint_coding_question_is_mandatory_every_test_must_pass(client, as_user, db):
+    h = as_user("student2@demo.talentpath.dev")
+    road, sec, check = _open_checkpoint(client, h, db)
+    q = next(q for q in check["questions"] if q["type"] == "coding")
+    _answer_all(client, h, db, check)  # every multiple-choice question right
+    # half a solution: some tests pass, so the score is above the pass mark, but the code isn't right
+    half = client.post(f"/api/checks/{check['id']}/submit", headers=h,
+                       json={"problem_id": q["id"], "code": "def convert(number):\n    return str(number)\n"}).json()
+    assert 0 < half["run"]["passed"] < half["run"]["total"]
+    hidden = [t for t in half["run"]["tests"] if t["hidden"]]
+    assert hidden and all(t["input"] is None and t["expected"] is None for t in hidden)
+    assert client.get(f"/api/checks/{check['id']}", headers=h).json()["given"][q["id"]]["total"] == half["run"]["total"]
+    res = client.post(f"/api/checks/{check['id']}/finish", headers=h).json()["result"]
+    assert res["score"] >= res["pass_mark"] and res["coding_required"] and not res["coding_cleared"] and not res["passed"]
+    road = client.get(f"/api/roadmap?goal_id={road['goal_id']}", headers=h).json()
+    assert next(i for i in road["items"] if i["id"] == sec["checkpoint_id"])["status"] != "done"
+    # the retake: the right code clears it
+    again = client.post("/api/checks", json={"item_id": sec["checkpoint_id"]}, headers=h).json()
+    _answer_all(client, h, db, again)
+    q2 = next(q for q in again["questions"] if q["type"] == "coding")
+    ok = client.post(f"/api/checks/{again['id']}/submit", json={"problem_id": q2["id"], "code": _reference(q2)}, headers=h).json()
+    assert ok["run"]["passed"] == ok["run"]["total"] and ok["score"] == 1.0
+    res = client.post(f"/api/checks/{again['id']}/finish", headers=h).json()["result"]
+    assert res["passed"] and res["coding_cleared"]
+
+
+def test_leaving_a_checkpoint_twice_ends_it_but_a_topic_check_only_records_it(client, as_user, db):
+    h = as_user("student2@demo.talentpath.dev")
+    road, sec, check = _open_checkpoint(client, h, db)
+    url = f"/api/checks/{check['id']}/integrity"
+    first = client.post(url, json={"kind": "tab_hidden"}, headers=h).json()
+    assert first["left_in_assessment"] == 1 and not first["ended"]
+    assert client.post(url, json={"kind": "paste_blocked"}, headers=h).json()["left_in_assessment"] == 1  # not leaving
+    second = client.post(url, json={"kind": "fullscreen_exit"}, headers=h).json()
+    assert second["ended"]
+    out = client.get(f"/api/checks/{check['id']}", headers=h).json()
+    assert out["status"] == "completed" and out["result"]["ended"] == "left_limit"
+    assert not out["result"]["passed"] and not out["result"]["counted"]
+    assert client.post(url, json={"kind": "tab_hidden"}, headers=h).status_code == 409
+    # a topic check keeps the old rule: recorded, never ended
+    other = as_user("student@demo.talentpath.dev")
+    t = client.post("/api/checks", json={"item_id": _first(_python_roadmap(client, other))["id"]}, headers=other).json()
+    assert not t["checkpoint"] and t["leave_limit"] is None
+    for _ in range(3):
+        assert not client.post(f"/api/checks/{t['id']}/integrity", json={"kind": "tab_hidden"}, headers=other).json()["ended"]
+
+
+def test_a_checkpoint_without_a_fitting_exercise_uses_a_practice_problem_on_its_topics(db):
+    from app.core.code_runner import LocalRunner
+    # nothing fits topics nobody has learned: no Exercism problem, the caller falls back
+    assert exercism.choose_within(LocalRunner(), "python", ["python.modules"], [], focus=["python.modules"]) is None
+    tasks = topic_check._code_tasks(["python.basics", "python.control-flow", "python.functions"], set(), 5, within=True)
+    from app.core import catalog
+    for t in tasks:
+        assert set(catalog.problem(t.split(".", 1)[1])["concepts"]) <= {"python.basics", "python.control-flow", "python.functions"}

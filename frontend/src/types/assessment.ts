@@ -44,7 +44,7 @@ export type PracticeOutcome = AssessmentResult & {
 export type FinishedAssessment = AssessmentSession & { result: AssessmentResult };
 
 /** POST /api/assessments/{id}/submit: hidden tests show only passed or failed */
-export type SubmitOut = { submission_id: number; run: RunOut; quality: { score: number } | null; score: number };
+export type SubmitOut = { submission_id: number | null; run: RunOut; quality: { score: number } | null; score: number };
 /** A problem submitted before this page was opened: only its totals are kept on the session. */
 export type EarlierSubmission = { id: number; passed: number; total: number; score: number };
 

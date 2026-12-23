@@ -1,7 +1,7 @@
 """Study notes download as a PDF: one topic, or the whole subject (every topic of the technology).
 
 Per topic: the lesson the Learn tab shows (why we use it, what you will learn, theory, step-by-step sections,
-key points, worked example, watch-outs), then every question the learner asked the AI tutor on it with the answer.
+key points, worked example, watch-outs), then every question the learner asked E.D.I.T.H. (the AI tutor) on it with the answer.
 Built on the server with ReportLab's standard fonts, so the file is the same in every browser."""
 from __future__ import annotations
 
@@ -159,7 +159,7 @@ def _lesson(db: Session, user: User, concept: Concept, tech: Technology | None) 
 def _discussion(messages: list[TutorMessage]) -> list:
     if not messages:
         return []
-    flow: list = [Paragraph("Your questions to the AI tutor", S["h"])]
+    flow: list = [Paragraph("Your questions to E.D.I.T.H.", S["h"])]
     for m in messages:
         if m.author == "user":
             flow.append(Paragraph("Q: " + _inline(m.content), S["q"]))
@@ -194,7 +194,7 @@ def notes_pdf(db: Session, user: User, concept_id: str, scope: str = "topic") ->
     discussed = sum(1 for c in ids if c in talk)
     story: list = [Paragraph(_esc(title), S["title"]),
                    Paragraph(_esc(f"TalentPath · {user.name} · {when} (IST) · {len(concepts)} topic(s) · "
-                                  f"{discussed} discussed with the AI tutor"), S["meta"])]
+                                  f"{discussed} discussed with E.D.I.T.H."), S["meta"])]
     if scope == "subject":
         rows = [[Paragraph(f"{i}.", S["toc"]), Paragraph(_esc(c.name), S["toc"]),
                  Paragraph("discussed" if c.id in talk else "", S["meta"])] for i, c in enumerate(concepts, 1)]

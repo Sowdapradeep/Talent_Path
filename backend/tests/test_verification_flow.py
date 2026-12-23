@@ -218,12 +218,12 @@ def test_assessment_chatbot_turns_the_attempt_into_practice_with_a_reteach(clien
     assert _pass_assessment(client, h)["viva_id"]
 
 
-def test_viva_below_85_is_retaught_and_retaken_with_new_questions_then_a_mentor_reviews(client, as_user, db):
+def test_viva_below_the_pass_mark_is_retaught_and_retaken_with_new_questions_then_a_mentor_reviews(client, as_user, db):
     h = as_user("student2@demo.talentpath.dev")
     fin = _pass_assessment(client, h)
     vid = fin["viva_id"]
     v, _ = _answer_viva(client, h, vid, lambda q: "I don't know")
-    assert v["summary"]["passed"] is False and v["summary"]["pass_mark"] == 0.85
+    assert v["summary"]["passed"] is False and v["summary"]["pass_mark"] == 0.5 and v["summary"]["round_min"] == 0.4
     assert any(not r["passed"] for r in v["summary"]["rounds"])
     assert v["reteach"] and "**Why we use it:**" in v["reteach"][0]["lesson"]
     assert client.get(f"/api/viva/{vid}", headers=h).json()["reteach"] == v["reteach"], "re-teach is kept, not redone"
@@ -286,3 +286,19 @@ def test_viva_retakes_keep_the_roadmap_tidy_and_a_passed_retake_reports_verified
     assert out["verification"]["met"] is True, "the reply shows this viva's result, not the first failed one"
     final = counts()
     assert not any(status == "pending" for (kind, status) in final), final
+
+
+def test_the_viva_passes_at_50_percent_with_every_round_at_least_40():
+    from types import SimpleNamespace
+    from app.core import viva, viva_plan
+    names = [r[0] for r in viva_plan.ROUNDS]
+    plan = [{"round": r} for r in names for _ in range(2)]
+
+    def run(scores):  # one score per round, for both of its questions
+        transcript = [{"role": "candidate", "plan_index": i, "evaluation": {"score": scores[names.index(p["round"])]}}
+                      for i, p in enumerate(plan)]
+        return viva.summary(SimpleNamespace(plan=plan, transcript=transcript))
+    assert run([0.5] * len(names))["passed"]                       # exactly 50%, every round 50%
+    low = run([0.9] * (len(names) - 1) + [0.3])
+    assert low["score"] >= 0.5 and not low["passed"]               # one round under 40%
+    assert run([0.4] * len(names))["passed"] is False              # every round at 40%, but 40% overall

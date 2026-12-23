@@ -184,7 +184,7 @@ def get_viva(vid: int, user: User = Depends(current_user), db: Session = Depends
 @router.post("/viva/{vid}/retake")
 def viva_retake(vid: int, user: User = Depends(current_user), db: Session = Depends(get_db),
                 llm: LLMProvider = Depends(get_llm)):
-    """A viva below 85% (or with a round below 60%) can be retaken with new questions, up to 3 times."""
+    """A viva below 50% (or with a round below 40%) can be retaken with new questions, up to 3 times."""
     try:
         nv = viva_core.retake(db, user, _viva(db, user, vid), llm=llm)
     except Exception:

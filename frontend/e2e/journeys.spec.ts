@@ -63,7 +63,7 @@ test("student: studio tutor understands the failing code", async ({ page }) => {
   await expect(page.getByText("AI Tutor").first()).toBeVisible({ timeout: 15_000 }); // Monaco loads on first visit
   await page.getByTestId("run-code").click();
   await expect(page.getByText(/tests passed/)).toBeVisible();
-  await page.getByPlaceholder(/Ask the tutor/).fill("why does my code fail?");
+  await page.getByPlaceholder(/Ask E\.D\.I\.T\.H\./).fill("why does my code fail?");
   await page.getByRole("button", { name: "Ask" }).click();
   await expect(page.getByText(/What happened|Explanation:/).first()).toBeVisible();
 });
@@ -195,7 +195,7 @@ test("learner: proctored assessment and viva can be ended early", async ({ page 
   await expect(page.getByText(/1 blocked copy\/paste attempt/)).toBeVisible();
   await expect(page.getByTestId("proctored")).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(false);
-  // below 85%: round scores, a re-teach of the weak rounds, then a retake with new questions
+  // below the pass mark: round scores, a re-teach of the weak rounds, then a retake with new questions
   await expect(page.getByTestId("viva-rounds")).toContainText("Viva not passed yet");
   await expect(page.getByTestId("reteach")).toContainText("Why we use it");
   while (await page.getByTestId("reteach-next").count()) await page.getByTestId("reteach-next").click();
@@ -979,7 +979,7 @@ test("studio: lesson on the left, tutor on the right, and a thin Code strip on a
   await expect(page.getByText("Welcome,")).toBeVisible();
   await page.goto("/studio/aws.core");
   const learn = page.locator('section[aria-label="Learn & practise"]');
-  const tutor = page.locator('section[aria-label="AI Tutor"]');
+  const tutor = page.locator('section[aria-label="E.D.I.T.H."]');
   await expect(learn).toBeVisible();
   await expect(tutor).toBeVisible();
   const [l, t] = [await learn.boundingBox(), await tutor.boundingBox()];

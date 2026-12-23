@@ -19,6 +19,10 @@ type Problem = AssessmentSession["problems"][number];
 type ShownEarlier = { score: number; run: { passed: number; total: number }; quality?: undefined };
 type Graded = SubmitOut | ShownEarlier;
 
+export type WorkspaceUrls = { run: string; submit: string; help: string };
+const assessmentUrls = (id: number): WorkspaceUrls =>
+  ({ run: `/api/assessments/${id}/run`, submit: `/api/assessments/${id}/submit`, help: `/api/assessments/${id}/help` });
+
 /** at most this many test cases per Run (the server allows the same) */
 const MAX_CASES = 5;
 const MAX_CASE_CHARS = 10_000;
@@ -57,15 +61,22 @@ function Panel({ tabs, active, onTab, right, children, className }: {
  * (or the chatbot) on the left; the code editor top right and the test cases and results below it.
  * Each problem keeps its own code, run output and graded result while the learner moves between problems.
  */
-export function AssessmentWorkspace({ session, endControl, onAsked, onSubmitted, submittedNow }: {
+export function AssessmentWorkspace({ session, endControl, onAsked, onSubmitted, submittedNow, urls, heading, chatNote }: {
   session: AssessmentSession;
   /** End assessment button, or its confirmation */
   endControl: ReactNode;
   onAsked: (d: Doubt) => void;
   onSubmitted: (problemId: string) => void;
   submittedNow: Record<string, boolean>;
+  /** Run, Submit and chatbot endpoints: the independent assessment's unless given (a checkpoint has its own) */
+  urls?: WorkspaceUrls;
+  /** the top bar's title instead of "Assessment · <language>" */
+  heading?: string;
+  /** the chatbot's note before it is used */
+  chatNote?: string;
 }) {
   const toast = useToast();
+  const to = urls ?? assessmentUrls(session.id);
   const [current, setCurrent] = useState(session.problems[0]?.id ?? "");
   const [left, setLeft] = useState<"description" | "chatbot">("description");
   const [bottom, setBottom] = useState<"testcase" | "result">("testcase");
@@ -111,14 +122,14 @@ export function AssessmentWorkspace({ session, endControl, onAsked, onSubmitted,
     setBusy("run");
     const id = problem.id;
     const inputs = files.length ? undefined : myCases; // a project runs its visible tests
-    const out = await toast.run(() => api<RunOut>(`/api/assessments/${session.id}/run`, { method: "POST", json: { problem_id: id, code, inputs } }));
+    const out = await toast.run(() => api<RunOut>(to.run, { method: "POST", json: { problem_id: id, code, inputs } }));
     if (out) { setRuns((m) => ({ ...m, [id]: out })); setShown((m) => ({ ...m, [id]: "run" })); setBottom("result"); }
     setBusy("");
   };
   const submit = async () => {
     setBusy("submit");
     const id = problem.id;
-    const out = await toast.run(() => api<SubmitOut>(`/api/assessments/${session.id}/submit`, { method: "POST", json: { problem_id: id, code } }));
+    const out = await toast.run(() => api<SubmitOut>(to.submit, { method: "POST", json: { problem_id: id, code } }));
     if (out) { setGraded((m) => ({ ...m, [id]: out })); setShown((m) => ({ ...m, [id]: "submit" })); setBottom("result"); onSubmitted(id); }
     setBusy("");
   };
@@ -134,7 +145,7 @@ export function AssessmentWorkspace({ session, endControl, onAsked, onSubmitted,
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-slate-200 bg-surface px-3 py-2">
         <div className="flex min-w-0 items-center gap-2 text-sm font-semibold">
           <ShieldCheck size={17} className="shrink-0 text-brand-600" aria-hidden />
-          <span className="truncate">Assessment · {languageName(session.technology_id)}</span>
+          <span className="truncate">{heading ?? `Assessment · ${languageName(session.technology_id)}`}</span>
         </div>
         <nav className="flex flex-wrap items-center gap-1" aria-label="Problems">
           {session.problems.map((p, i) => (
@@ -202,7 +213,7 @@ export function AssessmentWorkspace({ session, endControl, onAsked, onSubmitted,
             </div>
           ) : (
             <div className="p-3">
-              <AssessmentChat session={session} codes={codes} onAsked={onAsked} />
+              <AssessmentChat session={session} codes={codes} onAsked={onAsked} helpUrl={to.help} note={chatNote} />
             </div>
           )}
         </Panel>

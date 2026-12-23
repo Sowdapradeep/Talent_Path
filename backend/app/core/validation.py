@@ -61,6 +61,9 @@ def college_name(value: str) -> str:
         raise ValueError("Enter the college name (at least 2 letters)")
     if any(not (_is_letter(ch) or ch.isdigit() or ch in COLLEGE_PUNCT) for ch in v):
         raise ValueError("A college name may use letters, numbers, spaces and . , & ' ( ) - / only")
+    # a slash only between words: nothing that reads like a file path ("../x", "/colleges", "a//b")
+    if ".." in v or "//" in v or v.startswith("/") or v.endswith("/"):
+        raise ValueError("A college name can't start or end with /, or contain .. or //")
     return v
 
 

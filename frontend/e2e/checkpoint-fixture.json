@@ -1,0 +1,406 @@
+{
+ "check": {
+  "id": 5,
+  "status": "open",
+  "title": "Checkpoint 1: Python \u00b7 Foundations to Advanced",
+  "item_id": 4,
+  "pass_mark": 0.7,
+  "expires_in_minutes": 60,
+  "integrity": {
+   "total": 0,
+   "counts": {},
+   "left_assessment": 0,
+   "flagged": false,
+   "left_in_assessment": 0,
+   "leave_limit": 2,
+   "ended": false
+  },
+  "technology_id": "python",
+  "checkpoint": true,
+  "coding_required": true,
+  "leave_limit": 2,
+  "questions": [
+   {
+    "id": "q.py.cf.1",
+    "concept": "python.control-flow",
+    "type": "debugging",
+    "difficulty": 1,
+    "prompt": "This loop should print 1 to 5 but prints 0 to 4:\n\nfor i in range(5):\n    print(i)\n\nWhich change fixes it?",
+    "options": [
+     "range(1, 5)",
+     "range(1, 6)",
+     "range(6)",
+     "range(0, 5, 1)"
+    ],
+    "generated": false
+   },
+   {
+    "id": "code.ex.python.raindrops",
+    "concept": "python.control-flow",
+    "type": "coding",
+    "difficulty": 1,
+    "prompt": "Your task is to convert a number into its corresponding raindrop sounds.\n\nIf a given number:\n\n- is divisible by 3, add \"Pling\" to the result.\n- is divisible by 5, add \"Plang\" to the result.\n- is divisible by 7, add \"Plong\" to the result.\n- **is not** divisible by 3, 5, or 7, the result should be the number as a string.\n\n## Examples\n\n- 28 is divisible by 7, but not 3 or 5, so the result would be `\"Plong\"`.\n- 30 is divisible by 3 and 5, but not 7, so the result would be `\"PlingPlang\"`.\n- 34 is not divisible by 3, 5, or 7, so the result would be `\"34\"`.\n\nA common way to test if one number is evenly divisible by another is to compare the remainder or modulus to zero.\nMost languages provide operators or functions for one (or both) of these.\n\n## How this Exercise is Structured in Python\n\nThis exercise is best solved with Python's `%` (modulo) operator, which returns the remainder of positive integer division.\nIt has a method equivalent, `operator.mod()` in the operator module.\n\nPython also offers additional 'remainder' methods in the math module.\n`math.fmod()` behaves like `%`, but operates on floats.\n`math.remainder()` implements a \"step closest to zero\" algorithm for the remainder of division.\nWhile we encourage you to get familiar with these methods, neither of these will exactly match the result of `%`, and are not recommended for use with this exercise.\n\nThe built-in function `divmod()` will also give a remainder than matches `%` if used with two positive integers, but returns a `tuple` that needs to be unpacked.",
+    "options": [],
+    "generated": false,
+    "title": "Raindrops",
+    "language": "python",
+    "starter": "def convert(number):\n    pass\n",
+    "examples": [
+     {
+      "input": "number = 1",
+      "output": "\"1\""
+     },
+     {
+      "input": "number = 3",
+      "output": "\"Pling\""
+     },
+     {
+      "input": "number = 5",
+      "output": "\"Plang\""
+     }
+    ],
+    "input_format": "Each test calls your function with the arguments shown, one `name = value` per line (values are JSON: null, true and false are None, True and False in Python).",
+    "output_format": "Return the answer from `convert`; the returned value is compared with the expected one. Anything you print is shown with the result but not checked. An expected `error` means the function must raise or throw an error for that input.",
+    "constraints": [],
+    "hidden_tests": 15,
+    "problem": {
+     "id": "code.ex.python.raindrops",
+     "source": "exercism",
+     "slug": "raindrops",
+     "tech": "python",
+     "language": "python",
+     "pool": "assessment",
+     "difficulty": 1,
+     "exercism_difficulty": 1,
+     "concepts": [
+      "python.control-flow",
+      "python.basics"
+     ],
+     "title": "Raindrops",
+     "statement": "Your task is to convert a number into its corresponding raindrop sounds.\n\nIf a given number:\n\n- is divisible by 3, add \"Pling\" to the result.\n- is divisible by 5, add \"Plang\" to the result.\n- is divisible by 7, add \"Plong\" to the result.\n- **is not** divisible by 3, 5, or 7, the result should be the number as a string.\n\n## Examples\n\n- 28 is divisible by 7, but not 3 or 5, so the result would be `\"Plong\"`.\n- 30 is divisible by 3 and 5, but not 7, so the result would be `\"PlingPlang\"`.\n- 34 is not divisible by 3, 5, or 7, so the result would be `\"34\"`.\n\nA common way to test if one number is evenly divisible by another is to compare the remainder or modulus to zero.\nMost languages provide operators or functions for one (or both) of these.\n\n## How this Exercise is Structured in Python\n\nThis exercise is best solved with Python's `%` (modulo) operator, which returns the remainder of positive integer division.\nIt has a method equivalent, `operator.mod()` in the operator module.\n\nPython also offers additional 'remainder' methods in the math module.\n`math.fmod()` behaves like `%`, but operates on floats.\n`math.remainder()` implements a \"step closest to zero\" algorithm for the remainder of division.\nWhile we encourage you to get familiar with these methods, neither of these will exactly match the result of `%`, and are not recommended for use with this exercise.\n\nThe built-in function `divmod()` will also give a remainder than matches `%` if used with two positive integers, but returns a `tuple` that needs to be unpacked.",
+     "starter": "def convert(number):\n    pass\n",
+     "functions": [
+      "convert"
+     ],
+     "input_format": "Each test calls your function with the arguments shown, one `name = value` per line (values are JSON: null, true and false are None, True and False in Python).",
+     "output_format": "Return the answer from `convert`; the returned value is compared with the expected one. Anything you print is shown with the result but not checked. An expected `error` means the function must raise or throw an error for that input.",
+     "constraints": [],
+     "edge_cases": [],
+     "follow_up": "",
+     "source_url": "https://exercism.org/tracks/python/exercises/raindrops",
+     "license": "Problem from Exercism (exercism.org), MIT License",
+     "tests": [
+      {
+       "input": "number = 1",
+       "output": "\"1\"",
+       "hidden": false,
+       "fn": "convert",
+       "names": [
+        "number"
+       ],
+       "args": [
+        1
+       ],
+       "expected": "1",
+       "explanation": "the sound for 1 is 1"
+      },
+      {
+       "input": "number = 3",
+       "output": "\"Pling\"",
+       "hidden": false,
+       "fn": "convert",
+       "names": [
+        "number"
+       ],
+       "args": [
+        3
+       ],
+       "expected": "Pling",
+       "explanation": "the sound for 3 is Pling"
+      },
+      {
+       "input": "number = 5",
+       "output": "\"Plang\"",
+       "hidden": false,
+       "fn": "convert",
+       "names": [
+        "number"
+       ],
+       "args": [
+        5
+       ],
+       "expected": "Plang",
+       "explanation": "the sound for 5 is Plang"
+      }
+     ],
+     "hidden_test_count": 15,
+     "spec": {
+      "title": "Raindrops",
+      "difficulty": "Easy",
+      "description": "Your task is to convert a number into its corresponding raindrop sounds.\n\nIf a given number:\n\n- is divisible by 3, add \"Pling\" to the result.\n- is divisible by 5, add \"Plang\" to the result.\n- is divisible by 7, add \"Plong\" to the result.\n- **is not** divisible by 3, 5, or 7, the result should be the number as a string.\n\n## Examples\n\n- 28 is divisible by 7, but not 3 or 5, so the result would be `\"Plong\"`.\n- 30 is divisible by 3 and 5, but not 7, so the result would be `\"PlingPlang\"`.\n- 34 is not divisible by 3, 5, or 7, so the result would be `\"34\"`.\n\nA common way to test if one number is evenly divisible by another is to compare the remainder or modulus to zero.\nMost languages provide operators or functions for one (or both) of these.\n\n## How this Exercise is Structured in Python\n\nThis exercise is best solved with Python's `%` (modulo) operator, which returns the remainder of positive integer division.\nIt has a method equivalent, `operator.mod()` in the operator module.\n\nPython also offers additional 'remainder' methods in the math module.\n`math.fmod()` behaves like `%`, but operates on floats.\n`math.remainder()` implements a \"step closest to zero\" algorithm for the remainder of division.\nWhile we encourage you to get familiar with these methods, neither of these will exactly match the result of `%`, and are not recommended for use with this exercise.\n\nThe built-in function `divmod()` will also give a remainder than matches `%` if used with two positive integers, but returns a `tuple` that needs to be unpacked.",
+      "input_format": "Each test calls your function with the arguments shown, one `name = value` per line (values are JSON: null, true and false are None, True and False in Python).",
+      "output_format": "Return the answer from `convert`; the returned value is compared with the expected one. Anything you print is shown with the result but not checked. An expected `error` means the function must raise or throw an error for that input.",
+      "examples": [
+       {
+        "input": "number = 1",
+        "output": "\"1\"",
+        "explanation": "the sound for 1 is 1"
+       },
+       {
+        "input": "number = 3",
+        "output": "\"Pling\"",
+        "explanation": "the sound for 3 is Pling"
+       },
+       {
+        "input": "number = 5",
+        "output": "\"Plang\"",
+        "explanation": "the sound for 5 is Plang"
+       }
+      ],
+      "constraints": [],
+      "edge_cases": [],
+      "follow_up": ""
+     }
+    }
+   }
+  ],
+  "answered": [],
+  "doubts": [],
+  "given": {}
+ },
+ "submit": {
+  "submission_id": null,
+  "run": {
+   "status": "wrong_answer",
+   "passed": 3,
+   "total": 18,
+   "tests": [
+    {
+     "index": 0,
+     "passed": true,
+     "hidden": false,
+     "input": "number = 1",
+     "expected": "\"1\"",
+     "actual": "\"1\"",
+     "error": null,
+     "printed": null
+    },
+    {
+     "index": 1,
+     "passed": false,
+     "hidden": false,
+     "input": "number = 3",
+     "expected": "\"Pling\"",
+     "actual": "\"3\"",
+     "error": null,
+     "printed": null
+    },
+    {
+     "index": 2,
+     "passed": false,
+     "hidden": false,
+     "input": "number = 5",
+     "expected": "\"Plang\"",
+     "actual": "\"5\"",
+     "error": null,
+     "printed": null
+    },
+    {
+     "index": 3,
+     "passed": false,
+     "hidden": true,
+     "input": null,
+     "expected": null,
+     "actual": null,
+     "error": null,
+     "printed": null
+    },
+    {
+     "index": 4,
+     "passed": false,
+     "hidden": true,
+     "input": null,
+     "expected": null,
+     "actual": null,
+     "error": null,
+     "printed": null
+    },
+    {
+     "index": 5,
+     "passed": true,
+     "hidden": true,
+     "input": null,
+     "expected": null,
+     "actual": null,
+     "error": null,
+     "printed": null
+    },
+    {
+     "index": 6,
+     "passed": false,
+     "hidden": true,
+     "input": null,
+     "expected": null,
+     "actual": null,
+     "error": null,
+     "printed": null
+    },
+    {
+     "index": 7,
+     "passed": false,
+     "hidden": true,
+     "input": null,
+     "expected": null,
+     "actual": null,
+     "error": null,
+     "printed": null
+    },
+    {
+     "index": 8,
+     "passed": false,
+     "hidden": true,
+     "input": null,
+     "expected": null,
+     "actual": null,
+     "error": null,
+     "printed": null
+    },
+    {
+     "index": 9,
+     "passed": false,
+     "hidden": true,
+     "input": null,
+     "expected": null,
+     "actual": null,
+     "error": null,
+     "printed": null
+    },
+    {
+     "index": 10,
+     "passed": false,
+     "hidden": true,
+     "input": null,
+     "expected": null,
+     "actual": null,
+     "error": null,
+     "printed": null
+    },
+    {
+     "index": 11,
+     "passed": false,
+     "hidden": true,
+     "input": null,
+     "expected": null,
+     "actual": null,
+     "error": null,
+     "printed": null
+    },
+    {
+     "index": 12,
+     "passed": false,
+     "hidden": true,
+     "input": null,
+     "expected": null,
+     "actual": null,
+     "error": null,
+     "printed": null
+    },
+    {
+     "index": 13,
+     "passed": false,
+     "hidden": true,
+     "input": null,
+     "expected": null,
+     "actual": null,
+     "error": null,
+     "printed": null
+    },
+    {
+     "index": 14,
+     "passed": false,
+     "hidden": true,
+     "input": null,
+     "expected": null,
+     "actual": null,
+     "error": null,
+     "printed": null
+    },
+    {
+     "index": 15,
+     "passed": true,
+     "hidden": true,
+     "input": null,
+     "expected": null,
+     "actual": null,
+     "error": null,
+     "printed": null
+    },
+    {
+     "index": 16,
+     "passed": false,
+     "hidden": true,
+     "input": null,
+     "expected": null,
+     "actual": null,
+     "error": null,
+     "printed": null
+    },
+    {
+     "index": 17,
+     "passed": false,
+     "hidden": true,
+     "input": null,
+     "expected": null,
+     "actual": null,
+     "error": null,
+     "printed": null
+    }
+   ],
+   "stdout": "",
+   "error": null,
+   "error_type": null
+  },
+  "quality": null,
+  "score": 0.167
+ },
+ "run": {
+  "status": "runtime_error",
+  "passed": 0,
+  "total": 3,
+  "tests": [
+   {
+    "index": 0,
+    "passed": false,
+    "hidden": false,
+    "input": "number = 1",
+    "expected": "\"1\"",
+    "actual": null,
+    "error": "NameError: name 'x' is not defined",
+    "printed": null
+   },
+   {
+    "index": 1,
+    "passed": false,
+    "hidden": false,
+    "input": "number = 3",
+    "expected": "\"Pling\"",
+    "actual": null,
+    "error": "NameError: name 'x' is not defined",
+    "printed": null
+   },
+   {
+    "index": 2,
+    "passed": false,
+    "hidden": false,
+    "input": "number = 5",
+    "expected": "\"Plang\"",
+    "actual": null,
+    "error": "NameError: name 'x' is not defined",
+    "printed": null
+   }
+  ],
+  "stdout": "",
+  "error": "Traceback (most recent call last):\n  File \"main.py\", line 1, in <module>\n    x\nNameError: name 'x' is not defined",
+  "error_type": "NameError"
+ }
+}

@@ -15,7 +15,8 @@ import hmac
 
 from fastapi import APIRouter, Request
 from fastapi.encoders import jsonable_encoder
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import Response
+from app.api.responses import JSONResponse
 from pydantic import ValidationError
 
 from app.config import settings
