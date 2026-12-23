@@ -25,6 +25,9 @@ class MasteryValue:
 
 
 def compute(evidence: list[Evidence], concept_id: str) -> MasteryValue:
+    """Compute concept mastery from evidence: a recency-weighted average score; 'mastered' needs enough direct
+    observations and weight (see policy.py).
+    """
     scored = [e for e in evidence if e.score is not None and e.source in policy.EVIDENCE_WEIGHTS]
     if not scored:
         return MasteryValue(concept_id)
@@ -51,6 +54,7 @@ def compute(evidence: list[Evidence], concept_id: str) -> MasteryValue:
 
 
 def recompute(db: Session, user_id: int, concept_id: str) -> MasteryValue:
+    """Recompute and save a learner's mastery of one concept from all its evidence."""
     evidence = list(db.scalars(select(Evidence).where(Evidence.user_id == user_id,
                                                       Evidence.concept_id == concept_id)))
     value = compute(evidence, concept_id)
@@ -65,10 +69,12 @@ def recompute(db: Session, user_id: int, concept_id: str) -> MasteryValue:
 
 
 def mastery_map(db: Session, user_id: int) -> dict[str, ConceptMastery]:
+    """Return the learner's saved mastery rows keyed by concept id."""
     return {m.concept_id: m for m in db.scalars(select(ConceptMastery).where(ConceptMastery.user_id == user_id))}
 
 
 def is_mastered(m: ConceptMastery | None) -> bool:
+    """Return True if the mastery row exists and its state is mastered."""
     return m is not None and m.state == "mastered"
 
 

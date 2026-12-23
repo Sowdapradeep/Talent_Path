@@ -37,6 +37,7 @@ def _has_control(value: str) -> bool:
 
 
 def person_name(value: str) -> str:
+    """Check a person's name: at least 2 letters, letters only (. ' and - allowed). Returns the tidied name."""
     v = tidy(value)
     if _letters(v) < 2:
         raise ValueError("Enter your name (at least 2 letters)")
@@ -56,6 +57,7 @@ def name_part(value: str) -> str:
 
 
 def college_name(value: str) -> str:
+    """Check a college name: letters, numbers and a few punctuation marks, with no path-like slashes."""
     v = tidy(value)
     if _letters(v) < 2:
         raise ValueError("Enter the college name (at least 2 letters)")
@@ -92,6 +94,7 @@ def location_text(value: str) -> str:
 
 
 def employee_id(value: str) -> str:
+    """Check an employee ID: empty, or 2-20 ASCII letters, numbers or hyphens."""
     v = (value or "").strip()
     if not v:
         return v
@@ -111,6 +114,7 @@ def required_text(value: str) -> str:
 
 
 def single_line(value: str) -> str:
+    """Tidy a one-line text and refuse it if empty."""
     v = tidy(value)
     if not v:
         raise ValueError("This can't be empty")
@@ -118,6 +122,7 @@ def single_line(value: str) -> str:
 
 
 def wish_text(value: str) -> str:
+    """Check free text such as a learning wish: at least 2 letters and no < or >."""
     v = tidy(value)
     if _letters(v) < 2:
         raise ValueError("Describe it in words (at least 2 letters)")
@@ -127,6 +132,7 @@ def wish_text(value: str) -> str:
 
 
 def new_password(value: str) -> str:
+    """Check a new password: at most 72 bytes (the bcrypt limit) and at least one letter and one number."""
     if len(value.encode("utf-8")) > BCRYPT_MAX_BYTES:
         raise ValueError("The password is too long (at most 72 bytes, about 72 English letters or 24 Tamil letters)")
     if not any(ch.isalpha() for ch in value) or not any(ch.isdigit() for ch in value):
@@ -135,6 +141,7 @@ def new_password(value: str) -> str:
 
 
 def password_not_email(password: str, email: str | None) -> None:
+    """Refuse a password that is the same as the email address."""
     if email and password.strip().lower() == email.strip().lower():
         raise ValueError("Don't use your email address as your password")
 

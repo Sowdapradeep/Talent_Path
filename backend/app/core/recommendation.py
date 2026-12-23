@@ -70,6 +70,9 @@ def interest_match(texts: list[str], terms: list[str]) -> bool:
 
 
 def recommend(db: Session, user: User, limit: int = 5) -> dict:
+    """Recommend technologies for a learner from their interests, career goal, known skills and the skill graph, each
+    with the reason.
+    """
     g = kg.graph(db)
     known = _known_technologies(db, user)
     m = mastery_map(db, user.id)

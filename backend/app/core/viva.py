@@ -113,6 +113,8 @@ TEMPLATES: dict[str, dict] = {
 
 
 def analyze_code(language: str, code: str) -> dict:
+    """Read the structure of the learner's code (functions, loops, conditions, data structures) to plan viva questions.
+    """
     features: dict[str, str] = {}
     if language == "python":
         try:
@@ -300,6 +302,7 @@ def _concept_exists(cid: str) -> bool:
 
 
 def evaluate(answer: str, rubric: list[list[str]]) -> dict:
+    """Score a spoken answer against the rubric's key ideas; a bare 'I don't know' scores 0."""
     text = f" {answer.lower().strip()} "
     words = len(answer.split())
     # only an answer that is nothing but "I don't know" / "skip" is a non-answer: "we skip empty lines" is content
@@ -329,6 +332,8 @@ def _previous_questions(db: Session, user_id: int, problem_id: str) -> tuple[lis
 
 
 def start(db: Session, user: User, assessment: AssessmentSession, runner=None, llm=None) -> VivaSession:
+    """Start the voice viva for a completed, counted assessment: plan 15 questions in 6 rounds from the learner's code.
+    """
     if assessment.user_id != user.id:
         raise Forbidden("Not your assessment")
     if assessment.status != "completed":
@@ -386,6 +391,7 @@ def retake(db: Session, user: User, v: VivaSession, runner=None, llm=None) -> Vi
 
 
 def current_question(v: VivaSession) -> dict | None:
+    """Return the examiner's latest question, follow-up or deeper question, or None."""
     for t in reversed(v.transcript):
         if t["role"] == "examiner" and t.get("kind") in ("question", "probe", "deeper"):
             return t
@@ -456,6 +462,7 @@ def _followups(planned: dict) -> tuple[list | None, list | None]:
 
 
 def progress(v: VivaSession) -> dict:
+    """Return viva progress: question number, round and what the round checks."""
     q = current_question(v)
     idx = q["plan_index"] if q else len(v.plan) - 1
     rnd = v.plan[idx].get("round") if v.plan else None
@@ -522,6 +529,7 @@ def _complete(db: Session, v: VivaSession) -> None:
 
 
 def weak_focuses(v: VivaSession) -> list[dict]:
+    """Return the viva questions scored below the per-round minimum, to re-teach their concepts."""
     focus = _focus_scores(v)
     out = []
     for i, p in enumerate(v.plan):

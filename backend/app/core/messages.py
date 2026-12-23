@@ -74,6 +74,7 @@ def _sender_out(db: Session, sender_id: int) -> dict:
 
 
 def inbox(db: Session, user: User) -> list[dict]:
+    """Return the announcements and reminders sent to the user, newest first (at most 200)."""
     rows = db.execute(select(Message, MessageRecipient).join(MessageRecipient, MessageRecipient.message_id == Message.id)
                       .where(MessageRecipient.user_id == user.id).order_by(Message.created_at.desc()).limit(200)).all()
     return [{"id": m.id, "kind": m.kind, "subject": m.subject, "body": m.body, "sent_at": m.created_at.isoformat() + "Z",
@@ -88,6 +89,7 @@ def unread_count(db: Session, user: User) -> int:
 
 
 def mark_read(db: Session, user: User, message_id: int) -> None:
+    """Mark a message read for this recipient."""
     r = db.scalar(select(MessageRecipient).where(MessageRecipient.message_id == message_id,
                                                  MessageRecipient.user_id == user.id))
     if r is None:
@@ -97,6 +99,7 @@ def mark_read(db: Session, user: User, message_id: int) -> None:
 
 
 def sent(db: Session, sender: User) -> list[dict]:
+    """Return the messages this person sent, with recipient and read counts (at most 200)."""
     access.require(sender, "people.message")
     msgs = list(db.scalars(select(Message).where(Message.sender_id == sender.id)
                            .order_by(Message.created_at.desc()).limit(200)))
@@ -227,6 +230,9 @@ def _leads_follow_up(db: Session, sender: User, role: str) -> list[dict]:
 
 
 def nudge_text(reasons: list[dict]) -> tuple[str, str]:
+    """Write a reminder (subject, body) from the follow-up reasons: for a lead about their team, or for a learner about
+    their learning.
+    """
     codes = {r["code"] for r in reasons}
     if codes & {"lead_never_signed_in", "lead_inactive", "team_stalled"}:
         lines = ["This is a reminder from TalentPath about the people you look after."]
@@ -251,6 +257,9 @@ def nudge_text(reasons: list[dict]) -> tuple[str, str]:
 
 
 def nudge(db: Session, sender: User, user_id: int, email: bool = True) -> tuple[Message, User]:
+    """Send a follow-up reminder to a person the sender manages, if they need one and were not reminded in the last 24
+    hours.
+    """
     target = db.get(User, user_id)
     if target is None:
         raise NotFound("User not found")

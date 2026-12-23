@@ -35,6 +35,7 @@ WRITTEN_BY = "Project written by TalentPath for this assessment"
 
 
 def join_files(files: dict[str, str]) -> str:
+    """Join a project's files into one text, each starting with a '===== FILE: name =====' line."""
     return "\n".join(f"===== FILE: {name} =====\n{text.rstrip()}\n" for name, text in files.items())
 
 
@@ -79,6 +80,7 @@ def subset(actual, expected) -> bool:
 
 
 def short(value, limit: int = 300) -> str:
+    """Return a value as text, cut to the limit with an ellipsis if it is longer."""
     text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
     return text if len(text) <= limit else text[: limit - 1] + "…"
 
@@ -99,6 +101,7 @@ TRACKS: dict[str, Track] = {}
 
 
 def register(track: Track) -> None:
+    """Register a project track (api, html, sql, ui and so on) so problems can be built for it."""
     TRACKS[track.key] = track
 
 
@@ -133,10 +136,12 @@ def _load_tracks() -> None:
 
 
 def available(tech: str) -> bool:
+    """Return True if multi-file projects exist for this technology."""
     return tech in TECHS
 
 
 def build(tech: str, tier: int, domain: str) -> dict:
+    """Build a project problem for a technology, tier and domain: statement, files, tests and the reference solution."""
     _load_tracks()
     track_key, language, concepts = TECHS[tech]
     track = TRACKS[track_key]
@@ -154,6 +159,9 @@ def build(tech: str, tier: int, domain: str) -> dict:
 
 
 def run_tests(runner: CodeRunner, problem: dict, code: str, include_hidden: bool = True) -> RunResult:
+    """Run a learner's multi-file project against its tests through the track's runner and return the outcome of each
+    test.
+    """
     if len(code or "") > MAX_CODE_CHARS:
         raise Invalid("Code is too long")
     _load_tracks()

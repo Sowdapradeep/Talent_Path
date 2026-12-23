@@ -65,6 +65,7 @@ def load_catalog(db: Session) -> None:
 # ---------- read helpers ----------
 
 def get_concept(db: Session, concept_id: str) -> Concept:
+    """Return a concept by id or raise NotFound."""
     c = db.get(Concept, concept_id)
     if c is None:
         raise NotFound(f"Unknown concept {concept_id}")
@@ -72,6 +73,7 @@ def get_concept(db: Session, concept_id: str) -> Concept:
 
 
 def get_technology(db: Session, tech_id: str) -> Technology:
+    """Return a technology by id or raise NotFound."""
     t = db.get(Technology, tech_id)
     if t is None:
         raise NotFound(f"Unknown technology {tech_id}")
@@ -79,11 +81,13 @@ def get_technology(db: Session, tech_id: str) -> Technology:
 
 
 def concepts_of(db: Session, tech_id: str) -> list[Concept]:
+    """Return a technology's concepts, easiest first."""
     return list(db.scalars(select(Concept).where(Concept.technology_id == tech_id)
                            .order_by(Concept.difficulty, Concept.id)))
 
 
 def role_requirements(db: Session, role_id: str) -> dict[str, int]:
+    """Return the technologies a career role needs, with the required level of each."""
     if db.get(CareerRole, role_id) is None:
         raise NotFound(f"Unknown role {role_id}")
     rows = db.scalars(select(RoleTechnology).where(RoleTechnology.role_id == role_id))
@@ -110,6 +114,7 @@ def studio_language(tech: Technology) -> tuple[str | None, bool]:
 
 
 def starter(concept_id: str) -> str | None:
+    """Return the starter code for a concept's exercise, if one is defined."""
     return _load("starters.json")["starters"].get(concept_id)
 
 
@@ -120,6 +125,7 @@ _AI_QUESTIONS: dict[str, list[dict]] = {}
 
 
 def set_ai_content(why_texts: dict[str, str], questions_by_concept: dict[str, list[dict]]) -> None:
+    """Replace the in-memory why-texts and quiz questions of AI-created technologies."""
     _AI_WHY.clear()
     _AI_WHY.update(why_texts)
     _AI_QUESTIONS.clear()
@@ -134,6 +140,7 @@ _CUR_LESSONS: dict[str, dict] = {}
 
 def set_curriculum_content(why_texts: dict[str, str], questions_by_concept: dict[str, list[dict]],
                            lessons: dict[str, dict]) -> None:
+    """Replace the in-memory why-texts, quiz questions and lessons written by the Curriculum Agent."""
     for target, value in ((_CUR_WHY, why_texts), (_CUR_QUESTIONS, questions_by_concept), (_CUR_LESSONS, lessons)):
         target.clear()
         target.update(value)
@@ -145,6 +152,7 @@ def why(concept_id: str) -> str | None:
 
 
 def why_term(term: str) -> str | None:
+    """Return the 'why do we use it' text for a term, if the catalog has one."""
     return _load("why.json")["terms"].get(term)
 
 
@@ -158,15 +166,18 @@ def lesson_content(concept_id: str) -> dict | None:
 
 
 def questions() -> list[dict]:
+    """Return the authored quiz questions from the catalog file."""
     return _load("questions.json")["questions"]
 
 
 def questions_for(concept_id: str) -> list[dict]:
+    """Return every quiz question for a concept: authored, AI-created and curriculum-written."""
     return ([q for q in questions() if q["concept"] == concept_id] + list(_AI_QUESTIONS.get(concept_id, []))
             + list(_CUR_QUESTIONS.get(concept_id, [])))
 
 
 def question(qid: str) -> dict:
+    """Return a quiz question by id from any source, or raise NotFound."""
     for q in questions():
         if q["id"] == qid:
             return q
@@ -178,10 +189,12 @@ def question(qid: str) -> dict:
 
 
 def problems() -> list[dict]:
+    """Return all coding problems from the catalog file."""
     return _load("problems.json")["problems"]
 
 
 def problem(pid: str) -> dict:
+    """Return a coding problem by id or raise NotFound."""
     for p in problems():
         if p["id"] == pid:
             return p

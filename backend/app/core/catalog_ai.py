@@ -51,6 +51,9 @@ def ai_labels(db: Session) -> dict[str, str]:
 
 
 def require_visible(db: Session, user: User, technology_ids: list[str], role_id: str | None) -> None:
+    """Raise NotFound if the user asks for an AI-created technology or role that is still waiting for review and was not
+    created for them.
+    """
     techs, roles = hidden_ids(db, user)
     if role_id in roles or any(t in techs for t in technology_ids):
         raise NotFound("That item is waiting for review and is not available to you yet.")
@@ -59,6 +62,7 @@ def require_visible(db: Session, user: User, technology_ids: list[str], role_id:
 # ---------- in-process copy of why-texts and quiz questions ----------
 
 def refresh(db: Session) -> None:
+    """Load the why-texts and quiz questions of every AI-created technology into the catalog's memory."""
     why: dict[str, str] = {}
     questions: dict[str, list[dict]] = {}
     for r in db.scalars(select(CatalogRequest).where(CatalogRequest.kind == "technology",
@@ -82,6 +86,7 @@ def _slug(text: str, limit: int) -> str:
 
 
 def find_existing(db: Session, kind: str, wish: str) -> Technology | CareerRole | None:
+    """Return a listed technology or role whose name or id matches the wish (ignoring case and punctuation), or None."""
     w = _norm(wish)
     model = Technology if kind == "technology" else CareerRole
     for item in db.scalars(select(model)):
@@ -342,6 +347,9 @@ def _creator_row(db: Session, ref_id: str) -> CatalogRequest:
 
 
 def review_list(db: Session, status: str | None = None) -> list[dict]:
+    """List AI-created items for the administrator's review page, optionally filtered by status, with who asked for
+    them.
+    """
     rows = list(db.scalars(select(CatalogRequest).order_by(CatalogRequest.created_at.desc())))
     users = {u.id: u for u in db.scalars(select(User).where(User.id.in_({r.created_by for r in rows})))} if rows else {}
     out = []
@@ -368,6 +376,9 @@ def review_list(db: Session, status: str | None = None) -> list[dict]:
 
 
 def review(db: Session, admin: User, ref_id: str, approve: bool, note: str = "") -> dict:
+    """Approve or reject an AI-created item (approving a role also approves the technologies created for it) and refresh
+    the catalog.
+    """
     first = _creator_row(db, ref_id)
     refs = [ref_id]
     if first.kind == "role" and approve:  # the role's new technologies go live with it
@@ -385,5 +396,6 @@ def review(db: Session, admin: User, ref_id: str, approve: bool, note: str = "")
 
 
 def require_reviewer(user: User) -> None:
+    """Raise Forbidden unless the user is an administrator."""
     if user.role != "admin":
         raise Forbidden("Only administrators review AI-created items")

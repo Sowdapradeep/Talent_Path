@@ -237,6 +237,7 @@ def _public(db: Session, qid: str, s: AssessmentSession | None = None) -> dict:
 
 def start(db: Session, user: User, item_id: int | None = None, concept_id: str | None = None,
           llm=None, runner: CodeRunner | None = None) -> AssessmentSession:
+    """Start a topic check or section checkpoint for a roadmap item; refused while an independent assessment is open."""
     if access_assessment_open(db, user):
         raise Forbidden("Finish your independent assessment first", code="assessment_mode_active")
     item = _item_for(db, user, item_id, concept_id)
@@ -260,6 +261,7 @@ def start(db: Session, user: User, item_id: int | None = None, concept_id: str |
 
 
 def access_assessment_open(db: Session, user: User) -> bool:
+    """Return True if the user has an independent assessment open."""
     from app.core.access import open_assessment
     return open_assessment(db, user.id) is not None
 
@@ -350,6 +352,7 @@ def _record(db: Session, user: User, s: AssessmentSession) -> None:
 
 def help_request(db: Session, user: User, s: AssessmentSession, qid: str, message: str, llm,
                  code: str | None = None) -> dict:
+    """Answer a learner's doubt about a question during a check, and record that help was asked."""
     _own_open(s, user)
     if qid not in s.state["questions"]:
         raise Invalid("Question is not part of this check")
@@ -372,6 +375,7 @@ def end_for_leaving(db: Session, user: User, s: AssessmentSession, llm) -> None:
 
 
 def finish(db: Session, user: User, s: AssessmentSession, llm, record: bool = True) -> dict:
+    """Finish a check: score the answers, record the evidence and return the result with feedback per question."""
     lock_row(db, s)  # an answer still being saved finishes first
     _own_open(s, user)
     if record:
@@ -410,6 +414,7 @@ def finish(db: Session, user: User, s: AssessmentSession, llm, record: bool = Tr
 
 
 def get(db: Session, user: User, sid: int) -> AssessmentSession:
+    """Return the user's own check by id."""
     s = db.get(AssessmentSession, sid)
     if s is None or s.kind != KIND:
         raise NotFound("Check not found")
@@ -419,6 +424,7 @@ def get(db: Session, user: User, sid: int) -> AssessmentSession:
 
 
 def to_dict(db: Session, s: AssessmentSession) -> dict:
+    """Return a check for the API: status, pass mark, time limit, integrity and the questions."""
     out = {"id": s.id, "status": s.status, "title": s.state["title"], "item_id": s.state["item_id"],
            "pass_mark": policy.CHECK_PASS_SCORE,
            "expires_in_minutes": policy.CHECK_EXPIRY_MINUTES,

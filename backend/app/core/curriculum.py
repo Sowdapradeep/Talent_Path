@@ -40,16 +40,19 @@ REVIEWER = ("You are a strict senior reviewer of teaching content for TalentPath
 
 
 def stage_name(stage: int) -> str:
+    """Return the name of a curriculum stage (Foundations, Intermediate, Advanced or Master class)."""
     return STAGES.get(stage, STAGES[1])
 
 
 def stage_of(difficulty: int) -> int:
+    """Map a concept's difficulty (1-4) to its curriculum stage."""
     return min(4, max(1, int(difficulty or 1)))
 
 
 # ---------- in-process copy of reviewed content (read by catalog.why / questions_for / lesson_content) ----------
 
 def refresh(db: Session) -> None:
+    """Load the why-texts, quizzes and ready lessons written by the Curriculum Agent into the catalog's memory."""
     why: dict[str, str] = {}
     quiz: dict[str, list[dict]] = {}
     lessons: dict[str, dict] = {}
@@ -262,11 +265,15 @@ def _review(llm, tech: Technology, topics: list[dict]) -> dict[str, str] | None:
 # ---------- building a technology's ladder ----------
 
 def existing_topics(db: Session, tech_id: str) -> list[dict]:
+    """List a technology's current topics with their stage and notes, as input for the curriculum writer."""
     return [{"id": c.id, "name": c.name, "stage": stage_of(c.difficulty), "notes": c.notes or ""}
             for c in catalog.concepts_of(db, tech_id)]
 
 
 def needs_build(db: Session, tech_id: str) -> bool:
+    """Return True if a technology's four-stage curriculum has not been built yet, or a failed build is old enough to
+    retry.
+    """
     row = db.get(TechLadder, tech_id)
     if row is None:
         return True
@@ -343,6 +350,9 @@ def _save(db: Session, tech_id: str, status: str, topics: list[dict], issues: li
 # ---------- lessons ----------
 
 def check_lesson(raw: dict | None) -> tuple[dict | None, list[str]]:
+    """Check an AI-written lesson against the rules (intro, non-empty sections, limits) and return the cleaned lesson
+    and any issues found.
+    """
     if not isinstance(raw, dict):
         return None, ["no lesson in the reply"]
     issues = []
@@ -434,6 +444,7 @@ def write_lesson(db: Session, llm, concept_id: str) -> dict:
 
 
 def needs_lesson(db: Session, concept_id: str) -> bool:
+    """Return True if a concept has no ready or pending lesson yet."""
     if catalog.lesson_content(concept_id):
         return False
     row = db.get(TopicContent, concept_id)
@@ -441,6 +452,7 @@ def needs_lesson(db: Session, concept_id: str) -> bool:
 
 
 def ladder_status(db: Session, tech_id: str) -> dict:
+    """Return a technology's curriculum build status and its topics grouped by stage."""
     row = db.get(TechLadder, tech_id)
     stages = {s: [] for s in STAGES}
     for c in catalog.concepts_of(db, tech_id):
@@ -456,6 +468,7 @@ _running: set[str] = set()
 
 
 def claim(key: str) -> bool:
+    """Mark a background curriculum job as running; returns False if the same job is already running."""
     with _lock:
         if key in _running:
             return False
@@ -464,6 +477,7 @@ def claim(key: str) -> bool:
 
 
 def release(key: str) -> None:
+    """Mark a background curriculum job as finished."""
     with _lock:
         _running.discard(key)
 

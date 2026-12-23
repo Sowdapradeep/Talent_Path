@@ -69,6 +69,9 @@ _JAVA_COMPILE_RE = re.compile(r"(?:^|[/\\\s])Main\.java:\d+: error:", re.M)
 
 
 def classify_error(stderr: str) -> str | None:
+    """Return the error type named in a program's error output (for example KeyError, a Java exception or CompileError),
+    or None.
+    """
     stderr = stderr or ""
     java = _JAVA_EXC_RE.findall(stderr)
     if java:
@@ -179,6 +182,7 @@ class Judge0Runner:
 
 
 def default_runner() -> CodeRunner:
+    """Return the code runner chosen by TALENTPATH_CODE_RUNNER: Judge0 for "judge0" (production), else the local one."""
     if settings.code_runner == "judge0":
         return Judge0Runner(settings.judge0_url)
     return LocalRunner()
@@ -189,6 +193,9 @@ def _norm(s: str) -> str:
 
 
 def run_tests(runner: CodeRunner, problem: dict, code: str, include_hidden: bool = True) -> RunResult:
+    """Run code against a problem's test cases (optionally without the hidden ones) and return the outcome of each test
+    and the first error.
+    """
     if len(code) > MAX_CODE_CHARS:
         raise Invalid("Code is too long")
     tests = [t for t in problem["tests"] if include_hidden or not t.get("hidden")]

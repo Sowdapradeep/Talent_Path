@@ -34,6 +34,7 @@ def ask(db: Session, user: User, s: AssessmentSession, *, item_id: str, concept_
 
 
 def doubts(s: AssessmentSession) -> list[dict]:
+    """Return the questions the learner asked the assessment chatbot during this session."""
     return list(s.state.get("doubts", []))
 
 

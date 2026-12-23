@@ -60,6 +60,9 @@ def _current_item(db: Session, user_id: int) -> tuple[Roadmap | None, RoadmapIte
 
 
 def activity_out(db: Session, user: User) -> dict:
+    """Return a learner's recorded activity for their managers: last sign-in and visit, last practice and topic, and
+    current roadmap step.
+    """
     last_login, last_seen = activity.times(db, user.id)
     last = db.scalar(select(Evidence).where(Evidence.user_id == user.id, Evidence.source.in_(PRACTICE))
                      .order_by(Evidence.created_at.desc(), Evidence.id.desc()).limit(1))
@@ -75,6 +78,9 @@ def activity_out(db: Session, user: User) -> dict:
 
 
 def stage_out(db: Session, user: User) -> dict:
+    """Return the learner's stage (not started, learning, assessment, verified and so on) for their current goal, with
+    progress counts.
+    """
     goals = profiling.active_goals(db, user.id)
     verified = list(db.scalars(select(VerifiedSkill).where(VerifiedSkill.user_id == user.id, VerifiedSkill.met.is_(True))
                                .order_by(VerifiedSkill.verified_at.desc())))
@@ -112,6 +118,7 @@ def _kind(e: Evidence) -> str:
 
 
 def mistakes_out(db: Session, user: User, limit: int = 5) -> list[dict]:
+    """Return the topics the learner gets wrong most often (from scored answers), most frequent first."""
     rows = list(db.scalars(select(Evidence).where(Evidence.user_id == user.id, Evidence.source.in_(SCORED),
                                                   Evidence.score.is_not(None), Evidence.concept_id.is_not(None))))
     attempts: Counter = Counter()
@@ -138,6 +145,7 @@ def mistakes_out(db: Session, user: User, limit: int = 5) -> list[dict]:
 
 
 def improvement_out(db: Session, user: User, now: datetime | None = None) -> dict:
+    """Return weekly answer accuracy over the last weeks and whether it is improving."""
     now = now or utcnow()
     week0 = (now - timedelta(days=now.weekday())).replace(hour=0, minute=0, second=0, microsecond=0) \
         - timedelta(weeks=WEEKS - 1)
@@ -159,5 +167,8 @@ def improvement_out(db: Session, user: User, now: datetime | None = None) -> dic
 
 
 def for_mentor(db: Session, user: User) -> dict:
+    """Return everything a manager or mentor sees about a learner's progress: activity, stage, major mistakes and weekly
+    improvement.
+    """
     return {"activity": activity_out(db, user), "stage": stage_out(db, user), "mistakes": mistakes_out(db, user),
             "improvement": improvement_out(db, user)}

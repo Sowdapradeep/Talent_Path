@@ -107,6 +107,9 @@ ADMIN_SPEC = {"Introduction": "Country:country|Mobile number:tel"}
 
 
 def spec(role):
+    """Return the profile sections for a role, each as a field schema string ('Label*:kind|...'); administrators get a
+    shorter set.
+    """
     if role == "admin":
         return dict(ADMIN_SPEC)
     return {"Introduction": COMMON["Introduction"], **ROLES.get(role, {}), **COMMON,
@@ -114,12 +117,16 @@ def spec(role):
 
 
 def fields(schema):
+    """Split a section schema into (label, kind, required) for each field; a trailing * marks a required field."""
     for item in schema.split("|"):
         label, _, kind = item.partition(":")
         yield label.rstrip("*"), kind or "200", label.endswith("*")
 
 
 def clean(schema, row):
+    """Check one entry of a profile section against its schema and return the cleaned values; raises Invalid on a bad or
+    missing field.
+    """
     result = {}
     row = {k: v for k, v in row.items() if k not in LEGACY_FIELDS}
     for label, kind, required in fields(schema):
@@ -184,6 +191,7 @@ def clean(schema, row):
 
 
 def target_for(db, viewer, uid):
+    """Return the user whose profile is being opened, if the viewer is that user or manages them."""
     user = db.get(User, uid)
     if not user:
         raise NotFound("Profile unavailable")
@@ -193,6 +201,9 @@ def target_for(db, viewer, uid):
 
 
 def editable(viewer, user, key):
+    """Return True if the viewer may change this section: people edit their own sections, and managers, mentors and
+    administrators edit only the managed ones.
+    """
     if viewer.id == user.id:
         return key not in MANAGED
     return key in MANAGED and viewer.role in {"admin", "manager", "mentor"}
@@ -204,6 +215,7 @@ OLD_STUDENT_CAREER = {"Target role": "Preferred role", "Technology stack": "Tech
 
 
 def get_record(db, user):
+    """Return the user's saved profile record, or an empty one if they have none yet."""
     return db.get(Passport, user.id) or Passport(user_id=user.id, sections={}, pending={})
 
 
@@ -222,6 +234,9 @@ def shown_sections(user, record) -> dict:
 
 
 def save(db, viewer, user, key, rows, revision):
+    """Save one profile section after checking permission, the revision (to refuse a stale save) and the number of
+    entries.
+    """
     schema = spec(user.role).get(key)
     if not schema or not editable(viewer, user, key):
         raise Forbidden("You cannot change this section")
@@ -273,6 +288,7 @@ def save(db, viewer, user, key, rows, revision):
 
 
 def report(db, user):
+    """Return the learner's progress summary for the profile: activity streak, metrics and active roadmaps."""
     from app.core.roadmap import active_roadmaps
     metrics = analytics.personal(db, user)
     days = {d["date"]: d["events"] for d in metrics["activity_by_day"]}
@@ -305,6 +321,9 @@ def report(db, user):
 
 
 def view(db, viewer, user):
+    """Return the profile as this viewer may see it: the owner sees everything, others see only sections allowed by the
+    owner's visibility setting.
+    """
     record = get_record(db, user)
     own = viewer.id == user.id
     sections = shown_sections(user, record)

@@ -40,6 +40,9 @@ def _progress(db: Session, user_id: int, tech_id: str) -> float | None:
 
 
 def verify(db: Session, user_id: int, assessment: AssessmentSession, viva: VivaSession) -> VerifiedSkill:
+    """Combine a completed assessment and viva with concept mastery into a verified skill: met or not, level, score and
+    remaining weaknesses.
+    """
     if assessment.status != "completed" or viva.status != "completed":
         raise Conflict("Assessment and viva must both be completed")
     tech_id = assessment.technology_id
@@ -86,6 +89,7 @@ def verify(db: Session, user_id: int, assessment: AssessmentSession, viva: VivaS
 
 
 def report(db: Session, vs: VerifiedSkill) -> dict:
+    """Return a verified skill for the API: technology, level name, score, components and integrity."""
     tech = catalog.get_technology(db, vs.technology_id)
     return {"technology_id": vs.technology_id, "technology": tech.name, "met": vs.met, "level": vs.level,
             "level_name": policy.LEVEL_NAMES[vs.level], "score": vs.score, "components": vs.components,

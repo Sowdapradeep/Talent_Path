@@ -47,6 +47,9 @@ def _sign() -> str:
 
 
 def invite(role: str, college: str | None, link: str) -> tuple[str, str]:
+    """Write the invite email (subject, text) for a role: what the role can do, how to join and the link's validity. It
+    names no person.
+    """
     title, points = ROLE_INTRO.get(role, ("a member", []))
     where = f" for {college}" if college else ""
     lines = "\n".join(f"  - {p}" for p in points)
@@ -62,6 +65,7 @@ def invite(role: str, college: str | None, link: str) -> tuple[str, str]:
 
 
 def password_reset(link: str) -> tuple[str, str]:
+    """Write the password-reset email (subject, text) with the one-time link and its validity."""
     text = ("Hello,\n\nWe received a request to reset the password of your TalentPath account.\n\n"
             f"Open this link to choose a new password (valid for {settings.reset_minutes} minutes, usable once):\n{link}\n\n"
             "After you set the new password you can sign in again with your email address. Your learning progress, "
@@ -84,6 +88,7 @@ def message(role: str, subject: str, body: str, link: str) -> tuple[str, str]:
 
 
 def query_new(role: str, category: str, subject: str, body: str, link: str) -> tuple[str, str]:
+    """Write the email telling administrators about a new help-desk query (subject, text)."""
     text = (f"Hello,\n\n{ROLE_WORD.get(role, 'A user')} has raised a new query in the TalentPath Help desk.\n\n"
             f"Category: {category}\nSubject: {subject}\n\nMessage:\n{body}\n\n"
             f"Reply in TalentPath (Help desk > Queries). The person is emailed when you reply:\n{link}" + _sign())
@@ -91,12 +96,14 @@ def query_new(role: str, category: str, subject: str, body: str, link: str) -> t
 
 
 def query_reply_to_user(subject: str, body: str, link: str) -> tuple[str, str]:
+    """Write the email telling a user that support replied to their query (subject, text)."""
     text = (f"Hello,\n\nThe TalentPath support team has replied to your query \"{subject}\".\n\n"
             f"Reply:\n{body}\n\nTo answer or mark the query resolved, open it in TalentPath (Help & queries):\n{link}" + _sign())
     return f"Reply to your TalentPath query: {subject}", text
 
 
 def query_reply_to_admins(role: str, subject: str, body: str, link: str) -> tuple[str, str]:
+    """Write the email telling administrators that a user added a message to a query (subject, text)."""
     text = (f"Hello,\n\n{ROLE_WORD.get(role, 'A user')} has added a message to the query \"{subject}\".\n\n"
             f"Message:\n{body}\n\nOpen the query in TalentPath (Help desk > Queries):\n{link}" + _sign())
     return f"New reply on TalentPath query: {subject}", text

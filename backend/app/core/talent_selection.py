@@ -16,6 +16,7 @@ from app.db.models import Project, ProjectRequirement, Roadmap, RoadmapItem, Use
 
 def create_project(db: Session, manager: User, *, name: str, role_id: str | None, start_date: date,
                    duration_weeks: int, location: str, headcount: int, requirements: list[dict]) -> Project:
+    """Create a manager's project with its technology requirements."""
     access.require(manager, "project.create")
     if not requirements:
         raise Invalid("Add at least one technology requirement")
@@ -34,6 +35,7 @@ def create_project(db: Session, manager: User, *, name: str, role_id: str | None
 
 
 def requirements(db: Session, project: Project) -> list[ProjectRequirement]:
+    """Return a project's technology requirements."""
     return list(db.scalars(select(ProjectRequirement).where(ProjectRequirement.project_id == project.id)))
 
 
@@ -66,6 +68,9 @@ def _in_progress(db: Session, user_id: int, tech_id: str) -> bool:
 
 
 def rank_candidates(db: Session, manager: User, project: Project) -> list[dict]:
+    """Rank the manager's associates for a project: requirements met with verified evidence (claims are shown but
+    never count), availability and location, with an explanation of each gap.
+    """
     access.require(manager, "project.compare")
     reqs = requirements(db, project)
     out = []
@@ -116,6 +121,7 @@ def rank_candidates(db: Session, manager: User, project: Project) -> list[dict]:
 
 
 def select_candidates(db: Session, manager: User, project: Project, user_ids: list[int]) -> Project:
+    """Select associates for a project; only the manager's own associates can be selected."""
     access.require(manager, "project.select")
     if project.manager_id != manager.id:
         raise NotFound("Project not found")

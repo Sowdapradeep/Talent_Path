@@ -125,6 +125,9 @@ def _match(n: dict, sel: dict) -> bool:
 
 
 def find_all(view: dict, sel: dict) -> list[dict]:
+    """Return every element in a rendered view that matches a selector (tag, text, attributes), optionally inside
+    another element.
+    """
     scope = view
     if "within" in sel:
         scope = next((x for x in _nodes(view) if _match(x, sel["within"])), None)
@@ -218,6 +221,7 @@ def _describe_expect(st: dict) -> str:
 
 
 def case(name: str, steps: list[dict], *, props=None, before=None, api=False, hidden=False) -> dict:
+    """Make a UI test case from its steps, with the readable input and expected output shown to the learner."""
     lines = [name]
     if before:
         lines += [f"Before: {r['method']} {r['path']}" + (f" {json.dumps(r.get('body'), ensure_ascii=False)}" if "body" in r else "")
@@ -232,23 +236,28 @@ def case(name: str, steps: list[dict], *, props=None, before=None, api=False, hi
 
 
 def render(*expect) -> dict:
+    """Test step: render the app and check what is on screen."""
     return {"do": "render", "expect": list(expect)}
 
 
 def click(on: dict, *expect) -> dict:
+    """Test step: click an element, then optionally check the screen."""
     return {"do": "click", "on": on, "expect": list(expect) or None}
 
 
 def typed(on: dict, value: str, *expect) -> dict:
+    """Test step: type a value into an input, then optionally check the screen."""
     return {"do": "input", "on": on, "value": value, "expect": list(expect) or None}
 
 
 def submit(*expect, on=None) -> dict:
+    """Test step: submit a form, then optionally check the screen."""
     return {"do": "submit", "on": on or {"tag": "form"}, "expect": list(expect) or None}
 
 
 def req(method: str, path: str, body=None, *, token: str | None = None, save: dict | None = None, status: int,
         expect_body=None) -> dict:
+    """Test step: call the app's own API directly and check the response."""
     r: dict = {"method": method, "path": path}
     if body is not None:
         r["body"] = body
@@ -261,6 +270,7 @@ def req(method: str, path: str, body=None, *, token: str | None = None, save: di
 
 
 def X(sel: dict, **check) -> dict:
+    """Make an on-screen expectation: a selector plus what must be true of it (count, text and so on)."""
     return {"sel": sel, **check}
 
 
@@ -275,6 +285,7 @@ def _count(d: Domain, n: int) -> str:
 
 
 def comp_tests(tier: int, d: Domain) -> list[dict]:
+    """Return the test cases for the front-end component project at this tier."""
     items = [d.item(i, id=i + 1) for i in range(5)]
     three = items[:3]
     by_name = lambda xs: sorted(xs, key=lambda x: x[d.f1].lower())  # noqa: E731
@@ -395,6 +406,7 @@ def comp_tests(tier: int, d: Domain) -> list[dict]:
 
 
 def full_tests(tier: int, d: Domain) -> list[dict]:
+    """Return the test cases for the full-stack (API and page) project at this tier."""
     base = f"/{d.entities}"
     li, h2, alert = {"tag": "li"}, {"tag": "h2"}, {"tag": "p", "role": "alert"}
     f1_in, f2_in = {"tag": "input", "name": d.f1}, {"tag": "input", "name": d.f2}
@@ -500,6 +512,7 @@ def full_tests(tier: int, d: Domain) -> list[dict]:
 # ---------- running ----------
 
 def run_ui(runner, problem: dict, files: dict[str, str], tests_: list[dict]):
+    """Run the learner's component code against the UI test cases and return the outcome of each test."""
     order = [f["name"] for f in problem["files"]]
     program = joined("javascript", files, order) + JS_UI
     cases = [{"props": t.get("props") or {}, "before": t.get("before", []), "api": t.get("api", False),
@@ -551,6 +564,7 @@ def _framework_name(tech: str) -> str:
 
 
 def comp_statement(tier: int, d: Domain, tech: str) -> tuple[str, str]:
+    """Write the problem statement (title, text) for the front-end component project at this tier."""
     kit = KIT.format(framework=_framework_name(tech), api_arg="")
     item_markup = (f"each {d.entity} as `li` with `data-id` (its id), containing an `h2` with its `{d.f1}` and a `span` "
                    f"with its `{d.f2}`")
@@ -601,6 +615,7 @@ The screen: a `main` with
 
 
 def full_statement(tier: int, d: Domain, tech: str) -> tuple[str, str]:
+    """Write the problem statement (title, text) for the full-stack project at this tier."""
     kit = KIT.format(framework=_framework_name(tech), api_arg=", api")
     api_note = (f"**The API** (`api.js`): `createApp()` returns `handle(request)` like a route handler: a request is "
                 f"`{{\"method\", \"path\", \"query\", \"headers\", \"body\", \"now\"}}` and it returns "

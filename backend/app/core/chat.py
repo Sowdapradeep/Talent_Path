@@ -46,6 +46,9 @@ def _has_written(db: Session, sender_id: int, recipient_id: int) -> bool:
 
 
 def can_write(db: Session, user: User, other: User) -> bool:
+    """Return True if the user may write to the other person: down to the people they manage, up to the manager or
+    mentor who manages them (managers also to administrators), or back to anyone active who wrote to them first.
+    """
     if user.id == other.id:
         return False
     return _in_chain(db, user, other) or (_has_written(db, other.id, user.id) and not accounts.is_disabled(db, other.id))
@@ -117,6 +120,9 @@ def thread(db: Session, user: User, other_id: int) -> dict:
 
 
 def send(db: Session, user: User, other_id: int, body: str) -> tuple[dict, User]:
+    """Send a chat message after checking its length, who may be written to and the daily limit; returns the message and
+    the recipient.
+    """
     body = (body or "").strip()
     if not body or len(body) > BODY_MAX:
         raise Invalid(f"Write a message of 1 to {BODY_MAX} characters", code="bad_body")
@@ -134,5 +140,6 @@ def send(db: Session, user: User, other_id: int, body: str) -> tuple[dict, User]
 
 
 def unread_count(db: Session, user: User) -> int:
+    """Return how many chat messages sent to the user are still unread."""
     return db.scalar(select(func.count(ChatMessage.id)).where(
         ChatMessage.recipient_id == user.id, ChatMessage.read_at.is_(None))) or 0

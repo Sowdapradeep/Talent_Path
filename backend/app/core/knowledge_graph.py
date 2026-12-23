@@ -19,6 +19,9 @@ _cache: dict[int, nx.DiGraph] = {}
 
 
 def build_graph(db: Session) -> nx.DiGraph:
+    """Build the NetworkX knowledge graph: technologies containing concepts, prerequisite edges between concepts, roles
+    needing technologies and related technologies.
+    """
     g = nx.DiGraph()
     for t in db.scalars(select(Technology)):
         g.add_node(f"tech:{t.id}", kind="tech", name=t.name, category=t.category)
@@ -38,6 +41,7 @@ def build_graph(db: Session) -> nx.DiGraph:
 
 
 def graph(db: Session) -> nx.DiGraph:
+    """Return the knowledge graph for this database, built once and cached."""
     key = id(db.get_bind())
     if key not in _cache:
         _cache[key] = build_graph(db)
@@ -45,10 +49,12 @@ def graph(db: Session) -> nx.DiGraph:
 
 
 def reset_cache() -> None:
+    """Forget the cached knowledge graphs, so the next call rebuilds them (after catalog changes)."""
     _cache.clear()
 
 
 def prereq_subgraph(g: nx.DiGraph) -> nx.DiGraph:
+    """Return a graph of concepts and prerequisite edges only."""
     edges = [(u, v) for u, v, d in g.edges(data=True) if d["kind"] == "prereq_of"]
     sg = nx.DiGraph()
     sg.add_nodes_from(n for n, d in g.nodes(data=True) if d["kind"] == "concept")
@@ -63,6 +69,7 @@ def all_prereqs(g: nx.DiGraph, concept_id: str) -> set[str]:
 
 
 def concepts_for_technology(g: nx.DiGraph, tech_id: str, max_difficulty: int = 3) -> list[str]:
+    """Return a technology's concepts up to a difficulty, easiest first."""
     return sorted(
         (v.split(":", 1)[1] for _, v, d in g.out_edges(f"tech:{tech_id}", data=True)
          if d["kind"] == "contains" and g.nodes[v]["difficulty"] <= max_difficulty),
@@ -71,6 +78,7 @@ def concepts_for_technology(g: nx.DiGraph, tech_id: str, max_difficulty: int = 3
 
 
 def related_technologies(g: nx.DiGraph, tech_id: str) -> list[tuple[str, str]]:
+    """Return the technologies related to this one, with the reason for each link."""
     return [(v.split(":", 1)[1], d["reason"]) for _, v, d in g.out_edges(f"tech:{tech_id}", data=True)
             if d["kind"] == "related"]
 
@@ -87,6 +95,7 @@ def topological_order(g: nx.DiGraph, concept_ids: set[str]) -> list[str]:
 
 
 def to_json(g: nx.DiGraph) -> dict:
+    """Serialise the graph as nodes and edges for the API."""
     return {
         "nodes": [{"id": n, **d} for n, d in g.nodes(data=True)],
         "edges": [{"source": u, "target": v, **d} for u, v, d in g.edges(data=True)],

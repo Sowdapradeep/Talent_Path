@@ -23,6 +23,9 @@ def _when(dt) -> str | None:
 
 
 def profile(db: Session, viewer: User, target: User) -> dict:
+    """Return a person's profile page data (college, who invited them, consent, activity), for themselves or for someone
+    the viewer manages.
+    """
     # everyone may open their own profile; others only for the people they manage
     if not (viewer.id == target.id or accounts.can_manage(db, viewer, target)):
         raise Forbidden("You can open the profiles of the people you manage only", code="out_of_scope")

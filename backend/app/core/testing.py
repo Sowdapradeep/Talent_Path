@@ -40,6 +40,7 @@ def tester_of(db: Session, user: User) -> User | None:
 
 
 def is_test_account(db: Session, user: User) -> bool:
+    """Return True if this account is one of a tester's test personas."""
     return db.get(TesterPersona, user.id) is not None
 
 
@@ -52,6 +53,9 @@ def scope(db: Session, viewer: User, column) -> ColumnElement[bool]:
 
 
 def same_world(db: Session, viewer: User, target: User) -> bool:
+    """Return True if both users are real accounts or both belong to the same tester, so test data never mixes with real
+    data.
+    """
     a, b = db.get(TesterPersona, viewer.id), db.get(TesterPersona, target.id)
     if a is None and b is None:
         return True
@@ -116,6 +120,7 @@ def ensure(db: Session, tester: User) -> dict[str, User]:
 
 
 def view_as(db: Session, user: User, role: str) -> User:
+    """Switch a tester to one of their test personas (student, associate, mentor or manager)."""
     tester = tester_of(db, user)
     if tester is None:
         raise Forbidden("Only testers can switch views", code="capability_denied")
@@ -143,6 +148,7 @@ def decode_screenshot(data_url: str) -> tuple[str, bytes]:
 
 def report(db: Session, user: User, title: str, description: str, page: str, device: str,
            screenshot: str | None) -> "SupportQuery":  # noqa: F821
+    """File a tester's issue report as a help-desk query, with the page, device and an optional screenshot."""
     from app.core import queries
     tester = tester_of(db, user)
     if tester is None:

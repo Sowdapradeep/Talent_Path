@@ -11,6 +11,9 @@ from app.db.models import LearningGoal
 
 
 def analyze(db: Session, user_id: int, goal: LearningGoal) -> dict:
+    """Compare a learner's measured mastery with what the goal needs, in prerequisite order: returns the gaps per
+    technology and per concept with the reason for each.
+    """
     levels, required = goal_requirements(db, goal)
     g = kg.graph(db)
     m = mastery_map(db, user_id)

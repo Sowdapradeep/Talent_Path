@@ -73,6 +73,9 @@ def stage_groups(topics: list[tuple[str, int]]) -> list[tuple[list[int], list[st
 
 
 def phase_name(tech_name: str, stages: list[int]) -> str:
+    """Name a roadmap phase from its technology and the curriculum stages it covers (for example 'Python · Foundations
+    to Advanced').
+    """
     if not stages:
         return tech_name
     first, last = stage_name(min(stages)), stage_name(max(stages))
@@ -197,11 +200,15 @@ def rebalance(db: Session, user: User) -> None:
 
 
 def items(db: Session, roadmap: Roadmap) -> list[RoadmapItem]:
+    """Return a roadmap's items in order."""
     return list(db.scalars(select(RoadmapItem).where(RoadmapItem.roadmap_id == roadmap.id)
                            .order_by(RoadmapItem.position)))
 
 
 def generate(db: Session, user: User, goal: LearningGoal, today: date | None = None) -> Roadmap:
+    """Build the learner's roadmap for a goal: gap concepts in prerequisite order, laid out over days by their daily
+    hours, with checks and checkpoints.
+    """
     today = today or date.today()
     g = kg.graph(db)
     gaps = analyze(db, user.id, goal)
@@ -330,6 +337,7 @@ def _first_pending_index(rows: list[RoadmapItem]) -> int:
 
 
 def reschedule(db: Session, roadmap: Roadmap, today: date | None = None) -> None:
+    """Lay out the remaining items again from today, keeping finished items where they are."""
     today = today or date.today()
     rows = items(db, roadmap)
     current_day = max(0, (today - roadmap.start_date).days)
@@ -340,6 +348,7 @@ def reschedule(db: Session, roadmap: Roadmap, today: date | None = None) -> None
 
 def insert_remediation(db: Session, roadmap: Roadmap, concept_id: str, reason: str,
                        strategy: str = "targeted_practice") -> RoadmapItem:
+    """Insert a re-teaching item for a weak concept before the next pending item, and shift the rest down."""
     concept = catalog.get_concept(db, concept_id)
     rows = items(db, roadmap)
     at = _first_pending_index(rows)
@@ -431,6 +440,9 @@ def assessment_readiness(db: Session, user_id: int) -> dict[str, dict]:
 
 
 def require_assessment_ready(db: Session, user: User, tech_id: str) -> None:
+    """Refuse to open a technology's assessment until its roadmap topics are learned; the message says how many are
+    left.
+    """
     state = assessment_readiness(db, user.id).get(tech_id)
     if state is None:
         raise Forbidden("This assessment opens on your roadmap: choose a goal with this technology and learn its "
@@ -442,6 +454,7 @@ def require_assessment_ready(db: Session, user: User, tech_id: str) -> None:
 
 
 def complete_item(db: Session, user: User, item_id: int) -> RoadmapItem:
+    """Mark the learner's roadmap item done; a topic shared by several goals is marked done in all of them."""
     item = db.get(RoadmapItem, item_id)
     if item is None or db.get(Roadmap, item.roadmap_id).user_id != user.id:
         raise NotFound("Roadmap item not found")
@@ -480,6 +493,7 @@ def complete_kind_for_tech(db: Session, user_id: int, tech_id: str, kind: str) -
 
 
 def slip_days(roadmap: Roadmap, rows: list[RoadmapItem], today: date | None = None) -> int:
+    """Return how many days the learner is behind schedule (0 if on time or finished)."""
     today = today or date.today()
     current_day = (today - roadmap.start_date).days
     pending = [r for r in rows if r.status != "done"]
@@ -489,10 +503,12 @@ def slip_days(roadmap: Roadmap, rows: list[RoadmapItem], today: date | None = No
 
 
 def is_slipped(roadmap: Roadmap, rows: list[RoadmapItem], today: date | None = None) -> bool:
+    """Return True if the learner is further behind than the allowed tolerance."""
     return slip_days(roadmap, rows, today) > policy.SLIP_TOLERANCE_DAYS
 
 
 def to_dict(db: Session, roadmap: Roadmap) -> dict:
+    """Return a roadmap for the API: items with sections, locked items, progress and the goal name."""
     rows = items(db, roadmap)
     done = sum(r.status == "done" for r in rows)
     goal = db.get(LearningGoal, roadmap.goal_id)

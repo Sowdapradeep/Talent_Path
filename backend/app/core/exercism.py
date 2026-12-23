@@ -92,6 +92,9 @@ _lock = threading.Lock()
 
 
 def source() -> Source:
+    """Return where Exercism files are read from: a local folder when TALENTPATH_EXERCISM_DIR is set (tests), otherwise
+    GitHub.
+    """
     global _source
     if _source is None:
         folder = os.getenv("TALENTPATH_EXERCISM_DIR", "")
@@ -123,6 +126,7 @@ def _get(repo: str, path: str) -> str | None:
 # ---------- the problem index ----------
 
 def available(tech: str) -> bool:
+    """Return True if Exercism problems are used for this technology (Python, JavaScript and Java)."""
     return tech in TRACKS
 
 
@@ -141,6 +145,7 @@ def index(tech: str) -> list[dict]:
 
 
 def tier_of(exercism_difficulty: int) -> int:
+    """Map an Exercism difficulty (1-10) to our tier: 1 easy, 2 medium, 3 hard."""
     return next(t for t, (lo, hi) in TIERS.items() if lo <= exercism_difficulty <= hi) if exercism_difficulty <= 10 else 3
 
 
@@ -170,6 +175,7 @@ def all_concepts(tech: str, topics: list[str]) -> list[str]:
 
 
 def concepts_for(tech: str, topics: list[str]) -> list[str]:
+    """Return the first three concepts an Exercism problem practises, for display."""
     return all_concepts(tech, topics)[:3]
 
 
@@ -198,6 +204,7 @@ def _excluded(tests_toml: str | None) -> set[str]:
 
 
 def show(value) -> str:
+    """Format a test value as JSON text, the way it is shown to the learner."""
     return json.dumps(value, ensure_ascii=False)
 
 
@@ -654,6 +661,7 @@ def _wants_error(expected) -> bool:
 
 
 def run_tests(runner: CodeRunner, problem: dict, code: str, include_hidden: bool = True) -> RunResult:
+    """Run code against an Exercism problem's test cases (optionally without the hidden ones)."""
     return run_cases(runner, problem, code, [t for t in problem["tests"] if include_hidden or not t.get("hidden")])
 
 

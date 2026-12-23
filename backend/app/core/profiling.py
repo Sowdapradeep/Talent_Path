@@ -54,6 +54,7 @@ def certificates_for(db: Session, user_id: int) -> dict[str, dict]:
 
 
 def claims_out(db: Session, user: User) -> list[dict]:
+    """Return the user's self-claimed skill levels, with the certificate attached where the claim came from one."""
     certs = certificates_for(db, user.id)
     return [{"technology_id": r.technology_id, "level": r.claimed_level, "source": r.source,
              "certificate": certs.get(r.technology_id) if r.source == "certificate" else None}
@@ -61,6 +62,7 @@ def claims_out(db: Session, user: User) -> list[dict]:
 
 
 def claimed_levels(db: Session, user_id: int) -> dict[str, int]:
+    """Return the highest claimed level per technology for a user."""
     out: dict[str, int] = {}
     for c in db.scalars(select(SkillClaim).where(SkillClaim.user_id == user_id)):
         out[c.technology_id] = max(out.get(c.technology_id, 0), c.claimed_level)
@@ -71,6 +73,7 @@ MAX_ACTIVE_GOALS = 4
 
 
 def goal_label(db: Session, goal: LearningGoal) -> str:
+    """Return a readable name for a goal: the career role, or the technology names joined with commas."""
     role = db.get(CareerRole, goal.role_id) if goal.role_id else None
     if role:
         return role.name
@@ -85,6 +88,7 @@ def active_goals(db: Session, user_id: int) -> list[LearningGoal]:
 
 
 def same_goal(goal: LearningGoal, role_id: str | None, technology_ids: list[str]) -> bool:
+    """Return True if a goal has the same role, or (without a role) the same set of technologies."""
     if role_id or goal.role_id:
         return goal.role_id == role_id
     return sorted(goal.technology_ids or []) == sorted(technology_ids)
@@ -92,6 +96,7 @@ def same_goal(goal: LearningGoal, role_id: str | None, technology_ids: list[str]
 
 def create_goal(db: Session, user: User, entry_option: str, role_id: str | None = None,
                 technology_ids: list[str] | None = None) -> LearningGoal:
+    """Create a learning goal for the user from an entry option (role, technology or recommendation) and return it."""
     goal, _ = add_goal(db, user, entry_option, role_id, technology_ids)
     return goal
 
@@ -161,6 +166,7 @@ def goal_requirements(db: Session, goal: LearningGoal) -> tuple[dict[str, int], 
 
 
 def latest_verified(db: Session, user_id: int) -> dict[str, VerifiedSkill]:
+    """Return the most recent verification result per technology for a user."""
     out: dict[str, VerifiedSkill] = {}
     for v in db.scalars(select(VerifiedSkill).where(VerifiedSkill.user_id == user_id).order_by(VerifiedSkill.id)):
         out[v.technology_id] = v
@@ -168,10 +174,14 @@ def latest_verified(db: Session, user_id: int) -> dict[str, VerifiedSkill]:
 
 
 def verified_levels(db: Session, user_id: int) -> dict[str, int]:
+    """Return the verified level per technology, counting only verifications that were met."""
     return {t: v.level for t, v in latest_verified(db, user_id).items() if v.met}
 
 
 def skill_profile(db: Session, user: User) -> dict:
+    """Return the user's full skill profile: claimed levels, assessed concepts grouped by mastery state, and
+    verification history.
+    """
     claims = claimed_levels(db, user.id)
     mastery = mastery_map(db, user.id)
     concepts = {c.id: c for c in db.scalars(select(Concept))}

@@ -22,6 +22,9 @@ def _roadmap_progress(db: Session, user_id: int) -> float | None:
 
 
 def personal(db: Session, user: User) -> dict:
+    """Build a learner's own analytics: concept states, average mastery per technology, daily activity and verification
+    history.
+    """
     masteries = list(db.scalars(select(ConceptMastery).where(ConceptMastery.user_id == user.id)))
     concepts = {c.id: c for c in db.scalars(select(Concept))}
     states = Counter(m.state for m in masteries)
@@ -44,6 +47,9 @@ def personal(db: Session, user: User) -> dict:
 
 
 def student_summary(db: Session, s: User) -> dict:
+    """Summarise one learner for mentor and manager lists: mastery, verified skills, roadmap progress, open escalations
+    and whether they need guidance.
+    """
     masteries = list(db.scalars(select(ConceptMastery).where(ConceptMastery.user_id == s.id)))
     verified = latest_verified(db, s.id)
     open_esc = db.scalar(select(func.count(Escalation.id)).where(Escalation.student_id == s.id,
@@ -64,6 +70,9 @@ def _iso(t) -> str | None:
 
 
 def college(db: Session, viewer: User, college_id: int) -> dict:
+    """Build a college's analytics (students, departments, verified levels per technology, weak concepts, readiness),
+    within the viewer's granted scope.
+    """
     access.require_college(db, viewer, college_id)
     c = db.get(College, college_id)
     students = list(db.scalars(select(User).where(User.role == "student", User.college_id == college_id)))
@@ -98,6 +107,8 @@ def college(db: Session, viewer: User, college_id: int) -> dict:
 
 
 def compare_colleges(db: Session, manager: User) -> list[dict]:
+    """Compare every college granted to the manager side by side (students, average mastery, ready, needing guidance).
+    """
     access.require(manager, "college.compare")
     rows = []
     for cid in sorted(access.granted_college_ids(db, manager)):
@@ -109,6 +120,7 @@ def compare_colleges(db: Session, manager: User) -> list[dict]:
 
 
 def resource(db, user):
+    """Return an associate's allocation status, bench days and available-from date, from their profile or account."""
     from datetime import date
     from app.db.models import Passport
     profile = db.get(Passport, user.id)
@@ -119,6 +131,9 @@ def resource(db, user):
 
 
 def workforce(db: Session, manager: User) -> dict:
+    """Build the manager's workforce view: verified supply per technology and level against the demand of the manager's
+    own projects.
+    """
     access.require(manager, "workforce.analytics")
     associates = list(db.scalars(access.associates(db, manager)))
     techs = {t.id: t.name for t in db.scalars(select(Technology))}
@@ -146,6 +161,7 @@ def workforce(db: Session, manager: User) -> dict:
 
 
 def associate_summaries(db: Session, manager: User) -> list[dict]:
+    """Summarise every associate the manager monitors, with employee details and allocation status."""
     access.require(manager, "associates.monitor")
     out = []
     for a in db.scalars(access.associates(db, manager).order_by(User.name)):

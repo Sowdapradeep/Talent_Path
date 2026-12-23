@@ -39,16 +39,19 @@ def _new_token() -> tuple[str, str]:
 
 
 def invite_link(raw: str) -> str:
+    """Build the public invite URL for a raw (unhashed) invite token."""
     return f"{settings.public_url}/invite/{raw}"
 
 
 def reset_link(raw: str) -> str:
+    """Build the public password-reset URL for a raw (unhashed) reset token."""
     return f"{settings.public_url}/reset/{raw}"
 
 
 # ---------- account status ----------
 
 def is_disabled(db: Session, user_id: int) -> bool:
+    """Return True if the account's access has been removed."""
     return db.get(AccountStatus, user_id) is not None
 
 
@@ -94,6 +97,7 @@ def invite_scope(db: Session, viewer: User) -> dict:
 
 
 def set_disabled(db: Session, viewer: User, target: User, disabled: bool) -> None:
+    """Remove or give back a person's access, if the viewer is allowed to manage them."""
     _require_manage(db, viewer, target)
     row = db.get(AccountStatus, target.id)
     if disabled and row is None:
@@ -130,6 +134,7 @@ def add_college(db: Session, user: User, name: str, city: str = "") -> College:
 
 
 def set_manager_colleges(db: Session, admin: User, manager: User, college_ids: list[int]) -> list[int]:
+    """Replace a manager's college grants with the given colleges (administrators only); returns the granted ids."""
     _require_admin(admin)
     if manager.role != "manager":
         raise Invalid("Colleges can only be granted to a manager")
@@ -160,6 +165,10 @@ def _invite_state(inv: Invite) -> str:
 
 def create_invite(db: Session, inviter: User, email: str, role: str, college_id: int | None = None,
                   manager_college_ids: list[int] | None = None) -> tuple[Invite, str]:
+    """Create a one-time invite for an email and role, enforcing who may invite whom (admin: any role; manager:
+    associates and mentors of granted colleges; mentor: own students). Returns the invite and its raw token, which is
+    shown or emailed once and stored only as a hash.
+    """
     email = email.strip().lower()
     if inviter.role == "admin":
         if role not in ADMIN_INVITES:
@@ -272,6 +281,8 @@ def _open_invite(db: Session, raw: str) -> Invite:
 
 
 def invite_details(db: Session, raw: str) -> dict:
+    """Return what the invite page shows for a raw token: email, role, college, expiry and the privacy notice version.
+    """
     inv = _open_invite(db, raw)
     college = db.get(College, inv.college_id) if inv.college_id else None
     return {"email": inv.email, "role": inv.role, "college": college.name if college else None,
@@ -280,6 +291,9 @@ def invite_details(db: Session, raw: str) -> dict:
 
 def accept_invite(db: Session, raw: str, name: str, password: str, consent: bool, department: str | None = None,
                   year_of_study: int | None = None, employee_id: str | None = None) -> User:
+    """Accept an invite: check consent, create the account (or restore a removed account re-invited by an
+    administrator), record the privacy consent and return the user.
+    """
     if not consent:
         raise Invalid("Please read and accept the privacy notice to continue", code="consent_required")
     inv = _open_invite(db, raw)
@@ -391,6 +405,9 @@ def change_role(db: Session, admin: User, target: User, role: str, college_id: i
 
 
 def invites_for(db: Session, viewer: User) -> list[Invite]:
+    """Return the invites this person may see: all for administrators, their own for managers and mentors (newest first,
+    at most 500).
+    """
     if viewer.role == "admin":
         q = select(Invite)
     elif viewer.role in ("mentor", "manager"):
@@ -401,12 +418,14 @@ def invites_for(db: Session, viewer: User) -> list[Invite]:
 
 
 def invite_out(inv: Invite) -> dict:
+    """Serialise an invite for the API, including its state (open, accepted, expired or revoked)."""
     return {"id": inv.id, "email": inv.email, "role": inv.role, "college_id": inv.college_id,
             "manager_college_ids": inv.manager_college_ids or [], "state": _invite_state(inv),
             "created_at": inv.created_at.isoformat(), "expires_at": inv.expires_at.isoformat()}
 
 
 def revoke_invite(db: Session, viewer: User, invite_id: int) -> Invite:
+    """Revoke an open invite created by the viewer (administrators may revoke any)."""
     inv = db.get(Invite, invite_id)
     if inv is None or not (viewer.role == "admin" or inv.invited_by == viewer.id):
         raise NotFound("Invite not found")
@@ -419,6 +438,9 @@ def revoke_invite(db: Session, viewer: User, invite_id: int) -> Invite:
 # ---------- people ----------
 
 def people_for(db: Session, viewer: User) -> list[User]:
+    """Return the accounts this person manages: everyone for administrators, associates and mentors of granted colleges
+    for managers, their college's students for mentors.
+    """
     from app.core import testing
     if viewer.role == "admin":
         q = select(User)
@@ -433,6 +455,7 @@ def people_for(db: Session, viewer: User) -> list[User]:
 
 
 def person_out(db: Session, u: User) -> dict:
+    """Serialise a person for the People list: role, college, manager grants, access state and last sign-in."""
     grants = sorted(db.scalars(select(ManagerCollegeGrant.college_id).where(ManagerCollegeGrant.manager_id == u.id))) \
         if u.role == "manager" else []
     return {"id": u.id, "name": u.name, "email": u.email, "role": u.role, "college_id": u.college_id,
@@ -447,6 +470,7 @@ def _iso(t) -> str | None:
 # ---------- password reset ----------
 
 def create_reset(db: Session, user: User) -> str:
+    """Create a one-time password-reset token for the user, invalidating earlier unused links; returns the raw token."""
     for old in db.scalars(select(PasswordReset).where(PasswordReset.user_id == user.id,
                                                       PasswordReset.used_at.is_(None))):
         old.used_at = utcnow()  # only the newest link works
@@ -471,6 +495,9 @@ def _not_email(password: str, email: str) -> None:
 
 
 def reset_password(db: Session, raw: str, password: str) -> User:
+    """Set a new password from a valid, unused, unexpired reset token and mark the token used. Existing sessions end
+    because the token fingerprint changes.
+    """
     row = db.scalar(select(PasswordReset).where(PasswordReset.token_hash == _hash(raw)))
     if row is None or row.used_at is not None or row.expires_at < utcnow():
         raise NotFound("This reset link is not valid. It may have expired or been used already.",

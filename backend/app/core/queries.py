@@ -30,6 +30,7 @@ def _owner(db: Session, user: User) -> User:
 
 
 def create(db: Session, user: User, subject: str, body: str, category: str = "other") -> SupportQuery:
+    """Raise a new help-desk query with its first message; administrators answer queries and cannot raise them."""
     user = _owner(db, user)
     if user.role == "admin":
         raise Forbidden("Administrators answer queries; they do not raise them", code="capability_denied")
@@ -44,6 +45,7 @@ def create(db: Session, user: User, subject: str, body: str, category: str = "ot
 
 
 def get(db: Session, viewer: User, query_id: int) -> SupportQuery:
+    """Return a query the viewer may see: their own, or any query for an administrator."""
     viewer = _owner(db, viewer)
     q = db.get(SupportQuery, query_id)
     if q is None or not (viewer.role == "admin" or q.user_id == viewer.id):
@@ -52,6 +54,7 @@ def get(db: Session, viewer: User, query_id: int) -> SupportQuery:
 
 
 def list_for(db: Session, viewer: User, status: str | None = None) -> list[SupportQuery]:
+    """List queries newest first: all for an administrator, otherwise the viewer's own; optionally by status."""
     viewer = _owner(db, viewer)
     stmt = select(SupportQuery)
     if viewer.role != "admin":
@@ -64,6 +67,7 @@ def list_for(db: Session, viewer: User, status: str | None = None) -> list[Suppo
 
 
 def reply(db: Session, viewer: User, query_id: int, body: str) -> SupportQuery:
+    """Add a message to a query; an administrator's reply marks it answered, the owner's reply reopens it."""
     q = get(db, viewer, query_id)
     viewer = _owner(db, viewer)
     db.add(SupportMessage(query_id=q.id, author_id=viewer.id, body=_clean(body, 5000, "Message")))
@@ -74,6 +78,7 @@ def reply(db: Session, viewer: User, query_id: int, body: str) -> SupportQuery:
 
 
 def set_status(db: Session, viewer: User, query_id: int, status: str) -> SupportQuery:
+    """Change a query's status; a non-administrator may only mark their own query resolved."""
     q = get(db, viewer, query_id)
     viewer = _owner(db, viewer)
     if status not in STATUSES:
@@ -87,6 +92,7 @@ def set_status(db: Session, viewer: User, query_id: int, status: str) -> Support
 
 
 def summary(db: Session, q: SupportQuery) -> dict:
+    """Return a query's summary for lists: subject, status, dates, message count and who raised it."""
     u = db.get(User, q.user_id)
     count = db.scalar(select(func.count(SupportMessage.id)).where(SupportMessage.query_id == q.id)) or 0
     return {"id": q.id, "subject": q.subject, "category": q.category, "status": q.status,
@@ -95,6 +101,7 @@ def summary(db: Session, q: SupportQuery) -> dict:
 
 
 def detail(db: Session, q: SupportQuery) -> dict:
+    """Return a query with its full message thread and screenshot ids."""
     msgs = db.scalars(select(SupportMessage).where(SupportMessage.query_id == q.id).order_by(SupportMessage.id))
     out = []
     for m in msgs:
@@ -107,6 +114,7 @@ def detail(db: Session, q: SupportQuery) -> dict:
 
 
 def attachment(db: Session, viewer: User, query_id: int, attachment_id: int) -> SupportAttachment:
+    """Return a screenshot attached to a query the viewer may see."""
     q = get(db, viewer, query_id)
     a = db.get(SupportAttachment, attachment_id)
     if a is None or a.query_id != q.id:
@@ -115,6 +123,7 @@ def attachment(db: Session, viewer: User, query_id: int, attachment_id: int) -> 
 
 
 def admin_ids(db: Session) -> list[int]:
+    """Return the ids of all active (not disabled) administrators."""
     from app.core.accounts import is_disabled
     return [u.id for u in db.scalars(select(User).where(User.role == "admin")) if not is_disabled(db, u.id)]
 
@@ -133,5 +142,6 @@ def notify(rt, db: Session, q, author: User, new: bool) -> None:
 
 
 def admin_emails(db: Session) -> list[str]:
+    """Return the email addresses of all active (not disabled) administrators."""
     from app.core.accounts import is_disabled
     return [u.email for u in db.scalars(select(User).where(User.role == "admin")) if not is_disabled(db, u.id)]

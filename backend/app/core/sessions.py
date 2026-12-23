@@ -14,15 +14,18 @@ from app.db.models import Passport, ProfileEvent, utcnow
 
 
 def audit(db, user, action, actor=None):
+    """Record a profile event (for example a password change) with who did it."""
     db.add(ProfileEvent(user_id=user.id, actor_id=(actor or user).id, action=action))
 
 
 def revoke(db, user):
+    """End all of a user's active sessions now."""
     db.execute(update(ProfileEvent).where(ProfileEvent.user_id == user.id,
                                         ProfileEvent.expires > utcnow()).values(expires=utcnow()))
 
 
 def issue(db, user):
+    """Start a new session for the user and return its sign-in token."""
     sid = secrets.token_hex(24)
     db.add(ProfileEvent(user_id=user.id, actor_id=user.id, action="Signed in", session_id=sid,
                         expires=utcnow() + timedelta(minutes=settings.jwt_minutes)))
@@ -30,10 +33,12 @@ def issue(db, user):
 
 
 def recovery_digest(code):
+    """Return the SHA-256 hash of a recovery code; only the hash is stored."""
     return hashlib.sha256(code.upper().encode("ascii")).hexdigest()
 
 
 def check_factor(db, user, code, limiter):
+    """If the user has two-step sign-in, check the authenticator or recovery code, with a limit on attempts."""
     row = db.get(Passport, user.id)
     if row and row.secret:
         key = f"factor:{user.id}"

@@ -20,6 +20,7 @@ from app.db.models import (AssessmentSession, CareerRole, Concept, ConceptMaster
 
 
 def practice_problems(concept_id: str) -> list[dict]:
+    """Return the practice problems for a concept, without their hidden tests."""
     return [catalog.public_problem(p) for p in catalog.problems()
             if p["pool"] == "practice" and concept_id in p["concepts"]]
 
@@ -188,6 +189,7 @@ def _problem_for_learning(problem_id: str) -> dict:
 
 
 def last_submission(db: Session, user_id: int, problem_id: str | None) -> Submission | None:
+    """Return the learner's latest practice submission for a problem, or None."""
     if not problem_id:
         return None
     return db.scalar(select(Submission).where(Submission.user_id == user_id, Submission.problem_id == problem_id,
@@ -195,6 +197,7 @@ def last_submission(db: Session, user_id: int, problem_id: str | None) -> Submis
 
 
 def hint_level(db: Session, user_id: int, problem_id: str) -> int:
+    """Return how many hints the learner has already asked for on this problem."""
     rows = db.scalars(select(Evidence).where(Evidence.user_id == user_id, Evidence.source == "hint"))
     return sum(1 for e in rows if e.detail.get("problem_id") == problem_id)
 
@@ -276,6 +279,9 @@ def resources(db: Session, concept: Concept) -> dict:
 
 def build_context(db: Session, user: User, concept_id: str, problem_id: str | None = None,
                   query: str = "") -> dict:
+    """Collect what E.D.I.T.H. needs to answer: the concept, the latest code and result, mastery, recent messages and
+    matching lesson text.
+    """
     concept = catalog.get_concept(db, concept_id)
     sub = last_submission(db, user.id, problem_id)
     m = db.get(ConceptMastery, (user.id, concept_id))
@@ -318,6 +324,7 @@ def build_context(db: Session, user: User, concept_id: str, problem_id: str | No
 
 
 def run_practice(db: Session, user: User, problem_id: str, code: str, runner: CodeRunner) -> dict:
+    """Run the learner's practice code, record the result as evidence and return it (learning mode only)."""
     access.require_learning_mode(db, user)
     p = _problem_for_learning(problem_id)
     result = run_tests(runner, p, code, include_hidden=True)
@@ -361,6 +368,7 @@ def run_scratch(db: Session, user: User, concept_id: str, code: str, stdin: str,
 
 
 def request_hint(db: Session, user: User, concept_id: str, problem_id: str, llm: LLMProvider) -> dict:
+    """Give the next hint for a problem (each hint goes one level deeper, up to 3) and record that a hint was used."""
     access.require_learning_mode(db, user)
     _problem_for_learning(problem_id)
     level = hint_level(db, user.id, problem_id) + 1
@@ -376,6 +384,7 @@ def request_hint(db: Session, user: User, concept_id: str, problem_id: str, llm:
 
 def ask_tutor(db: Session, user: User, concept_id: str, problem_id: str | None, message: str,
               llm: LLMProvider) -> dict:
+    """Answer a learner's question with E.D.I.T.H. using the studio context, and save the conversation."""
     access.require_learning_mode(db, user)
     if not message.strip():
         raise Invalid("Message is empty")
@@ -392,6 +401,9 @@ def ask_tutor(db: Session, user: User, concept_id: str, problem_id: str | None, 
 
 
 def answer_quiz(db: Session, user: User, item_id: str, choice: int) -> dict:
+    """Score a quiz answer, record it as evidence and return whether it was right, the explanation and the updated
+    mastery.
+    """
     item = assessment.get_item(db, item_id)
     if item["type"] == "coding":  # a coding task has no option to choose; it is answered with code elsewhere
         raise Invalid("This question is answered with code, not an option")

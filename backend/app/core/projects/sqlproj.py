@@ -220,6 +220,9 @@ def _case(name: str, setup: list[str], hidden: bool, *, query: str | None = None
 
 
 def tests(tier: int, d: SqlDomain) -> list[dict]:
+    """Return the test cases for the SQL project at this tier: each query on the sample data, on other data and on edge
+    cases.
+    """
     schema = _schema(d, tier)
     qs = _queries(d, tier)
     main = _setup(d, tier, d.people, d.rows)
@@ -261,6 +264,7 @@ def _table(headers: list[str], rows) -> str:
 
 
 def statement(tier: int, d: SqlDomain, tech: str) -> tuple[str, str]:
+    """Write the problem statement (title, text) for the SQL project at this tier."""
     qs = _queries(d, tier)
     listing = "\n".join(f"- `{name}`: {what}" for name, (what, _) in qs.items())
     dialect = {"postgresql": " Write standard SQL: the tests run on SQLite, so PostgreSQL-only types and functions are not available.",
@@ -321,6 +325,7 @@ def _same(a, b) -> bool:
 
 
 def run_sql(runner, problem: dict, files: dict[str, str], tests_: list[dict]):
+    """Run the learner's schema and queries on SQLite for each test and compare the rows returned."""
     program = PY_SQL.replace("__FILES__", repr(json.dumps(files)))
     cases = [{k: t[k] for k in ("setup", "query", "sql", "try") if k in t} for t in tests_]
     reports, printed, crash = execute(runner, "python", program, cases)
@@ -352,6 +357,7 @@ def run_sql(runner, problem: dict, files: dict[str, str], tests_: list[dict]):
 
 
 def build(tier: int, domain: str, language: str, tech: str) -> dict:
+    """Build the SQL project for a tier and domain."""
     d = DOMAINS[domain]
     title, body = statement(tier, d, tech)
     return {"title": title, "statement": body, "language": "sql", "run_language": "python",

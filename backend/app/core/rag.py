@@ -98,6 +98,9 @@ _embedder: Embedder | None = None
 
 
 def get_embedder() -> Embedder:
+    """Return the text embedder used for tutor search: an HTTP service if configured, otherwise a local hashing
+    embedder.
+    """
     global _embedder
     if _embedder is None:
         _embedder = HttpEmbedder(settings.embeddings_url) if settings.embeddings_url else HashingEmbedder()
@@ -105,6 +108,7 @@ def get_embedder() -> Embedder:
 
 
 def set_embedder(embedder: Embedder | None) -> None:
+    """Replace the embedder (used by tests)."""
     global _embedder
     _embedder = embedder
 

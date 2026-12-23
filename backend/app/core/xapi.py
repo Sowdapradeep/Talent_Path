@@ -27,6 +27,7 @@ VERB_IRIS = {
 def record(db: Session, *, user_id: int, verb: str, source: str, concept_id: str | None = None,
            technology_id: str | None = None, score: float | None = None, mode: str = "learning",
            detail: dict | None = None) -> Evidence:
+    """Save one piece of learning evidence (an xAPI-style statement) with its score clamped to 0-1."""
     if score is not None:
         score = max(0.0, min(1.0, float(score)))
     ev = Evidence(user_id=user_id, verb=verb, source=source, concept_id=concept_id,
@@ -37,10 +38,14 @@ def record(db: Session, *, user_id: int, verb: str, source: str, concept_id: str
 
 
 def statement_id(ev: Evidence) -> str:
+    """Return a stable statement id for a piece of evidence, so it is never sent twice."""
     return str(uuid.uuid5(STATEMENT_NS, f"evidence:{ev.id}"))
 
 
 def to_statement(ev: Evidence, user: User) -> dict:
+    """Convert evidence to an xAPI statement for the Learning Record Store; the actor is a pseudonymous id, never a name
+    or email.
+    """
     # The actor is a pseudonymous account (platform user id), never the email address or name,
     # so the external LRS holds no direct personal identifiers.
     stmt: dict = {

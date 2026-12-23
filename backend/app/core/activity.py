@@ -35,6 +35,7 @@ def _row(db: Session, user_id: int) -> UserActivity:
 
 
 def record_login(db: Session, user: User) -> None:
+    """Record a sign-in: sets the last sign-in and last visit to now."""
     now = utcnow()
     row = _row(db, user.id)
     row.last_login_at = now
@@ -54,6 +55,7 @@ def touch(db: Session, user: User) -> None:
 
 
 def times(db: Session, user_id: int) -> tuple:
+    """Return (last sign-in, last visit) for a user, or (None, None) if never recorded."""
     row = db.get(UserActivity, user_id)
     return (row.last_login_at, row.last_seen_at) if row else (None, None)
 
@@ -117,6 +119,7 @@ def decode_avatar(data_url: str) -> tuple[str, bytes]:
 
 
 def set_avatar(db: Session, user: User, data_url: str) -> str:
+    """Store the user's profile picture from a checked data URL and return the URL to show it."""
     content_type, raw = decode_avatar(data_url)
     row = db.get(UserAvatar, user.id)
     if row is None:
@@ -129,6 +132,7 @@ def set_avatar(db: Session, user: User, data_url: str) -> str:
 
 
 def remove_avatar(db: Session, user: User) -> None:
+    """Delete the user's profile picture, if any."""
     row = db.get(UserAvatar, user.id)
     if row is not None:
         db.delete(row)

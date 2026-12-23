@@ -158,4 +158,5 @@ def execute(runner: CodeRunner, language: str, program: str, cases: list[dict]) 
 
 
 def missing(crash: str) -> str:
+    """Return the message for a test that got no result: the last line of the crash output, or a default."""
     return (crash.strip().splitlines()[-1] if crash.strip() else "") or "The program stopped before this test"

@@ -85,6 +85,7 @@ def _item(row: BankQuestion) -> dict:
 
 
 def get(db: Session, qid: str) -> dict:
+    """Return a stored bank question by its id, or raise NotFound."""
     try:
         row = db.get(BankQuestion, int(qid[len(PREFIX):]))
     except ValueError:

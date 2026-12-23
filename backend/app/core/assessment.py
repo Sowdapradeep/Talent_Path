@@ -166,11 +166,17 @@ CODE_PREFIX = "code."
 
 
 def diagnostic_problems(tech_id: str) -> list[dict]:
+    """Return the catalog coding problems used in the diagnostic for a technology (only ones that pass the
+    question-format check).
+    """
     return [p for p in catalog.problems() if p["tech"] == tech_id and p["pool"] == "diagnostic"
             and question_format.passes(p)]
 
 
 def coding_item(problem: dict) -> dict:
+    """Turn a catalog problem into a diagnostic coding item (visible examples, format, constraints, number of hidden
+    tests).
+    """
     return {"id": CODE_PREFIX + problem["id"], "concept": problem["concepts"][0], "type": "coding",
             "difficulty": problem["difficulty"], "prompt": problem["statement"], "options": [],
             "title": problem["title"], "language": problem["language"], "starter": problem["starter"],
@@ -183,6 +189,9 @@ def coding_item(problem: dict) -> dict:
 
 
 def get_item(db: Session, qid: str) -> dict:
+    """Load a diagnostic item by id: a coding problem, a question-bank question, a generated question or an authored
+    question.
+    """
     if qid.startswith(CODE_PREFIX):
         p = catalog.problem(qid[len(CODE_PREFIX):])
         if p["pool"] != "diagnostic":
@@ -210,6 +219,7 @@ def get_item(db: Session, qid: str) -> dict:
 
 
 def public_item(q: dict) -> dict:
+    """Return the parts of an item that may be sent to the learner; answers and hidden tests stay on the server."""
     out = {k: q[k] for k in ("id", "concept", "type", "difficulty", "prompt", "options")} | {
         "generated": bool(q.get("generated"))}
     if q["type"] == "coding":  # hidden tests stay on the server (only their number is shown)
@@ -225,6 +235,9 @@ CLAIM_NAMES = {0: "New to it", 1: "Beginner", 2: "Intermediate", 3: "Advanced"}
 # ---------- diagnostic ----------
 
 def start_diagnostic(db: Session, user: User, goal: LearningGoal) -> AssessmentSession:
+    """Start the adaptive diagnostic for a goal: one queue per technology, ordered by concept difficulty and starting at
+    the learner's self-rated level.
+    """
     levels, concepts = goal_requirements(db, goal)
     claims = claimed_levels(db, user.id)
     g = kg.graph(db)
@@ -303,6 +316,9 @@ def _has_direct_evidence(st: dict, concept: str) -> bool:
 
 
 def current_item(db: Session, s: AssessmentSession) -> dict | None:
+    """Return the item the learner should answer now, with technology, concept, current level and claimed level, or None
+    when done.
+    """
     p = s.state.get("pending")
     if not p:
         return None
@@ -396,12 +412,16 @@ def answer_diagnostic(db: Session, user: User, s: AssessmentSession, item_id: st
 
 
 def progress(s: AssessmentSession) -> dict:
+    """Return how many diagnostic items are answered out of the maximum for this session."""
     q = s.state["queue"]
     total = sum(min(policy.DIAGNOSTIC_MAX_ITEMS_PER_TECH, len(v["concepts"])) for v in q.values())
     return {"answered": len(s.state["answers"]), "max_items": total}
 
 
 def diagnostic_summary(db: Session, s: AssessmentSession) -> dict:
+    """Summarise a finished diagnostic: score and the goal's concepts grouped as mastered, partial, not understood or
+    not assessed.
+    """
     answers = s.state["answers"]
     m = mastery.mastery_map(db, s.user_id)
     _, concepts = goal_requirements(db, db.get(LearningGoal, s.goal_id))
@@ -418,6 +438,9 @@ def diagnostic_summary(db: Session, s: AssessmentSession) -> dict:
 # ---------- code quality ----------
 
 def quality_checks(language: str, code: str) -> dict:
+    """Run simple code-quality checks (parses, uses functions, no bare except, sensible names and line lengths) and
+    return a score with the individual checks.
+    """
     checks: dict[str, bool] = {}
     lines = code.splitlines()
     checks["reasonable_line_length"] = all(len(line) <= 120 for line in lines)
@@ -456,6 +479,7 @@ def session_problem(s: AssessmentSession, problem_id: str) -> dict:
 
 
 def problem_for_submission(db: Session, sub: Submission) -> dict:
+    """Return the problem a submission answered: the one kept with its assessment session, or the catalog problem."""
     s = db.get(AssessmentSession, sub.session_id) if sub.session_id else None
     return session_problem(s, sub.problem_id) if s is not None else catalog.problem(sub.problem_id)
 
@@ -530,6 +554,9 @@ def start_independent(db: Session, user: User, tech_id: str, runner: CodeRunner 
 
 def submit_independent(db: Session, user: User, s: AssessmentSession, problem_id: str, code: str,
                        runner: CodeRunner) -> dict:
+    """Grade a solution in an open independent assessment against all tests (hidden ones too), score its quality and
+    store the submission.
+    """
     if s.user_id != user.id:
         raise Forbidden("Not your assessment")
     if s.kind != "independent" or s.status != "open":
@@ -615,6 +642,9 @@ def help_independent(db: Session, user: User, s: AssessmentSession, problem_id: 
 
 
 def finish_independent(db: Session, user: User, s: AssessmentSession, llm=None) -> dict:
+    """Finish the learner's independent assessment: requires at least one submission, records the result and prepares
+    the viva for the best solution.
+    """
     if s.user_id != user.id:
         raise Forbidden("Not your assessment")
     lock_row(db, s)  # a submission still being saved finishes first
@@ -699,6 +729,9 @@ def _end_for_leaving(db: Session, s: AssessmentSession) -> None:
 
 
 def integrity_summary(s: AssessmentSession) -> dict:
+    """Summarise proctoring events for an assessment: counts per kind, times the learner left, whether it is flagged or
+    was ended.
+    """
     log = s.state.get("integrity", [])
     counts: dict[str, int] = {}
     for e in log:

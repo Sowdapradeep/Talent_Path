@@ -34,16 +34,21 @@ CAPABILITIES: dict[str, set[str]] = {
 
 
 def can(user: User, capability: str) -> bool:
+    """Return True if the user's role has the given capability in the role capability matrix."""
     return capability in CAPABILITIES.get(user.role, set())
 
 
 def require(user: User, capability: str) -> None:
+    """Raise Forbidden unless the user's role has the given capability."""
     if not can(user, capability):
         raise Forbidden("You don't have access to this. If you think you should, ask your mentor or administrator.",
                         code="capability_denied")
 
 
 def granted_college_ids(db: Session, user: User) -> set[int]:
+    """Return the colleges whose students this user may see: a mentor's own college, a manager's granted colleges,
+    otherwise none.
+    """
     if user.role == "mentor":
         return {user.college_id} if user.college_id else set()
     if user.role == "manager":
@@ -52,12 +57,14 @@ def granted_college_ids(db: Session, user: User) -> set[int]:
 
 
 def require_college(db: Session, user: User, college_id: int) -> None:
+    """Raise Forbidden unless the user may run college analytics and the college is in their granted scope."""
     require(user, "college.analytics")
     if college_id not in granted_college_ids(db, user):
         raise Forbidden("College is outside your authorized scope", code="college_out_of_scope")
 
 
 def visible_students(db: Session, viewer: User) -> Select:
+    """Return a query of the students this mentor or manager may monitor (students of their granted colleges)."""
     require(viewer, "college.monitor")
     colleges = granted_college_ids(db, viewer)
     return select(User).where(User.role == "student", User.college_id.in_(colleges or {-1}))
@@ -70,6 +77,9 @@ def associates(db: Session, viewer: User) -> Select:
 
 
 def can_view_user(db: Session, viewer: User, target: User) -> bool:
+    """Return True if the viewer may open the target's profile: themselves, a student of a granted college, or any
+    associate for a manager; test accounts and real people never see each other.
+    """
     if viewer.id == target.id:
         return True
     from app.core import testing
@@ -83,11 +93,13 @@ def can_view_user(db: Session, viewer: User, target: User) -> bool:
 
 
 def require_view_user(db: Session, viewer: User, target: User) -> None:
+    """Raise Forbidden unless the viewer may view the target user (see can_view_user)."""
     if not can_view_user(db, viewer, target):
         raise Forbidden("You are not allowed to view this user", code="user_out_of_scope")
 
 
 def open_assessment(db: Session, user_id: int) -> AssessmentSession | None:
+    """Return the user's open independent assessment, if any. While one is open the tutor and hints are locked."""
     return db.scalar(select(AssessmentSession).where(AssessmentSession.user_id == user_id,
                                                      AssessmentSession.kind == "independent",
                                                      AssessmentSession.status == "open"))

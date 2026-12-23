@@ -52,6 +52,9 @@ def _since_last_intervention(db: Session, user_id: int, concept_id: str) -> list
 
 
 def detect(db: Session, user_id: int, concept_id: str) -> Weakness | None:
+    """Look at evidence since the last intervention and return a weakness if the learner fails runs in a row, gives
+    wrong answers, relies on hints, or keeps asking while still failing; otherwise None.
+    """
     ev = _since_last_intervention(db, user_id, concept_id)
     if not ev:
         return None

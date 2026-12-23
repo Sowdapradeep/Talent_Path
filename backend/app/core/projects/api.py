@@ -15,6 +15,7 @@ from app.core.projects.harness import JS_API, PY_API, execute, joined, missing
 
 def step(method: str, path: str, body=None, *, query=None, token: str | None = None, now: int | None = None,
          save: dict | None = None, status: int, expect_body=None, absent=(), length: int | None = None) -> dict:
+    """Describe one HTTP request in an API test and the response it must get (status, body, saved values)."""
     req: dict = {"method": method, "path": path}
     if body is not None:
         req["body"] = body
@@ -63,6 +64,7 @@ def _describe_expect(e: dict) -> str:
 
 
 def case(name: str, steps: list[dict], hidden: bool = False) -> dict:
+    """Make an API test case from its steps, with the readable input and expected output shown to the learner."""
     return {"name": name, "steps": steps, "hidden": hidden,
             "input": f"{name}\n" + "\n".join(_describe_req(s) for s in steps),
             "output": "\n".join(_describe_expect(s["expect"]) for s in steps)}
@@ -97,6 +99,7 @@ def check_steps(test: dict, report: dict) -> tuple[bool, str | None, str | None]
 
 
 def run_api(runner, problem: dict, files: dict[str, str], tests: list[dict]):
+    """Run the learner's API code against the test cases and return (results, printed output, crash text)."""
     language = problem["run_language"]
     order = [f["name"] for f in problem["files"]]
     program = joined(language, files, order) + (PY_API if language == "python" else JS_API)
@@ -117,6 +120,7 @@ def _err(field: str | None = None) -> dict:
 
 
 def api_tests(tier: int, d: Domain) -> list[dict]:
+    """Return the test cases for the REST API project at this tier and domain."""
     E, base = d.entities, f"/{d.entities}"
     seed = [d.item(i, id=i + 1) for i in range(3)]
     if tier == 1:
@@ -253,6 +257,7 @@ AUTH_RULES = {
 PW, NEW_PW = "longsecret123", "newpass456789"
 
 def auth_tests(tier: int, d: Domain) -> list[dict]:
+    """Return the test cases for the sign-up and sign-in project at this tier and domain."""
     v = AUTH_RULES[d.key]
     reg = lambda u, p=PW: step("POST", "/register", {"username": u, "password": p}, status=201)  # noqa: E731
     login = lambda u, p=PW, now=None: step("POST", "/login", {"username": u, "password": p}, now=now,  # noqa: E731
@@ -430,6 +435,7 @@ def _rules(d: Domain) -> str:
 
 
 def api_statement(tier: int, d: Domain, language: str, tech: str) -> tuple[str, str, str]:
+    """Write the problem statement (title, text, rules) for the REST API project at this tier."""
     create = "create_app()" if language == "python" else "createApp()"
     proto = PROTOCOL.format(create=create, entities=d.entities, f1=d.f1)
     intro = NO_FRAMEWORK.format(framework=_framework(tech))
@@ -488,6 +494,7 @@ A broken rule is `400` with `{{"error": "...", "field": "<the field>"}}`; when b
 
 
 def auth_statement(tier: int, d: Domain, language: str, tech: str) -> tuple[str, str, str]:
+    """Write the problem statement (title, text, rules) for the sign-up and sign-in project at this tier."""
     proto = PROTOCOL.format(create="create_app()", entities="me", f1="username")
     intro = NO_FRAMEWORK.format(framework=_framework(tech))
     v = AUTH_RULES[d.key] if tier < 3 else AUTH_RULES["books"]

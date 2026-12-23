@@ -80,6 +80,7 @@ _STOP = {"which", "their", "there", "these", "those", "about", "using", "first",
 # ---------- facts about the code ----------
 
 def numbered(code: str) -> str:
+    """Return the code with line numbers, for the AI prompt and line-specific questions."""
     return "\n".join(f"{i:>3}  {line}" for i, line in enumerate(code.splitlines(), 1))
 
 
@@ -123,6 +124,9 @@ _FLIP = {"<=": "<", ">=": ">", "<": "<=", ">": ">=", "==": "!=", "!=": "=="}
 
 
 def comparison(code: str) -> tuple[int, str, str] | None:
+    """Find the first comparison operator in the code and return (line, operator, its opposite), for 'what if this
+    changes' questions.
+    """
     for i, line in enumerate(code.splitlines(), 1):
         if line.strip().startswith(("#", "//")):
             continue
@@ -133,6 +137,7 @@ def comparison(code: str) -> tuple[int, str, str] | None:
 
 
 def keywords(text: str, n: int = 3) -> list[str]:
+    """Return the most frequent meaningful words in a text, used as rubric key ideas."""
     words = [w for w in re.findall(r"[a-z]{5,}", (text or "").lower()) if w not in _STOP]
     seen: list[str] = []
     for w in sorted(words, key=lambda w: -words.count(w)):
@@ -150,6 +155,7 @@ def spoken(text: str) -> str:
 
 def item(round_: str, focus: str, question: str, rubric: list | None, probe=None, deeper=None, *, concept_id=None,
          line=None, source="template", expected=None, trace_input=None) -> dict:
+    """Make one planned viva question with its round, focus, rubric and optional follow-ups."""
     return {"round": round_, "focus": focus, "question": question, "rubric": rubric or [],
             "probe": list(probe) if probe else None, "deeper": list(deeper) if deeper else None,
             "concept_id": concept_id, "line": line, "source": source, "expected": expected,
@@ -296,6 +302,9 @@ def _line_no(where: str) -> int | None:
 # ---------- model questions, validated ----------
 
 def model_prompt(*, statement: str, language: str, code: str, features: dict, runs: list[dict], previous: list[str]) -> str:
+    """Write the prompt that asks the AI for viva questions on this code, including real runs and questions asked
+    before.
+    """
     run_text = "\n".join(f"  {k}. input: \"{spoken(r['input'])}\"  printed: {spoken(r['output'])}" for k, r in enumerate(runs[:2], 1))
     return PROMPT.format(statement=statement, language=language, numbered=numbered(code), features=json.dumps(features),
                          runs=run_text or "  (none)", previous="\n".join(f"- {q}" for q in previous[-30:]) or "(none)")
@@ -396,6 +405,7 @@ def evaluate_trace(answer: str, expected: str) -> dict:
 
 
 def round_scores(plan: list[dict], focus_scores: dict[int, float]) -> list[dict]:
+    """Return the score of each viva round from the per-question scores, with the round's weight."""
     out = []
     for rnd, _, weight in ROUNDS:
         idx = [i for i, p in enumerate(plan) if p.get("round") == rnd]

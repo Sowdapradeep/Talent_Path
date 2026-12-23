@@ -45,6 +45,7 @@ def explanation_problem(explanation: str, example: dict) -> str | None:
 
 
 def examples(problem: dict) -> list[dict]:
+    """Return the visible test cases of a problem as worked examples (input, output, explanation)."""
     return [{"input": t["input"], "output": t["output"], "explanation": t.get("explanation", "")}
             for t in problem.get("tests", []) if not t.get("hidden")]
 

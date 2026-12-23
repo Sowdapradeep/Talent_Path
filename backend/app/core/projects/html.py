@@ -63,6 +63,7 @@ class _Parser(HTMLParser):
 
 
 def parse_html(text: str) -> tuple[Node, bool]:
+    """Parse the learner's HTML into a simple node tree; also returns whether a <!DOCTYPE html> was present."""
     p = _Parser()
     p.feed(text or "")
     p.close()
@@ -157,6 +158,8 @@ def _targets(selector: str, target: str) -> bool:
 
 
 def css_rules(rules, target: str, media: str | None = "none") -> list[dict[str, str]]:
+    """Return the CSS declarations whose selectors target an element, optionally only inside or outside media queries.
+    """
     out = []
     for m, sels, decls in rules:
         if media == "none" and m is not None:
@@ -187,6 +190,7 @@ def _labelled(root: Node, control: Node) -> bool:
 
 
 def html_checks(tier: int, d: Domain):
+    """Return the checks (name and test function) for the HTML and CSS page project at this tier."""
     f1v, f2v = d.samples[0]
 
     def one_h1(root, css, doc):
@@ -388,6 +392,7 @@ def html_checks(tier: int, d: Domain):
 # ---------- statements, starters, references ----------
 
 def statement(tier: int, d: Domain, tech: str) -> tuple[str, str]:
+    """Write the problem statement (title, text) for the HTML and CSS page project at this tier."""
     f1v, f2v = d.samples[0]
     how = ("Write `index.html` and `styles.css` (link it with `<link rel=\"stylesheet\" href=\"styles.css\">`). The tests "
            "read your HTML and CSS and check the structure, accessibility and styles listed; nothing is run, so scripts "
@@ -466,6 +471,7 @@ def _reference(tier: int, d: Domain) -> dict[str, str]:
 
 
 def run_html(runner, problem: dict, files: dict[str, str], tests_: list[dict]):
+    """Check the learner's index.html and styles.css against each requirement; nothing is executed."""
     root, doctype = parse_html(files.get("index.html", ""))
     css = parse_css(files.get("styles.css", ""))
     checks = {c["name"]: c["fn"] for c in html_checks(problem["tier"], DOMAINS[problem["domain"]])}
@@ -480,6 +486,7 @@ def run_html(runner, problem: dict, files: dict[str, str], tests_: list[dict]):
 
 
 def build(tier: int, domain: str, language: str, tech: str) -> dict:
+    """Build the HTML and CSS page project for a tier and domain."""
     d = DOMAINS[domain]
     title, body = statement(tier, d, tech)
     tests = [{k: v for k, v in c.items() if k != "fn"} for c in html_checks(tier, d)]
