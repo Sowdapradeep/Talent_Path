@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 import { formatDateTime } from "@/lib/dates";
 import type { AgentCard, AgentEvent } from "@/types/learning";
 
-/** Section 19, administrators only: the seven agents and the real events they produced, for every user (event log). */
+/** Section 19, administrators only: the eight agents and the real events they produced, for every user (event log). */
 export default function ActivityPage() {
   const { user } = useAuth();
   const admin = user?.role === "admin";
@@ -25,7 +25,7 @@ export default function ActivityPage() {
   if (user && !admin) return <Navigate to="/" replace />;
   return (
     <div>
-      <PageHeader title="Agent activity" subtitle="What each of the seven agents did, for every user, from the platform's event log. Nothing here is simulated." />
+      <PageHeader title="Agent activity" subtitle="What each of the eight agents did, for every user, from the platform's event log. Nothing here is simulated." />
       <div className={pageBody}>
         <ErrorNote error={cards.error ?? events.error} onRetry={() => { void cards.reload(); void events.reload(); }} />
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
