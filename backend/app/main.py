@@ -66,12 +66,32 @@ def friendly_message(errors) -> str:
     return f"{label}: {msg}" if msg else "Request validation failed"
 
 
+_DOC_PAGES = ("/docs", "/redoc")
+
+
+def _security_headers(request: Request, response) -> None:
+    """Every API response: no MIME sniffing, never shown in a frame, no referrer, and (over HTTPS) HTTPS only.
+    JSON needs no scripts or styles, so the strict policy applies everywhere except the API docs pages."""
+    h = response.headers
+    h.setdefault("X-Content-Type-Options", "nosniff")
+    h.setdefault("X-Frame-Options", "DENY")
+    h.setdefault("Referrer-Policy", "no-referrer")
+    if not request.url.path.startswith(_DOC_PAGES):
+        h.setdefault("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+    if request.headers.get("x-forwarded-proto", request.url.scheme) == "https":
+        h.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+
+
 def create_app(session_factory: sessionmaker | None = None, llm: LLMProvider | None = None,
                runner_factory=None, seed_demo: bool | None = None, bus=None) -> FastAPI:
     if seed_demo is None:
         seed_demo = settings.seed_demo
+    # The interactive API docs map every endpoint: on in development, off in production unless asked for.
+    docs = settings.env != "production" or os.getenv("TALENTPATH_API_DOCS", "").lower() in ("1", "true", "yes")
     app = FastAPI(title="TalentPath API", version="1.0.0",
-                  description="Agentic AI-powered smart learning and skill recommendation platform (Team Inspira).")
+                  description="Agentic AI-powered smart learning and skill recommendation platform (Team Inspira).",
+                  docs_url="/docs" if docs else None, redoc_url="/redoc" if docs else None,
+                  openapi_url="/openapi.json" if docs else None)
     if session_factory is None:
         create_schema(engine)
         session_factory = SessionLocal
@@ -111,6 +131,7 @@ def create_app(session_factory: sessionmaker | None = None, llm: LLMProvider | N
         request.state.request_id = uuid.uuid4().hex[:12]
         response = await call_next(request)
         response.headers["X-Request-ID"] = request.state.request_id
+        _security_headers(request, response)
         return response
 
     @app.exception_handler(DomainError)

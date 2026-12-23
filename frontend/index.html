@@ -25,10 +25,7 @@
     <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"TalentPath","alternateName":"TalentPath by Virtusa","applicationCategory":"EducationalApplication","operatingSystem":"Web browser","description":"Virtusa's learning platform: personal roadmaps, an AI tutor, hands-on coding, and skills verified by assessment and viva.","image":"https://talentpath-rose.vercel.app/og-image.png"}</script>
     <link rel="stylesheet" href="/loader.css" />
     <link rel="preload" as="image" href="/logo-mark.png" />
-    <script>
-      // Light is the default; apply a saved dark choice before first paint (no light flash in dark mode).
-      if (localStorage.getItem("talentpath.theme") === "dark") document.documentElement.classList.add("dark");
-    </script>
+    <script src="/theme-init.js"></script>
   </head>
   <body>
     <div id="root">

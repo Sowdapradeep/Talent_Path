@@ -4,10 +4,52 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "rewrites": [
-    { "source": "/api/:path*", "destination": "https://52-50-216-240.sslip.io/api/:path*" },
-    { "source": "/a2a/:path*", "destination": "https://52-50-216-240.sslip.io/a2a/:path*" },
-    { "source": "/mcp", "destination": "https://52-50-216-240.sslip.io/mcp" },
-    { "source": "/health", "destination": "https://52-50-216-240.sslip.io/health" },
-    { "source": "/((?!assets/).*)", "destination": "/index.html" }
+    {
+      "source": "/api/:path*",
+      "destination": "https://52-50-216-240.sslip.io/api/:path*"
+    },
+    {
+      "source": "/a2a/:path*",
+      "destination": "https://52-50-216-240.sslip.io/a2a/:path*"
+    },
+    {
+      "source": "/mcp",
+      "destination": "https://52-50-216-240.sslip.io/mcp"
+    },
+    {
+      "source": "/health",
+      "destination": "https://52-50-216-240.sslip.io/health"
+    },
+    {
+      "source": "/((?!assets/).*)",
+      "destination": "/index.html"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' data: https://cdn.jsdelivr.net; img-src 'self' data: blob:; connect-src 'self' wss://52-50-216-240.sslip.io https://cdn.jsdelivr.net; worker-src 'self' blob:; media-src 'self' blob:; frame-ancestors 'none'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'"
+        },
+        {
+          "key": "X-Frame-Options",
+          "value": "DENY"
+        },
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "strict-origin-when-cross-origin"
+        },
+        {
+          "key": "Permissions-Policy",
+          "value": "camera=(), microphone=(self), geolocation=(), payment=(), usb=(), fullscreen=(self), clipboard-write=(self)"
+        }
+      ]
+    }
   ]
 }
