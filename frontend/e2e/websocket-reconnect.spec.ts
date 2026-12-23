@@ -28,8 +28,11 @@ test("reconnects after a socket closes", async ({ page }) => {
     await page.waitForLoadState("networkidle");
     const start = await unread(page);
     await page.evaluate(() => { const sockets = (window as unknown as { testSockets: WebSocket[] }).testSockets; const open = sockets.slice().reverse().find((s) => s.readyState === WebSocket.OPEN); if (!open) throw new Error("No active socket"); open.dispatchEvent(new MessageEvent("message", { data: JSON.stringify({ id: "replay-test", topic: "test.replay", source: "test", payload: {} }) })); });
-    await expect.poll(() => unread(page)).toBe(start + 1);
+    // The notice raises the count; on CI other tests send the shared student real notices at the same time,
+    // so the count can rise by more than one: the notice itself is then checked by name in the list.
+    await expect.poll(() => unread(page)).toBeGreaterThan(start);
     await page.getByRole("button", { name: /^Notifications/ }).first().click();
+    await expect(page.locator("[data-testid=notification-list]:visible").getByText("Test replay", { exact: true })).toHaveCount(1);
     const before = await page.evaluate(() => { const sockets = (window as unknown as { testSockets: WebSocket[] }).testSockets; const open = sockets.slice().reverse().find((socket) => socket.readyState === WebSocket.OPEN); if (!open) throw new Error("No active socket"); open.close(1000, "test reconnect"); return sockets.length; });
     await expect.poll(() => page.evaluate(() => (window as unknown as { testSockets: WebSocket[] }).testSockets.length), { timeout: 15000 }).toBeGreaterThan(before);
     await expect.poll(() => frames.length, { timeout: 15000 }).toBeGreaterThan(beforeFrames);
