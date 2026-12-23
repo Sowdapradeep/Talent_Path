@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Bug, Camera, FlaskConical, MessageCircleQuestion, MousePointerClick, PencilLine, Send } from "lucide-react";
 import { PageHeader, pageBody } from "@/components/Layout";
-import { VIEWS } from "@/components/testing/TesterBar";
+import { VIEWS } from "@/components/testing/views";
 import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/primitives";
 import { useToast } from "@/components/toast";

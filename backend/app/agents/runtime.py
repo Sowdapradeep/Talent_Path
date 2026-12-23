@@ -29,9 +29,9 @@ from app.db.models import EventLog, NotificationState, utcnow
 
 log = logging.getLogger(__name__)
 
-NOTIFY_TOPICS = {"diagnostic.ready", "roadmap.created", "roadmap.modified", "exercise.generated", "mentor.escalated",
-                 "viva.ready", "competency.verified", "competency.not_met", "recommendations.ready",
-                 "candidates.ranked", "chat.message", "message.received", "query.new", "query.reply"}
+# Only what a person sent, or asks a person to act on, reaches the bell. The agents' own steps (roadmap built or
+# changed, viva prepared, retraining added...) are internal: they stay in the event log for the admin's agent view.
+NOTIFY_TOPICS = {"chat.message", "message.received", "query.new", "query.reply", "mentor.escalated"}
 
 
 class AgentRuntime:

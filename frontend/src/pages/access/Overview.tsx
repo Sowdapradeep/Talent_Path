@@ -29,9 +29,12 @@ export function Overview({d,data,mine,open,edit}:{
   ];
   return <>
     {r&&<dl className="grid grid-cols-2 gap-3 xl:grid-cols-4">{stats.map(({label,value,icon:Icon,color})=>
-      <div key={label} className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-surface p-4">
-        <div className={"rounded-xl p-2.5 "+color}><Icon size={20} aria-hidden/></div>
-        <div><dt className="text-xs font-medium text-slate-500">{label}</dt><dd className="mt-0.5 text-xl font-semibold tabular-nums">{value}</dd></div>
+      // a group in a <dl> may hold only <dt> and <dd>, so the icon sits inside the <dt>: above the text on phones, beside it from sm
+      <div key={label} className="relative rounded-xl border border-slate-200 bg-surface p-4 pt-[4.25rem] sm:pl-[4.25rem] sm:pt-4">
+        <dt className="text-xs font-medium text-slate-500">
+          <span className={"absolute left-4 top-4 rounded-xl p-2.5 sm:top-1/2 sm:-translate-y-1/2 "+color} aria-hidden><Icon size={20}/></span>{label}
+        </dt>
+        <dd className="mt-0.5 text-xl font-semibold tabular-nums">{value}</dd>
       </div>)}</dl>}
     {r&&<div className="grid gap-4 lg:grid-cols-5">
       <Card className="lg:col-span-3"><CardBody className="space-y-4">
@@ -51,7 +54,7 @@ export function Overview({d,data,mine,open,edit}:{
         <h3 className="font-semibold">Last 7 days</h3>
         <p className="mt-1 text-sm text-slate-500">{events} learning {events===1?"event":"events"} · {activity.filter(a=>a.count).length} active days</p>
         <div className="mt-4 flex gap-2">{activity.map(a=><div key={a.label} className="min-w-0 flex-1 text-center text-xs text-slate-500">
-          <div className="mx-auto flex h-20 max-w-8 flex-col justify-end rounded-md bg-slate-100" aria-label={a.label+" "+a.count+" events"} title={a.label+" · "+a.count}>
+          <div className="mx-auto flex h-20 max-w-8 flex-col justify-end rounded-md bg-slate-100" role="img" aria-label={a.label+" "+a.count+(a.count===1?" event":" events")} title={a.label+" · "+a.count}>
             <div className="rounded-md bg-brand-500" style={{height:a.count?Math.max(6,100*a.count/peak)+"%":"0%"}}/>
           </div><div className="mt-2">{a.label}</div>
         </div>)}</div>

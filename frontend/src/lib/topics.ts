@@ -45,6 +45,13 @@ export function describeEvent(topic: string, payload: Record<string, unknown> = 
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
+/** Where a notification comes from, in the user's words (the bell shows only what people send or ask). */
+export function noticeSource(topic: string): string {
+  if (topic.startsWith("query.")) return "Help desk";
+  if (topic === "mentor.escalated") return "Mentor request";
+  return "Messages";
+}
+
 export function agentName(source: string): string {
   const s = source.replaceAll("_", " ").replace(/ agent$/i, "");
   return `${s.charAt(0).toUpperCase()}${s.slice(1)} agent`;

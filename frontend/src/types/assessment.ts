@@ -61,10 +61,10 @@ export type Verification = {
 
 // ---- viva ----
 
-export type VivaRound = { round: string; name: string; weight: number; score: number; questions: number; passed: boolean };
+export type VivaRound = { round: string; name: string; about?: string; weight: number; score: number; questions: number; passed: boolean };
 export type VivaSummary = { rounds: VivaRound[]; score: number; passed: boolean; pass_mark: number; round_min: number };
 export type VivaProgress = {
-  question: number; planned: number; round: string | null; round_name: string; round_number: number | null; rounds: number;
+  question: number; planned: number; round: string | null; round_name: string; round_about?: string; round_number: number | null; rounds: number;
   followups_used: number; followups_max: number;
 };
 export type VivaTurn = {

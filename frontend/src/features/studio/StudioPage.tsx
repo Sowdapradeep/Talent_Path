@@ -248,7 +248,7 @@ export default function StudioPage() {
   const shownWidth = (id: PanelId) =>
     id === "tutor" && hideTheoryCode ? layout.widths.tutor + layout.widths.code : layout.widths[id];
 
-  const nextTopic = seq.next;
+  const nextTopic = seq.next_locked ? null : seq.next;
   const panels: Record<PanelId, ReactNode> = {
     tutor: <TutorPanel ctx={ctx} problemId={problemId} locked={locked} failing={failing} onChange={() => loadContext(problemId)} />,
     learn: <LearningPanel ctx={ctx} problem={problem} intervention={openIntervention} locked={locked} onChoose={(p) => choose(p)} onQuiz={() => loadContext(problemId)}
@@ -281,10 +281,14 @@ export default function StudioPage() {
             </div>
             <h1 className="truncate font-heading font-bold">{ctx.concept.name}</h1>
           </div>
-          <Button variant="ghost" size="icon" disabled={!seq.next} onClick={() => seq.next && navigate(`/studio/${seq.next.id}`)}
-                  aria-label={seq.next ? `Next topic: ${seq.next.name}` : "No next topic"} title={seq.next?.name}>
-            <ChevronRight size={18} />
-          </Button>
+          {/* the next topic opens after this topic's check is passed; the span carries the reason (a disabled button shows no tooltip) */}
+          <span title={seq.next_locked ? seq.next_locked_reason ?? undefined : seq.next?.name} data-testid="studio-next-wrap">
+            <Button variant="ghost" size="icon" disabled={!nextTopic} onClick={() => nextTopic && navigate(`/studio/${nextTopic.id}`)}
+                    aria-label={seq.next_locked ? `Next topic locked: ${seq.next_locked_reason ?? ""}` : seq.next ? `Next topic: ${seq.next.name}` : "No next topic"}
+                    data-testid="studio-next">
+              {seq.next_locked ? <Lock size={16} /> : <ChevronRight size={18} />}
+            </Button>
+          </span>
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
           <Badge tone={locked ? "red" : "green"}>{locked ? <><Lock size={11} /> Assessment Mode · AI off</> : "Learning Mode · AI tutor on"}</Badge>

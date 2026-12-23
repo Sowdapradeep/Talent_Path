@@ -1,15 +1,16 @@
 // Country search (type to see matching countries) and a mobile number with its country code.
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Input, Select } from "@/components/ui/primitives";
 import { phoneCountry, type Country } from "@/lib/passportRules";
 
-/** Matches for what was typed: names that start with it first, then names that contain it. */
+/** Matches for what was typed: names that start with it first, then names that contain it. Every match is listed
+ *  (the list scrolls); with nothing typed, every country in alphabetical order. */
 function matches(countries: Country[], text: string): Country[] {
   const q = text.trim().toLowerCase();
-  if (!q) return countries.slice(0, 8);
+  if (!q) return countries;
   const starts = countries.filter((c) => c.name.toLowerCase().startsWith(q));
   const contains = countries.filter((c) => !c.name.toLowerCase().startsWith(q) && c.name.toLowerCase().includes(q));
-  return [...starts, ...contains].slice(0, 8);
+  return [...starts, ...contains];
 }
 
 /** A text box that suggests countries while you type; a suggestion is chosen with a click or the arrow keys and Enter. */
@@ -19,8 +20,15 @@ export function CountrySearch({ id, value, countries, onChange, required }: {
   const listId = useId();
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
-  const found = useMemo(() => matches(countries, value), [countries, value]);
+  // alphabetical as people read it (Åland Islands with the A countries, not after Zimbabwe)
+  const sorted = useMemo(() => [...countries].sort((x, y) => x.name.localeCompare(y.name, "en", { sensitivity: "base" })), [countries]);
+  const found = useMemo(() => matches(sorted, value), [sorted, value]);
   const pick = (c: Country) => { onChange(c.name); setOpen(false); };
+  // keep the country chosen with the arrow keys in view while the list scrolls
+  const list = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    list.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
+  }, [active, open]);
   return (
     <div className="relative">
       <Input id={id} value={value} required={required} autoComplete="off" role="combobox" aria-expanded={open && found.length > 0}
@@ -35,12 +43,12 @@ export function CountrySearch({ id, value, countries, onChange, required }: {
                else if (e.key === "Escape") setOpen(false);
              }} />
       {open && found.length > 0 && (
-        <ul id={listId} role="listbox" className="tp-pop absolute z-20 mt-1 max-h-64 w-full overflow-auto rounded-lg border border-slate-200 bg-surface py-1 text-sm text-slate-900 shadow-lg">
+        <ul ref={list} id={listId} role="listbox" className="tp-pop absolute z-20 mt-1 max-h-64 w-full overflow-auto rounded-lg border border-slate-200 bg-surface py-1 text-sm text-slate-900 shadow-lg">
           {found.map((c, i) => (
             <li key={c.code} role="option" aria-selected={i === active} data-testid="country-option"
-                className={`flex cursor-pointer items-center justify-between px-3 py-1.5 ${i === active ? "bg-brand-50 text-brand-800" : ""}`}
-                onMouseDown={(e) => { e.preventDefault(); pick(c); }} onMouseEnter={() => setActive(i)}>
-              <span>{c.name}</span><span className="text-xs text-slate-500">{c.dial}</span>
+                className={`cursor-pointer px-3 py-1.5 ${i === active ? "bg-brand-50 text-brand-800" : ""}`}
+                onMouseDown={(e) => { e.preventDefault(); pick(c); }} onMouseMove={() => { if (i !== active) setActive(i); }}>
+              {c.name}
             </li>
           ))}
         </ul>

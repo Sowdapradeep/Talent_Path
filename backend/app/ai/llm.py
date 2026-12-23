@@ -51,6 +51,12 @@ TUTOR_REPLY_FORMAT = (
 )
 
 
+def _first_sentences(text: str, n: int) -> str:
+    """The first n sentences of a text (the idea in brief, not the whole note)."""
+    parts = re.split(r"(?<=[.!?])\s+", (text or "").strip())
+    return " ".join(parts[:n])
+
+
 class LLMProvider(Protocol):
     name: str
 
@@ -59,7 +65,7 @@ class LLMProvider(Protocol):
     def explain(self, ctx: dict, strategy: str) -> str: ...
     def rephrase_question(self, question: str, code: str) -> str: ...
     def check_help(self, ctx: dict, message: str) -> str: ...
-    def lesson_intro(self, ctx: dict) -> str: ...
+    def lesson_step(self, ctx: dict, step: dict, number: int, total: int) -> str: ...
     def analyze_check(self, report: dict) -> str: ...
     def reteach(self, ctx: dict) -> str: ...
     def catalog_json(self, system: str, prompt: str) -> str | None: ...
@@ -355,57 +361,54 @@ class FakeLLM:
     def catalog_json(self, system: str, prompt: str) -> str | None:
         return None  # offline: a new stack or role needs the AI model; nothing is invented from templates
 
-    def lesson_intro(self, ctx: dict) -> str:
-        """Opening message for a topic: greet by name, teach the idea, show it in code, hand over the task."""
-        cid, name, notes = self._concept(ctx)
+    def lesson_step(self, ctx: dict, step: dict, number: int, total: int) -> str:
+        """One short step of the tutor's lesson (the idea, one lesson step, mistakes to avoid, or the task). Each step is
+        a few lines and ends by inviting a question or the next step, never the whole lesson in one message."""
+        _cid, name, notes = self._concept(ctx)
         c = ctx.get("concept") or {}
         lesson = ctx.get("lesson") or {}
-        who = (ctx.get("learner") or {}).get("name", "there")
-        parts = [f"Hi {who}! Let's start **{c.get('technology_name', 'this stack')}**: {name}."]
-        if c.get("why"):
-            parts.append(f"**Why we use it:** {c['why']}")
-        sections = lesson.get("sections") or []
-        if sections:  # a curated beginner lesson: start from zero with its first step
-            first = sections[0]
-            parts.append(lesson.get("intro") or notes)
-            parts.append(f"**{first['heading']}.** {first['body']}")
-            if first.get("code"):
-                parts.append(f"```{lesson.get('code_language') or ''}\n{first['code']}\n```")
-            if first.get("output"):
-                parts.append(f"It prints: `{first['output'].splitlines()[0]}`")
-            parts.append(f"Under Learn & practise you will find {len(sections)} short steps like this one "
-                         f"({', '.join(s['heading'].split('. ', 1)[-1].lower() for s in sections[1:4])} and more). "
-                         f"Go through them in order and type every example yourself.")
-            task = lesson.get("task") or {}
-            if task.get("kind") == "write":
-                parts.append(f"**Your turn:** {task['statement']}")
-            elif task.get("kind") == "exercise":
-                parts.append(f"**Your turn:** after the steps, open the exercise **{task['title']}** under Learn & practise. "
-                             f"{task['statement']} Write it in the editor and press Run tests.")
-            elif task.get("kind") == "scratch":
-                parts.append(f"**Your turn:** the example is already in the editor. Press Run, then: {task['statement']}")
-            sample = {"java": "what does static mean?", "javascript": "what does === mean?"}.get(
-                lesson.get("code_language") or "", "what does return mean?")
-            parts.append(f"Ask me anything as you go, for example \"{sample}\": I will explain and give hints, "
-                         "but you write the code.")
-            return "\n\n".join(parts)
-        parts.append(lesson.get("analogy") or f"Here is the idea: {notes}")
-        if lesson.get("analogy"):
-            parts.append(f"In short: {notes}")
-        example = (lesson.get("example") or {}).get("code")
-        if example:
-            fence = c.get("language") if c.get("language") in ("javascript", "java") else "python"
-            parts.append(f"See it in code:\n```{fence}\n{example.strip()}\n```")
-        task = lesson.get("task") or {}
-        if task.get("kind") == "exercise":
-            parts.append(f"**Your turn:** open the exercise **{task['title']}** under Learn & practise. "
-                         f"{task['statement']} Write it in the editor and press Run tests.")
-        elif task.get("kind") == "scratch":
-            parts.append(f"**Your turn:** the example is already in the editor. Press Run, then: {task['statement']}")
+        kind = step.get("kind")
+        more = "Press **Next step** when you are ready, or ask me anything about this."
+        if kind == "idea":
+            who = (ctx.get("learner") or {}).get("name", "there")
+            parts = [f"Hi {who}! Let's start **{c.get('technology_name', 'this stack')}**: {name}."]
+            if c.get("why"):
+                parts.append(f"**Why we use it:** {c['why']}")
+            parts.append(f"**The idea:** {_first_sentences(lesson.get('analogy') or lesson.get('intro') or notes, 2)}")
+            parts.append(f"We will go through it in {total} short steps. {more}")
+        elif kind == "section":
+            heading = re.sub(r"^\d+\.\s*", "", step.get("heading", ""))
+            parts = [f"**Step {number} of {total}: {heading}**", step.get("body", "")]
+            if step.get("code"):
+                parts.append(f"```{lesson.get('code_language') or ''}\n{step['code']}\n```")
+                if step.get("output"):
+                    parts.append(f"It prints: `{step['output'].splitlines()[0]}`")
+                parts.append("**Quick check:** type it in the editor yourself and run it. Does it print what you expected?")
+            else:
+                parts.append("**Quick check:** can you say this step in one sentence of your own?")
+            parts.append(more)
+        elif kind == "example":
+            fence = step.get("language") if step.get("language") in ("javascript", "java") else "python"
+            point = (lesson.get("key_points") or [notes])[0]
+            parts = [f"**Step {number} of {total}: see it in code**", f"```{fence}\n{step.get('code', '').strip()}\n```",
+                     f"**What to notice:** {point}",
+                     "**Quick check:** before you run it, what do you think it prints?", more]
+        elif kind == "watch_out":
+            parts = [f"**Step {number} of {total}: common mistakes**",
+                     "\n".join(f"- {w}" for w in step.get("points") or []), more]
         else:
-            parts.append("**Your turn:** read the key points under Learn & practise, then take the quick check.")
-        parts.append("Ask me anything as you go: I will explain and give hints, but you write the code.")
-        return "\n\n".join(parts)
+            task = step.get("task") or {}
+            if task.get("kind") == "write":
+                parts = [f"**Your turn:** {task['statement']}"]
+            elif task.get("kind") == "exercise":
+                parts = [f"**Your turn:** open the exercise **{task['title']}** under Learn & practise. "
+                         f"{task['statement']} Write it in the editor and press Submit to run the tests."]
+            elif task.get("kind") == "scratch":
+                parts = [f"**Your turn:** the example is already in the editor. Press Run code, then: {task['statement']}"]
+            else:
+                parts = ["**Your turn:** read the key points under Learn & practise, then take the quick check."]
+            parts.append("Ask me whenever you are stuck: I explain and give hints, but you write the code.")
+        return "\n\n".join(p for p in parts if p)
 
     def check_help(self, ctx: dict, message: str) -> str:
         """Teach the idea behind a check question, on an unrelated example; never the answer."""
@@ -578,17 +581,27 @@ class ModelLLM:
              f"example; step_by_step_trace = trace values line by line). Do not solve the exercise.")
         return self._safe(lambda: self._generate(TUTOR_SYSTEM, p), lambda: self.fallback.explain(ctx, strategy))
 
-    def lesson_intro(self, ctx: dict) -> str:
+    def lesson_step(self, ctx: dict, step: dict, number: int, total: int) -> str:
         c = ctx.get("concept") or {}
         lesson = ctx.get("lesson") or {}
-        p = (f"Start a lesson. Greet the learner by first name ({(ctx.get('learner') or {}).get('name', 'there')}) and say "
-             f"\"Let's start {c.get('technology_name')}: {c.get('name')}\". Then say why we use it: {c.get('why')}. Teach the idea in plain words with a small "
-             f"example in {c.get('language') or 'words'}, then tell them exactly what to do next in the editor. Under 180 words.\n"
-             f"Concept notes: {c.get('notes')}\nKey points: {lesson.get('key_points')}\nTask: {lesson.get('task')}"
-             + (f"\nThe learner may be a complete beginner: teach the first step of this lesson outline, with its code, "
-                f"and mention the steps that follow: {[s['heading'] for s in lesson['sections']]}\n"
-                f"First step: {lesson['sections'][0]}" if lesson.get("sections") else ""))
-        return self._safe(lambda: self._generate(TUTOR_SYSTEM, p), lambda: self.fallback.lesson_intro(ctx))
+        name, tech = c.get("name"), c.get("technology_name")
+        who = (ctx.get("learner") or {}).get("name", "there")
+        kind = step.get("kind")
+        focus = {
+            "idea": (f"Greet {who} by first name and say \"Let's start {tech}: {name}\". Say why we use it: {c.get('why')}. "
+                     f"Then explain only the core idea in plain words with an everyday comparison. No code yet."),
+            "section": f"Teach only this step, with its code explained line by line in simple words: {step}",
+            "example": f"Show this small example and explain what each line does: {step.get('code')}",
+            "watch_out": f"Explain these common mistakes briefly, one line each: {step.get('points')}",
+            "task": (f"Tell the learner exactly what to do next in the editor: {lesson.get('task')}. "
+                     f"Say you will give hints, not the answer."),
+        }.get(kind, "")
+        p = (f"You are teaching step {number} of {total} of a lesson on {name} ({tech}). {focus}\n"
+             f"Topic notes: {c.get('notes')}\n"
+             "Rules: at most 90 words, one idea only, do not preview later steps."
+             + ("" if kind == "task" else " End with one short question that checks understanding, then the line: "
+                                           "Press **Next step** when you are ready."))
+        return self._safe(lambda: self._generate(TUTOR_SYSTEM, p), lambda: self.fallback.lesson_step(ctx, step, number, total))
 
     def check_help(self, ctx: dict, message: str) -> str:
         q = ctx.get("question") or {}

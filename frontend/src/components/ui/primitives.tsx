@@ -1,3 +1,4 @@
+import { errorMessage } from "@/lib/errorMessage";
 import { useId, useState, type HTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
 import { AlertTriangle, Eye, EyeOff, Inbox, Loader2, RotateCw } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -38,8 +39,31 @@ export function Badge({ tone = "slate", className, ...p }: HTMLAttributes<HTMLSp
 const field =
   "w-full min-w-0 rounded-md border border-slate-300 bg-surface text-sm transition-colors placeholder:text-slate-500 focus-visible:border-brand-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/30 disabled:cursor-not-allowed disabled:opacity-60 aria-[invalid=true]:border-red-400";
 
+/** Number boxes take digits only, plus one decimal point when the step allows fractions (and a minus sign only when
+ *  the minimum is below zero): browsers otherwise let e, E, + and - be typed, pasted or dropped into them. */
+function numberRules(p: InputHTMLAttributes<HTMLInputElement>) {
+  const decimals = p.step === "any" || (p.step !== undefined && !Number.isInteger(Number(p.step)));
+  const negative = p.min !== undefined && Number(p.min) < 0;
+  const allowed = (ch: string) => /[0-9]/.test(ch) || (decimals && ch === ".") || (negative && ch === "-");
+  const pattern = new RegExp("^" + (negative ? "-?" : "") + "[0-9]*" + (decimals ? "(\\.[0-9]*)?" : "") + "$");
+  return { decimals, allowed, pattern };
+}
+
 export function Input({ className, ...p }: InputHTMLAttributes<HTMLInputElement>) {
-  return <input className={cn(field, "h-9 px-3", className)} {...p} />;
+  if (p.type !== "number") return <input className={cn(field, "h-9 px-3", className)} {...p} />;
+  const { decimals, allowed, pattern } = numberRules(p);
+  return (
+    <input className={cn(field, "h-9 px-3", className)} inputMode={decimals ? "decimal" : "numeric"} {...p}
+      onKeyDown={(e) => {
+        if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && !allowed(e.key)) e.preventDefault();
+        p.onKeyDown?.(e);
+      }}
+      onPaste={(e) => {
+        if (!pattern.test(e.clipboardData.getData("text").trim())) e.preventDefault();
+        p.onPaste?.(e);
+      }}
+      onDrop={(e) => { e.preventDefault(); p.onDrop?.(e); }} />
+  );
 }
 
 /** A password field with a button that shows or hides what was typed. */
@@ -129,11 +153,6 @@ export function Empty({ children, icon, action }: { children: ReactNode; icon?: 
       {action}
     </div>
   );
-}
-
-export function errorMessage(error: unknown): string {
-  if (error instanceof TypeError) return "Could not reach the server. Check your connection and try again.";
-  return error instanceof Error ? error.message : String(error);
 }
 
 export function ErrorNote({ error, onRetry }: { error: unknown; onRetry?: () => void }) {

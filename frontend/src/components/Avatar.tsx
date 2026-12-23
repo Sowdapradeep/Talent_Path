@@ -1,8 +1,5 @@
+import { initials } from "@/lib/initials";
 import { cn } from "@/lib/utils";
-
-export function initials(name: string) {
-  return name.split(/\s+/).filter((w) => /^\p{L}/u.test(w)).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") || "?";
-}
 
 /** A profile picture, or the person's initials when there is none. Decorative: the name is always shown next to it. */
 export function Avatar({ name, src, className }: { name: string; src?: string | null; className?: string }) {

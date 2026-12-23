@@ -5,11 +5,6 @@ import { useToast } from "@/components/toast";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 
-export const VIEWS = [
-  { role: "student", label: "Student" }, { role: "associate", label: "Associate" },
-  { role: "mentor", label: "Mentor" }, { role: "manager", label: "Manager" },
-];
-
 /** Testers viewing as a test account: a small button in the sidebar, next to Sign out, back to their own account.
  * Views are chosen on the Testing page. */
 export function BackToTester({ compact = false }: { compact?: boolean }) {

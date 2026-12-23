@@ -358,6 +358,38 @@ def insert_remediation(db: Session, roadmap: Roadmap, concept_id: str, reason: s
     return item
 
 
+def order_practice(db: Session, roadmap: Roadmap) -> bool:
+    """Puts the open targeted-practice items in learning order, prerequisites and easier topics first, keeping the
+    places they hold on the roadmap. Each practice item is inserted at the front, so without this several weak topics
+    would come out hardest first. Returns True when anything moved."""
+    rows = [r for r in items(db, roadmap) if r.kind == "remediation" and r.status != "done" and r.concept_id]
+    if len(rows) < 2:
+        return False
+    order = kg.topological_order(kg.graph(db), {r.concept_id for r in rows})
+    rank = {c: i for i, c in enumerate(order)}
+    # every technology stays together (in the order it first appears), each one from its basics up
+    first_seen: dict[str | None, int] = {}
+    for r in sorted(rows, key=lambda r: r.position):
+        first_seen.setdefault(r.technology_id, len(first_seen))
+    wanted = sorted(rows, key=lambda r: (first_seen[r.technology_id], rank.get(r.concept_id, len(rank)), r.position))
+    places = sorted(r.position for r in rows)
+    if [r.id for r in wanted] == [r.id for r in sorted(rows, key=lambda r: r.position)]:
+        return False
+    for r, at in zip(wanted, places):
+        r.position = at
+    db.flush()
+    reschedule(db, roadmap)
+    return True
+
+
+def order_all_practice(db: Session) -> int:
+    """Runs order_practice on every active roadmap that has open targeted practice; returns how many changed."""
+    ids = set(db.scalars(select(RoadmapItem.roadmap_id).join(Roadmap, Roadmap.id == RoadmapItem.roadmap_id)
+                         .where(Roadmap.status == "active", RoadmapItem.kind == "remediation",
+                                RoadmapItem.status != "done")))
+    return sum(order_practice(db, db.get(Roadmap, i)) for i in sorted(ids))
+
+
 def add_retraining(db: Session, roadmap: Roadmap, tech_id: str, weak_concepts: list[str], reason: str) -> list[RoadmapItem]:
     """Targeted practice for each weak concept and one reassessment and viva. Idempotent: a concept that already has
     open practice, or a technology that already has an open reassessment and viva, gets nothing new."""
@@ -365,6 +397,7 @@ def add_retraining(db: Session, roadmap: Roadmap, tech_id: str, weak_concepts: l
     have = {r.concept_id for r in open_rows if r.kind == "remediation"}
     added = [insert_remediation(db, roadmap, c, reason, strategy="retraining")
              for c in dict.fromkeys(weak_concepts) if c not in have]
+    order_practice(db, roadmap)
     if any(r.technology_id == tech_id and r.kind in ("assessment", "viva") for r in open_rows):
         return added
     rows = items(db, roadmap)

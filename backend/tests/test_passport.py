@@ -116,18 +116,17 @@ def test_each_introduction_field_has_its_own_rule(client, as_user):
     put = lambda row: client.put(url + "/Introduction", headers=student, json={"revision": rev(), "rows": [row]})  # noqa: E731
     for row, words in [({"Country": "dxfcbnk;!@#$^OP7845"}, "from the suggestions"), ({"Country": "Indiaa"}, "from the suggestions"),
                        ({"Mobile number": "+911234"}, "not a valid number"),
-                       ({"Preferred language": "!@#$%^&*(AEWSD887"}, "languages in words"),
                        ({"About me": "dxfcbnk;!@#$^OP7845"}, "words and numbers"),
-                       ({"Time zone": "dxfcbnk;!@#$^OP7845"}, "time zone from the list"),
                        ({"Mobile number": "awsedrghjkml!@#$%^&*()_89456"}, "digits only"),
                        ({"Mobile number": "9876543210"}, "digits only")]:
         r = put(row)
         assert r.status_code == 422 and words in r.json()["message"], (row, r.text)
-    ok = {"About me": "Final year student, 3 projects.", "Country": "India", "Preferred language": "Tamil, English",
-          "Time zone": "Asia/Kolkata", "Mobile number": "+919876543210"}
+    ok = {"About me": "Final year student, 3 projects.", "Country": "India",
+          "Mobile number": "+919876543210"}
     assert put(ok).status_code == 200
-    # an old row that still carries the removed Headline saves without it
-    assert put({**ok, "Headline": "Old headline"}).status_code == 200
+    # an old row that still carries removed fields (Headline, Preferred language, Time zone) saves without them
+    assert put({**ok, "Headline": "Old headline", "Preferred language": "Tamil", "Time zone": "Asia/Gaza"}).status_code == 200
+    assert not {"Preferred language", "Time zone"} & set(client.get(url, headers=student).json()["data"]["Introduction"][0])
     assert put({**ok, "Country": "united arab emirates"}).status_code == 200  # saved with its proper name
     assert client.get(url, headers=student).json()["data"]["Introduction"][0]["Country"] == "United Arab Emirates"
     saved = client.get(url, headers=student).json()["data"]["Introduction"][0]
@@ -238,3 +237,28 @@ def test_next_skills_to_verify_are_named_not_ids(client, as_user):
     with client.app.state.session_factory() as db:
         r = passport.report(db, db.get(User, me))
     assert "Java" in r["gaps"] and "java" not in r["gaps"]
+
+
+def test_a_saved_preferred_language_or_time_zone_is_no_longer_shown(client, as_user, db):
+    student, url = identity(client, as_user, "student")
+    from app.db.models import User
+    from app.core import passport
+    user = db.query(User).filter_by(email="student@demo.talentpath.dev").one()
+    record = passport.get_record(db, user)  # a profile saved before these fields were removed
+    record.sections = {**(record.sections or {}), "Introduction": [{"Country": "India", "Preferred language": "Tamil", "Time zone": "Asia/Gaza"}]}
+    db.add(record)
+    db.commit()
+    shown = client.get(url, headers=student).json()
+    assert shown["data"]["Introduction"] == [{"Country": "India"}]
+    assert "Preferred language" not in shown["schema"]["Introduction"] and "Time zone" not in shown["schema"]["Introduction"]
+
+
+def test_education_years_end_at_2030(client, as_user):
+    student, url = identity(client, as_user, "student")
+    schema = client.get(url, headers=student).json()["schema"]["Education"]
+    assert "Admission year*:1950-2030" in schema and "Graduation year*:1951-2030" in schema
+    rev = client.get(url, headers=student).json()["revision"]
+    row = {"University": "Anna University", "Registration number": "REG2024", "Degree": "BE", "Semester": "8",
+           "Admission year": "2026", "Graduation year": "2031"}
+    r = client.put(url + "/Education", headers=student, json={"revision": rev, "rows": [row]})
+    assert r.status_code == 422 and "2030" in r.json()["message"], r.text

@@ -89,3 +89,22 @@ def test_second_groq_key_backs_up_the_tutor_and_writes_content_first(monkeypatch
     assert used == ["Bearer g1", "Bearer g2"]
     first.client = httpx.Client(transport=httpx.MockTransport(down))
     assert m.hint(CTX, 1) == "{\"from\": \"g2\"}" and m.last_backend == "groq-2"  # and backs the tutor up
+
+
+def test_the_ai_tutor_teaches_one_short_step_and_falls_back_to_the_template_step():
+    import json
+    prompts = []
+
+    def grok_records(request: httpx.Request) -> httpx.Response:
+        prompts.append(json.loads(request.content)["messages"][-1]["content"])
+        return httpx.Response(200, json={"choices": [{"message": {"content": "step from grok"}}]})
+
+    ctx = {**CTX, "learner": {"name": "Asha"}, "lesson": {}}
+    m = llm.ModelLLM([_grok(grok_records)])
+    assert m.lesson_step(ctx, {"kind": "idea"}, 1, 4) == "step from grok"
+    assert "step 1 of 4" in prompts[0] and "at most 90 words" in prompts[0] and "No code yet" in prompts[0]
+    assert "Next step" in prompts[0]
+    m.lesson_step(ctx, {"kind": "task", "task": {}}, 4, 4)
+    assert "Next step" not in prompts[1]  # the last step hands over the task instead
+    offline = llm.ModelLLM([_grok(down)]).lesson_step(ctx, {"kind": "idea"}, 1, 4)
+    assert offline.startswith("Hi Asha! Let's start") and "4 short steps" in offline

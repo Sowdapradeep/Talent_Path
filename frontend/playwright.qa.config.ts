@@ -1,4 +1,5 @@
 import { defineConfig } from "@playwright/test";
+import { fileURLToPath } from "node:url";
 import base from "./playwright.config";
 
 // The UI validation checklist (qa/*.qa.ts). It records every test case, pass or fail, in qa-results/ instead of
@@ -10,6 +11,6 @@ export default defineConfig({
   timeout: 600_000,
   retries: 0,
   workers: 1,
-  reporter: "list",
-  use: { ...base.use, trace: "off" },
+  reporter: [["list"], [fileURLToPath(new URL("./qa/verdict.ts", import.meta.url))]],
+  use: { ...base.use, actionTimeout: 15_000, trace: "off" },
 });

@@ -103,4 +103,4 @@ def test_agent_chain_runs_in_a_separate_worker_over_redis(server, session_factor
             break
     diag = client.get("/api/goals/active", headers=h).json()["diagnostic"]
     assert diag and diag["status"] == "open"
-    assert [n["topic"] for n in client.get("/api/notifications", headers=h).json()] == ["diagnostic.ready"]
+    assert client.get("/api/notifications", headers=h).json() == []  # agent steps are internal, not notifications

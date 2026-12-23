@@ -9,7 +9,6 @@ const PROSE = GENERAL + ";!?%\n\r\t";
 
 const RULES: Record<string, [string, string]> = {
   Country: [" ", "a country in words: letters and spaces only"],
-  "Preferred language": [" ,", "languages in words: letters, spaces and commas only"],
   "About me": [" .,'-\u20190123456789\n\r", "words and numbers (with . , ' -) only"],
   Certificate: [" 0123456789", "letters, numbers and spaces only"],
   Issuer: [" 0123456789", "letters, numbers and spaces only"],
@@ -84,12 +83,6 @@ export const telChars = (value: string) => {
   const firstDigit = value.search(/[0-9]/);
   return (plus >= 0 && (firstDigit < 0 || plus < firstDigit) ? "+" : "") + digits;
 };
-
-/** Time zones the browser knows (IANA names, the same list the server accepts). */
-export function timeZones(): string[] {
-  const intl = Intl as unknown as { supportedValuesOf?: (key: string) => string[] };
-  try { return intl.supportedValuesOf?.("timeZone") ?? ["Asia/Kolkata", "UTC"]; } catch { return ["Asia/Kolkata", "UTC"]; }
-}
 
 /** Checks across fields of one entry, the same pairs the server checks. */
 export function passportRowError(row: Record<string, string>): string | null {

@@ -1,3 +1,4 @@
+import { certificateFileError } from "@/lib/certificateFile";
 import { useState } from "react";
 import { FileCheck2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -9,16 +10,8 @@ import { certificateText } from "@/lib/validate";
 export type CertificateRef = { id: number; name: string };
 type Doc = { id: number; name: string; kind: string };
 
-const MAX_BYTES = 5 * 1024 * 1024;
 const today = () => new Date().toISOString().slice(0, 10);
 
-export function certificateFileError(file: File | null): string | null {
-  if (!file) return "Choose a certificate file";
-  if (!/\.(pdf|jpe?g|png)$/i.test(file.name)) return "Use a PDF, JPG or PNG file";
-  if (file.size === 0) return "This file is empty";
-  if (file.size > MAX_BYTES) return "Choose a file up to 5 MB";
-  return null;
-}
 
 /**
  * Attach a certificate to a skill claimed from a certificate: pick one already uploaded to the

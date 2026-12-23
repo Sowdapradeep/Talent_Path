@@ -9,7 +9,7 @@ from app.ai.llm import FakeLLM
 from app.core import catalog, curriculum
 from app.core import roadmap as roadmaps
 from app.core.code_runner import LocalRunner
-from app.db.models import Concept, ConceptPrereq, LearningGoal, RoadmapItem, TechLadder, TopicContent, User
+from app.db.models import Concept, ConceptPrereq, EventLog, LearningGoal, RoadmapItem, TechLadder, TopicContent, User
 from app.main import create_app
 from tests.conftest import login
 
@@ -187,8 +187,9 @@ def test_the_agent_builds_in_the_background_then_the_roadmap_is_replanned(sessio
     again = client.get(f"/api/roadmap?goal_id={goal['id']}", headers=h).json()
     assert again["version"] == road["version"] + 1
     assert all(i["status"] == "done" for i in again["items"] if i["concept_id"] == first["concept_id"])
-    assert any(n["topic"] == "roadmap.modified" and n["payload"]["why"] == "curriculum"
-               for n in rt.notifications(uid, latest=True))
+    with session_factory() as db:  # logged for the admin's agent view, but not a notification
+        assert db.scalar(select(EventLog.id).where(EventLog.topic == "roadmap.modified", EventLog.user_id == uid))
+    assert not any(n["topic"] == "roadmap.modified" for n in rt.notifications(uid, latest=True))
 
 
 def db_user_id(session_factory) -> int:
@@ -224,3 +225,42 @@ def test_stacks_verified_by_projects_get_an_assessment_on_the_roadmap(db):
     db.flush()
     road = roadmaps.to_dict(db, roadmaps.generate(db, user, goal))
     assert {"assessment", "viva"} <= {i["kind"] for i in road["items"] if i["technology_id"] == "react"}
+
+
+def test_retraining_practice_starts_from_the_basics(db):
+    user = db.scalar(select(User).where(User.email == "student2@demo.talentpath.dev"))
+    goal = LearningGoal(user_id=user.id, entry_option="technology", technology_ids=["python"])
+    db.add(goal)
+    db.flush()
+    road = roadmaps.generate(db, user, goal)
+    weak = ["python.basics", "python.control-flow", "python.lists", "python.dicts"]
+    roadmaps.add_retraining(db, road, "python", weak, "not yet verified")
+    practice = [r.concept_id for r in roadmaps.items(db, road) if r.kind == "remediation"]
+    assert practice == weak  # easiest first, never Dictionaries before the basics
+    # a roadmap saved hardest-first (before this fix) is put right at startup
+    rows = [r for r in roadmaps.items(db, road) if r.kind == "remediation"]
+    places = [r.position for r in rows]
+    for r, at in zip(rows, reversed(places)):
+        r.position = at
+    db.flush()
+    assert roadmaps.order_all_practice(db) >= 1
+    assert [r.concept_id for r in roadmaps.items(db, road) if r.kind == "remediation"] == weak
+
+
+def test_retraining_for_several_stacks_keeps_each_stack_together_from_its_basics(db):
+    user = db.scalar(select(User).where(User.email == "student2@demo.talentpath.dev"))
+    goal = LearningGoal(user_id=user.id, entry_option="technology", technology_ids=["python", "javascript"])
+    db.add(goal)
+    db.flush()
+    road = roadmaps.generate(db, user, goal)
+    py = [c.id for c in catalog.concepts_of(db, "python")][:3]
+    js = [c.id for c in catalog.concepts_of(db, "javascript")][:3]
+    roadmaps.add_retraining(db, road, "python", list(reversed(py)), "not yet verified")
+    roadmaps.add_retraining(db, road, "javascript", list(reversed(js)), "not yet verified")
+    practice = [r.concept_id for r in roadmaps.items(db, road) if r.kind == "remediation"]
+    techs = [c.split(".")[0] for c in practice]
+    assert techs == sorted(techs, key=techs.index)  # no interleaving: one stack, then the other
+    for ids in (py, js):  # within a stack, prerequisites and easier topics first
+        mine = [c for c in practice if c in ids]
+        assert [catalog.get_concept(db, c).difficulty for c in mine] == sorted(catalog.get_concept(db, c).difficulty for c in mine)
+        assert mine == roadmaps.kg.topological_order(roadmaps.kg.graph(db), set(ids))  # prerequisites first

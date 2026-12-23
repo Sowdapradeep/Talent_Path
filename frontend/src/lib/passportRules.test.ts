@@ -24,8 +24,6 @@ describe("passport field rules", () => {
     expect(phoneCountry("+14165550000", C)?.code).toBe("US");
   });
   it("words, prose and symbols", () => {
-    expect(passportFieldError("Preferred language", "100", "Tamil, English")).toBeNull();
-    expect(passportFieldError("Preferred language", "100", "Tamil1")).toMatch(/words/);
     expect(passportFieldError("About me", "1000", "dxfcbnk;!@#$^OP7845")).toMatch(/words and numbers/);
     expect(passportFieldError("Title", "200", "C++ app 2")).toBeNull();
     expect(passportFieldError("Title", "200", "Shop@#$")).toMatch(/not/);

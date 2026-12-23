@@ -14,7 +14,7 @@ import { Documents, Security, Claims } from "./ProfileSettings";
 import type { PersonProfile } from "@/types/people";
 import type { LearningReport, PassportView } from "@/types/profile";
 import { formatCalendarDay } from "@/lib/dates";
-import { passportFieldError, passportRowError, telChars, timeZones, type Country } from "@/lib/passportRules";
+import { passportFieldError, passportRowError, telChars, type Country } from "@/lib/passportRules";
 import { CountrySearch, PhoneInput } from "@/components/CountryFields";
 
 type Row = Record<string, string>;
@@ -51,7 +51,7 @@ function Section({ name, data, endpoint, saved, editing, toggle }: {
   const begin = () => {
     if(!toggle(name)) return;
     setError(null);
-    setRows(original.length ? original : [name==="Introduction" ? {"Time zone":Intl.DateTimeFormat().resolvedOptions().timeZone} : {}]);
+    setRows(original.length ? original : [{}]);
   };
   const hint = name==="Credentials" ? "Self-reported credentials. Verification links open the issuer’s website." :
     name==="Preferences" ? "Visibility covers your introduction, links and portfolio. Your mobile number and files stay private. Reminders control in-app popups. Message notifications control unread badges." :
@@ -87,14 +87,12 @@ function Section({ name, data, endpoint, saved, editing, toggle }: {
             const props={required:title.endsWith("*"),value,onChange:(e:{target:{value:string}})=>setValue(kind==="tel"?telChars(e.target.value):e.target.value)};
             const [min,max]=kind.split("-");
             const type=max?"number":["date","url","tel"].includes(kind)?kind:"text";
-            const zones=kind==="timezone"?timeZones():[];
             return <div key={k} className={kind==="1000"?"sm:col-span-2":""}><Field label={title} error={errorOf(r,{k,kind})} hint={type==="tel"?"Choose the country code, then type the digits":kind==="country"?"Type to search, then pick from the list":undefined}>{id=>
               kind==="country"?<CountrySearch id={id} value={value} countries={countries} required={props.required} onChange={setValue}/>:
               kind==="tel"?<PhoneInput id={id} value={value} countries={countries} countryName={r.Country} required={props.required} onChange={setValue}/>:
-              kind==="timezone"?<Select id={id} {...props}><option value="">Choose…</option>{(value&&!zones.includes(value)?[value,...zones]:zones).map(z=><option key={z}>{z}</option>)}</Select>:
               kind.includes(",")?<Select id={id} {...props}><option value="">Choose…</option>{kind.split(",").map(v=><option key={v}>{v}</option>)}</Select>:
               kind==="1000"?<textarea className="min-h-28 w-full rounded-lg border border-slate-300 p-3 text-sm" id={id} maxLength={1000} {...props}/>:
-              <Input id={id} {...props} type={type} inputMode={type==="tel"?"tel":undefined} min={max?min:undefined} max={max} step={max?"any":undefined} maxLength={type==="text"?Number(kind):500} placeholder={type==="url"?"https://":undefined}/>
+              <Input id={id} {...props} type={type} inputMode={type==="tel"?"tel":undefined} min={max?min:undefined} max={max} step={max?(WHOLE_NUMBERS.has(k)?1:"any"):undefined} maxLength={type==="text"?Number(kind):500} placeholder={type==="url"?"https://":undefined}/>
             }</Field></div>
           })}
           {passportRowError(r)&&<p role="alert" className="text-sm text-red-600 sm:col-span-2">{passportRowError(r)}</p>}
@@ -107,6 +105,9 @@ function Section({ name, data, endpoint, saved, editing, toggle }: {
     </CardBody>
   </Card>
 }
+
+/** Number fields that take whole numbers only (the server checks the same); others, like CGPA, allow decimals. */
+const WHOLE_NUMBERS = new Set(["Admission year", "Graduation year", "Semester", "Active backlogs"]);
 
 function Metrics({items}:{items:Record<string,string|number>}) {
   return <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">{Object.entries(items).map(([label,value])=>

@@ -46,12 +46,12 @@ export function CodePanel(props: {
       action={
         <div className="flex shrink-0 flex-wrap items-center gap-1.5">
           <Button size="sm" variant="ghost" onClick={props.onReset} title="Reset to the starter code" aria-label="Reset code"><RotateCcw size={14} /></Button>
-          <Button size="sm" variant="outline" onClick={props.onRun} loading={busy === "run"} disabled={!!busy || locked} title="Run with your own input (not graded)">
-            {busy !== "run" && <SquareTerminal size={14} />} Run
+          <Button size="sm" variant="outline" onClick={props.onRun} loading={busy === "run"} disabled={!!busy || locked} title="Run code: try your program with your own input (not graded)">
+            {busy !== "run" && <SquareTerminal size={14} />} Run code
           </Button>
           {problem && (
-            <Button size="sm" onClick={props.onRunTests} loading={busy === "tests"} disabled={!!busy || locked} data-testid="run-code" title="Run against the exercise's tests (graded)">
-              {busy !== "tests" && <Play size={14} />} Run tests
+            <Button size="sm" onClick={props.onRunTests} loading={busy === "tests"} disabled={!!busy || locked} data-testid="run-code" title="Submit: run the exercise's tests (graded)">
+              {busy !== "tests" && <Play size={14} />} Submit
             </Button>
           )}
         </div>
@@ -59,7 +59,7 @@ export function CodePanel(props: {
     >
       {ctx.concept.practice_language && (
         <div className="border-b border-amber-100 bg-amber-50 px-4 py-1.5 text-xs text-amber-900" data-testid="practice-language-note">
-          {ctx.concept.technology_name} is practised in {languageName(language)} here: the starter shows the idea with runnable code. Press Run to see it work, then change it.
+          {ctx.concept.technology_name} is practised in {languageName(language)} here: the starter shows the idea with runnable code. Press Run code to see it work, then change it.
         </div>
       )}
       {!problem && props.ctx.practice.length > 0 && (
@@ -81,7 +81,7 @@ export function CodePanel(props: {
         </div>
         <div className="min-h-0 flex-1 overflow-auto p-3 text-sm">
           <ErrorNote error={error} />
-          {outputTab === "tests" && (run ? <RunResult run={run} /> : <div className="text-slate-500">{problem ? "Run tests to see which pass, with your output beside the expected output." : "Pick a practice exercise to run graded tests."}</div>)}
+          {outputTab === "tests" && (run ? <RunResult run={run} /> : <div className="text-slate-500">{problem ? "Press Submit to see which tests pass, with your output beside the expected output." : "Pick a practice exercise to run graded tests."}</div>)}
           {outputTab === "terminal" && (
             <div className="space-y-2">
               <label className="block text-xs text-slate-500" htmlFor="studio-stdin">Program input (stdin)</label>

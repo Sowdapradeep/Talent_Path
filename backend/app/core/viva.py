@@ -461,6 +461,7 @@ def progress(v: VivaSession) -> dict:
     rnd = v.plan[idx].get("round") if v.plan else None
     rounds = [r for r, _, _ in viva_plan.ROUNDS]
     return {"question": idx + 1, "planned": len(v.plan), "round": rnd, "round_name": viva_plan.ROUND_NAMES.get(rnd, ""),
+            "round_about": viva_plan.ROUND_ABOUT.get(rnd, ""),
             "round_number": rounds.index(rnd) + 1 if rnd in rounds else None, "rounds": len(rounds),
             "followups_used": sum(1 for p in v.plan if p.get("followup_used")), "followups_max": MAX_FOLLOWUPS}
 

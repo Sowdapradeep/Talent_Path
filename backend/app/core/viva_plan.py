@@ -21,8 +21,19 @@ import re
 ROUNDS: list[tuple[str, int, float]] = [
     ("understanding", 3, 0.15), ("code_specific", 4, 0.25), ("trace", 2, 0.20),
     ("complexity", 2, 0.15), ("edge_cases", 2, 0.15), ("change_and_concept", 2, 0.10)]
-ROUND_NAMES = {"understanding": "Understanding", "code_specific": "Code-specific", "trace": "Trace the output",
-               "complexity": "Complexity", "edge_cases": "Edge cases and bugs", "change_and_concept": "Change and concept"}
+# Shown names say what each round means HERE (always about the candidate's own submitted code), not the general
+# meaning of words like "understanding" or "complexity". The round ids above stay the same.
+ROUND_NAMES = {"understanding": "Explain your solution", "code_specific": "Questions on your own code",
+               "trace": "Predict your program's output", "complexity": "Speed and memory of your code",
+               "edge_cases": "Tricky inputs and bugs", "change_and_concept": "Extend your code"}
+ROUND_ABOUT = {
+    "understanding": "The problem in your own words, your approach, and a walkthrough of your main function.",
+    "code_specific": "Why you wrote particular lines and variables in your code: shows you wrote it yourself.",
+    "trace": "What your program prints for a given input, checked against a real run of your code.",
+    "complexity": "How the time your code takes grows with the input (which line dominates) and the extra memory it uses.",
+    "edge_cases": "An input your code may not handle, and what breaks if a particular line changes.",
+    "change_and_concept": "Change your code for a small new requirement, and explain an idea your code uses.",
+}
 PLANNED = sum(n for _, n, _ in ROUNDS)  # 15
 
 SYSTEM = (
@@ -391,5 +402,6 @@ def round_scores(plan: list[dict], focus_scores: dict[int, float]) -> list[dict]
         if not idx:
             continue
         score = round(sum(focus_scores.get(i, 0.0) for i in idx) / len(idx), 3)
-        out.append({"round": rnd, "name": ROUND_NAMES[rnd], "weight": weight, "score": score, "questions": len(idx)})
+        out.append({"round": rnd, "name": ROUND_NAMES[rnd], "about": ROUND_ABOUT[rnd], "weight": weight, "score": score,
+                    "questions": len(idx)})
     return out

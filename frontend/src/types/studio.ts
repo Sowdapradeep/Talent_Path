@@ -62,11 +62,15 @@ export type StudioContext = {
   sequence: {
     source: "roadmap" | "technology"; position: number; total: number;
     previous: TopicRef | null; next: TopicRef | null; roadmap_progress: number | null;
+    /** On a roadmap the next topic opens only after this topic's check (and a section's checkpoint) is passed. */
+    next_locked?: boolean; next_locked_reason?: string | null;
   };
   problem: PracticeProblem | null;
   last_submission: { id: number; code: string; result: RunOut | null; passed: number; total: number } | null;
   mastery: { score: number; state: MasteryState; evidence_count: number };
   history: { author: string; content: string }[];
+  /** The tutor teaches in short steps: how many it has given, of how many. */
+  lesson_progress?: { shown: number; of: number };
   interventions: Intervention[];
   practice: PracticeProblem[];
   quiz: QuizItem[];

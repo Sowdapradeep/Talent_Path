@@ -6,7 +6,7 @@ from app.db.models import EventLog
 def test_replay_drains_real_pages(app, session_factory, monkeypatch):
     user_id = 987654
     with session_factory() as db:
-        db.add_all([EventLog(event_id=f"burst-{i}", topic="diagnostic.ready", source="test", user_id=user_id, payload={"i": i}) for i in range(55)])
+        db.add_all([EventLog(event_id=f"burst-{i}", topic="chat.message", source="test", user_id=user_id, payload={"i": i}) for i in range(55)])
         db.commit()
 
     class Socket:

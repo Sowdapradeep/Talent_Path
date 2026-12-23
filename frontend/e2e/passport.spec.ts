@@ -13,7 +13,7 @@ test("skill passport persists a private introduction and displays learning and s
   await expect(page.getByText("Choose a country from the suggestions")).toBeVisible();
   await expect(page.getByRole("button",{name:"Save introduction"})).toBeDisabled();
   await page.getByLabel("Country",{exact:true}).fill("Ind");
-  await page.getByTestId("country-option").filter({hasText:/^India\+91$/}).click();
+  await page.getByTestId("country-option").filter({hasText:/^India$/}).click();
   await expect(page.getByLabel("Country",{exact:true})).toHaveValue("India");
   // Mobile number: the country code follows the country; the box keeps digits only and checks the length
   await expect(page.getByTestId("phone-country")).toHaveValue("IN");
@@ -21,7 +21,8 @@ test("skill passport persists a private introduction and displays learning and s
   await expect(page.getByLabel("Mobile number")).toHaveValue("98765432");
   await expect(page.getByText(/has 10 digits after \+91/)).toBeVisible();
   await page.getByLabel("Mobile number").fill("9876543210");
-  expect(await page.getByLabel("Time zone").evaluate((e)=>e.tagName)).toBe("SELECT"); // chosen from a list, not typed
+  await expect(page.getByLabel("Time zone")).toHaveCount(0); // removed for every role, like Preferred language
+  await expect(page.getByLabel("Preferred language")).toHaveCount(0);
   await page.getByLabel("About me").fill("Final year student, 3 projects in web development.");
   await page.getByRole("button",{name:"Save introduction"}).click();
   await expect(page.getByText("Final year student, 3 projects in web development.")).toBeVisible();

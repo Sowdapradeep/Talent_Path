@@ -106,7 +106,20 @@ def test_tutor_opens_a_new_topic_by_name_once_and_the_lesson_has_theory_and_a_ta
     ctx = client.get("/api/studio/context?concept_id=python.dicts", headers=h).json()
     [intro] = ctx["history"]
     assert intro["author"] == "tutor" and intro["content"].startswith("Hi Ravi! Let's start **Python**: Dictionaries.")
-    assert "```python" in intro["content"] and "Your turn" in intro["content"]
+    # the opening is one short step (why and the idea), not the whole lesson: code and the task come in later steps
+    assert "```" not in intro["content"] and "Your turn" not in intro["content"] and len(intro["content"]) < 700
+    total = ctx["lesson_progress"]["of"]
+    assert ctx["lesson_progress"] == {"shown": 1, "of": total} and total >= 3
+    steps = []
+    for n in range(2, total + 1):
+        out = client.post("/api/studio/tutor/next", headers=h, json={"concept_id": "python.dicts"}).json()
+        assert out == {"step": n, "of": total, "done": n == total}
+        steps.append(client.get("/api/studio/context?concept_id=python.dicts", headers=h).json()["history"][-1]["content"])
+    assert any("```python" in s for s in steps) and "Your turn" in steps[-1]
+    assert all("Press **Next step**" in s for s in steps[:-1])  # every step but the task invites the next one
+    # after the task there is nothing more to give
+    assert client.post("/api/studio/tutor/next", headers=h, json={"concept_id": "python.dicts"}).json()["done"] is True
+    assert len(client.get("/api/studio/context?concept_id=python.dicts", headers=h).json()["history"]) == total
     lesson = ctx["lesson"]
     assert lesson["theory"] and lesson["key_points"] and lesson["example"]["code"]
     assert lesson["task"]["kind"] == "exercise" and lesson["task"]["problem_id"] == "py.char-count" and lesson["task"]["steps"]
@@ -139,7 +152,10 @@ def test_a_beginner_gets_a_step_by_step_java_lesson_and_a_full_quiz(client, as_u
     # the tutor starts from zero: the first program, its code, and what comes next
     [intro] = ctx["history"]
     assert intro["content"].startswith("Hi Ravi! Let's start **Java**: Java syntax and types.")
-    assert "```java" in intro["content"] and "System.out.println" in intro["content"]
+    client.post("/api/studio/tutor/next", headers=h, json={"concept_id": "java.basics"})
+    first = client.get("/api/studio/context?concept_id=java.basics", headers=h).json()["history"][-1]["content"]
+    assert first.startswith("**Step 2 of") and "Your first program" in first
+    assert "```java" in first and "System.out.println" in first
     # several authored questions, not one generated restatement of the notes
     # every authored question is in the pool, with "why" and "what does this code print" from the lesson
     ids = [q["id"] for q in ctx["quiz"]]
@@ -218,3 +234,43 @@ def test_theory_only_topic_has_no_code_in_the_lesson(client, as_user):
     lesson = client.get("/api/studio/context?concept_id=aws.core", headers=h).json()["lesson"]
     assert lesson["example"] is None and lesson["trace"] is None
     assert lesson["theory"] and "working code" not in lesson["objective"]
+
+
+def test_next_topic_opens_only_after_this_topics_check_and_the_sections_checkpoint(client, as_user, db):
+    from sqlalchemy import select
+
+    from app.core import roadmap as roadmaps
+    from app.db.models import LearningGoal, User
+    h = as_user(STUDENT)
+    user = db.scalar(select(User).where(User.email == STUDENT))
+    goal = LearningGoal(user_id=user.id, entry_option="technology", technology_ids=["python"])
+    db.add(goal)
+    db.flush()
+    road = roadmaps.generate(db, user, goal)
+    db.commit()
+    rows = roadmaps.items(db, road)
+    learn = [r for r in rows if r.kind == "learn" and r.technology_id == "python"]
+    seq = lambda cid: client.get("/api/studio/context", headers=h, params={"concept_id": cid}).json()["sequence"]  # noqa: E731
+    first = seq(learn[0].concept_id)
+    assert first["source"] == "roadmap" and first["next"] and first["next_locked"]
+    assert "check" in first["next_locked_reason"]
+    learn[0].status = "done"  # as if its topic check was passed
+    db.commit()
+    assert not seq(learn[0].concept_id)["next_locked"]
+    # the last topic of a section, done: the next section waits for that section's checkpoint
+    first_sec = roadmaps.sections(rows)[0]
+    for r in rows:
+        if r.id in first_sec["item_ids"] and r.kind == "learn":
+            r.status = "done"
+    db.commit()
+    end = seq(first_sec["concepts"][-1])
+    assert end["next_locked"] and "checkpoint" in end["next_locked_reason"]
+
+
+def test_the_tutor_greets_by_first_name_and_skips_a_title():
+    from types import SimpleNamespace
+    from app.core.studio import first_name
+    assert first_name(SimpleNamespace(name="Prof. Kumar (synthetic mentor)")) == "Kumar"
+    assert first_name(SimpleNamespace(name="Dr Anitha Rao")) == "Anitha"
+    assert first_name(SimpleNamespace(name="Ravi (synthetic associate)")) == "Ravi"
+    assert first_name(SimpleNamespace(name="")) == "there"

@@ -1,7 +1,7 @@
 // Checklist sections 1–12: input, name, email, password, number, phone, dropdown, checkbox, date, file upload,
 // form submission and error messages, applied to every TalentPath form.
 import { expect, test } from "@playwright/test";
-import { alerts, invalid, na, ready, save, signIn, signInAdmin, signOut, studentInvite, tc } from "./lib";
+import { alerts, invalid, ready, save, signIn, signInAdmin, signOut, studentInvite, tc } from "./lib";
 
 test.describe.configure({ mode: "serial" });
 
@@ -171,14 +171,13 @@ test("Accept invite (new account)", async ({ page }) => {
   await pwCase("TC-PW-02", "Letters only", "abcdefgh", /letter and one number/i);
   await pwCase("TC-PW-03", "Numbers only", "12345678", /letter and one number/i);
   await pwCase("TC-PW-04", "Over 72 bytes (Tamil letters)", `${"அ".repeat(25)}1`, /too long/i);
+  await pwCase("TC-PW-07", "Minimum length with lowercase letters and a digit", "example7", null);
   await pwCase("TC-PW-05", "Valid", "Strong-pass-12", null);
   await tc(page, { id: "TC-PW-06", category: "4 Password", screen: S, scenario: "Confirmation doesn't match", data: "Strong-pass-12 / Strong-pass-13", expected: "\"The two passwords do not match\"" }, async () => {
     await confirm.fill("Strong-pass-13");
     const err = await alerts(page);
     return { pass: /do not match/.test(err), actual: err || "No error" };
   });
-  na({ id: "TC-PW-07", category: "4 Password", screen: S, scenario: "Upper case / special character required", data: "-", expected: "-" },
-    "Not a TalentPath rule: passwords need 8+ characters with a letter and a number (NIST guidance prefers length over symbol rules).");
   await tc(page, { id: "TC-INV-01", category: "8 Checkbox", screen: S, scenario: "Privacy consent is required", data: "valid form, box not ticked", expected: "Create account stays off" }, async () => {
     await name.fill("  Qa   Student "); await pw.fill("Strong-pass-12"); await confirm.fill("Strong-pass-12");
     return { pass: await create.isDisabled(), actual: (await create.isDisabled()) ? "Button disabled" : "Button enabled" };
@@ -205,10 +204,14 @@ test("Accept invite (new account)", async ({ page }) => {
     await expect(page.getByRole("heading", { name: "Invite not valid" })).toBeVisible();
     return { pass: true, actual: "Shows \"Invite not valid\"" };
   });
-  na({ id: "TC-USER-01", category: "2 Username", screen: S, scenario: "Username rules (duplicate, reserved, starts with number)", data: "-", expected: "-" },
-    "TalentPath has no usernames: people sign in with their email. Duplicate email is covered by TC-EMAIL-07.");
-  na({ id: "TC-PHONE-01", category: "6 Phone number", screen: "All", scenario: "Phone number checks", data: "-", expected: "-" },
-    "TalentPath does not collect phone numbers.");
+  await tc(page, { id: "TC-USER-01", category: "3 Email", screen: "Sign in", scenario: "Email required instead of a bare username", data: "student", expected: "Invalid email, no sign-in request" }, async () => {
+    await page.goto("/login");
+    const email = page.getByLabel("Email");
+    await email.fill("student");
+    await expect(email).toHaveAttribute("type", "email");
+    const mismatch = await email.evaluate((el: HTMLInputElement) => el.validity.typeMismatch);
+    return { pass: mismatch, actual: mismatch ? "Bare username is invalid before submission" : "Accepted as email" };
+  });
   save("03-invite");
 });
 
@@ -265,8 +268,19 @@ test("Invite people (mentor) and bulk upload", async ({ page }) => {
     const text = await count.innerText();
     return { pass: /split/.test(text), actual: text };
   });
-  na({ id: "TC-FILE-06", category: "10 File upload", screen: S, scenario: "Upload progress / cancel / network failure", data: "-", expected: "-" },
-    "The CSV is read in the browser; nothing is uploaded until Send, so there is no upload progress or cancel step.");
+  await tc(page, { id: "TC-FILE-06", category: "10 File upload", screen: S, scenario: "Bulk invite service unavailable after CSV preview", data: "One local address, simulated 503", expected: "Error shown, address preserved and Send enabled for retry" }, async () => {
+    const address = "retry@college.example";
+    const input = page.getByTestId("invite-emails");
+    await input.fill("");
+    await csv.setInputFiles({ name: "retry.csv", mimeType: "text/csv", buffer: Buffer.from(address) });
+    await expect(count).toContainText("1 email found");
+    await page.route("**/api/invites/bulk", route => route.fulfill({ status: 503, json: { message: "QA service unavailable" } }));
+    await send.click();
+    await expect(page.getByRole("alert").filter({ hasText: "QA service unavailable" })).toBeVisible();
+    await expect(input).toHaveValue(/retry@college\.example/);
+    await expect(send).toBeEnabled();
+    return { pass: true, actual: "Bulk send failed visibly and retained the address for retry" };
+  });
   save("04-people");
 });
 
@@ -337,7 +351,7 @@ test("Colleges (administrator)", async ({ page }) => {
     const collegeBack = await page.getByTestId("invite-college").isVisible();
     return { pass: mgr && collegeHidden && collegeBack, actual: `Manager: colleges-to-manage ${mgr ? "shown" : "hidden"}, college list ${collegeHidden ? "hidden" : "shown"}; Student: college ${collegeBack ? "shown" : "hidden"}` };
   });
-  await tc(page, { id: "TC-DROP-03", category: "7 Dropdown / 16 Accessibility", screen: "Invite people", scenario: "Keyboard changes the dropdown", data: "focus Role, press ArrowDown", expected: "Selection changes" }, async () => {
+  await tc(page, { id: "TC-DROP-04", category: "7 Dropdown / 16 Accessibility", screen: "Invite people", scenario: "Keyboard changes the dropdown", data: "focus Role, press ArrowDown", expected: "Selection changes" }, async () => {
     const role = page.getByTestId("invite-role");
     const before = await role.inputValue();
     await role.focus(); await page.keyboard.press("ArrowDown");
@@ -368,13 +382,24 @@ test("Edit profile and About you", async ({ page }) => {
       await field(label).fill(original);
       return { pass: (!!err && off) === refuse, actual: err ? `Error: ${err}; Save ${off ? "disabled" : "enabled"}` : `No error; Save ${off ? "disabled" : "enabled"}` };
     });
-  await tc(page, { id: "TC-PROFILE-01", category: "1 Input", screen: S, scenario: "Full name: letters and numbers", data: "\"Asha123\"", expected: "The numbers don't appear in the box" }, async () => {
-    const original = await field("Full name").inputValue();
-    await field("Full name").fill("Asha123");
-    const kept = await field("Full name").inputValue();
-    await field("Full name").fill(original);
-    return { pass: kept === "Asha", actual: `Box shows ${JSON.stringify(kept)}` };
-  });
+  const NAME_FIELDS = ["First name", "Middle name", "Last name"] as const;
+  const nameDigits = async (id: string, label: string) =>
+    tc(page, { id, category: "1 Input / 2 Name", screen: S, scenario: `${label}: letters and numbers`, data: "\"Asha123\"", expected: "The numbers don't appear in the box" }, async () => {
+      const original = await field(label).inputValue();
+      await field(label).fill("Asha123");
+      const kept = await field(label).inputValue();
+      await field(label).fill(original);
+      return { pass: kept === "Asha", actual: `Box shows ${JSON.stringify(kept)}` };
+    });
+  await nameDigits("TC-PROFILE-01", "First name");
+  await nameDigits("TC-PROFILE-10", "Middle name");
+  await nameDigits("TC-PROFILE-11", "Last name");
+  await textCase("TC-PROFILE-12", "First name", "dots only", "....", true);
+  await textCase("TC-PROFILE-13", "Middle name", "dots only", "....", true);
+  await textCase("TC-PROFILE-14", "Last name", "dots only", "....", true);
+  await textCase("TC-PROFILE-15", "First name", "empty (required)", "", true);
+  await textCase("TC-PROFILE-16", "Middle name", "empty (optional)", "", false);
+  await textCase("TC-PROFILE-17", "Last name", "empty (optional)", "", false);
   await textCase("TC-PROFILE-02", "Department", "dots only", "....", true);
   await textCase("TC-PROFILE-03", "Department", "HTML tags", "<b>CSE</b>", true);
   await textCase("TC-PROFILE-04", "Current location", "numbers only", "600001", true);
@@ -404,13 +429,44 @@ test("Edit profile and About you", async ({ page }) => {
     const stayed = page.url().endsWith("/profile");
     return { pass: stayed || dialogs.length > 0, actual: stayed || dialogs.length ? "Warned" : "Left the page without warning; the change was lost" };
   });
-  await tc(page, { id: "TC-PROFILE-09", category: "11 Form submission", screen: S, scenario: "Save a valid change", data: "Department \"ECE\"", expected: "\"Profile saved\"; shown on the profile" }, async () => {
-    await page.goto("/profile");
-    await page.getByTestId("edit-profile").click();
-    await field("Department").fill("ECE");
+  const openEdit = async () => { await page.goto("/profile"); await page.getByTestId("edit-profile").click(); };
+  await tc(page, { id: "TC-PROFILE-09", category: "11 Form submission", screen: S, scenario: "Save a valid change, then refresh", data: "Department \"ECE\" (\"EEE\" if it is already ECE), save, reload", expected: "\"Profile saved\"; shown on the profile and still there after the reload" }, async () => {
+    await openEdit();
+    const next = (await field("Department").inputValue()) === "ECE" ? "EEE" : "ECE"; // always a real change
+    await field("Department").fill(next);
     await save_.click();
     await expect(page.getByText("Profile saved")).toBeVisible();
-    return { pass: await page.getByText("ECE").first().isVisible(), actual: "Saved and shown" };
+    // the Department row under About, so the text can't be matched somewhere else on the page
+    const shown = page.locator("main dl > div").filter({ has: page.locator("dt", { hasText: /^Department$/ }) }).locator("dd");
+    await expect(shown).toHaveText(next);
+    await page.reload();
+    await expect(shown).toHaveText(next, { timeout: 15_000 });
+    await page.getByTestId("edit-profile").click();
+    const kept = await field("Department").inputValue();
+    return { pass: kept === next, actual: `Saved ${next}; shown after the reload; the form holds ${JSON.stringify(kept)}` };
+  });
+  await tc(page, { id: "TC-PROFILE-18", category: "11 Form submission / 2 Name", screen: S, scenario: "Save first, middle and last name, then refresh", data: "Asha / Devi / Raman, save, reload; then the original name is put back", expected: "All three parts kept after the reload" }, async () => {
+    const read = async () => { const out: string[] = []; for (const f of NAME_FIELDS) out.push(await field(f).inputValue()); return out; };
+    const write = async (values: readonly string[]) => {
+      for (const [i, f] of NAME_FIELDS.entries()) await field(f).fill(values[i] ?? "");
+      await save_.click();
+      await expect(page.getByTestId("edit-profile")).toBeVisible(); // the form closes only once the save succeeded
+    };
+    const wanted = ["Asha", "Devi", "Raman"];
+    await openEdit();
+    const original = await read();
+    let kept: string[];
+    try {
+      await write(wanted);
+      await page.reload();
+      await expect(page.locator("main h1")).toHaveText(wanted.join(" "), { timeout: 15_000 });
+      await page.getByTestId("edit-profile").click();
+      kept = await read();
+    } finally {
+      await openEdit();
+      await write(original);
+    }
+    return { pass: kept.join("|") === wanted.join("|"), actual: `After the reload: ${kept.map((x) => JSON.stringify(x)).join(", ")}` };
   });
 
   // About you (learner start page): the daily hours number field and career goal
@@ -436,6 +492,23 @@ test("Edit profile and About you", async ({ page }) => {
     await goal.fill("<b>Developer</b>");
     const err = await alerts(page);
     return { pass: !!err, actual: err ? `Error: ${err}` : "No message until Save; then the server refuses it" };
+  });
+  await tc(page, { id: "TC-PHONE-01", category: "6 Phone number", screen: "Professional details", scenario: "Indian mobile number validation", data: "Mixed characters, short number and valid length", expected: "Digits only, length error clears at ten digits" }, async () => {
+    await page.goto("/profile");
+    await page.getByRole("navigation", { name: "Profile sections" }).getByRole("button", { name: "Professional details" }).click();
+    await page.getByRole("button", { name: /^(Add|Edit) introduction/ }).click();
+    await page.getByLabel("Country", { exact: true }).fill("Ind");
+    await page.getByTestId("country-option").filter({ hasText: /^India$/ }).click();
+    await expect(page.getByTestId("phone-country")).toHaveValue("IN");
+    const phone = page.getByLabel("Mobile number");
+    await phone.fill("98765abc432");
+    await expect(phone).toHaveValue("98765432");
+    const error = page.getByText(/has 10 digits after \+91/);
+    await expect(error).toBeVisible();
+    await phone.fill("9876543210");
+    await expect(phone).toHaveValue("9876543210");
+    await expect(error).toBeHidden();
+    return { pass: true, actual: "Country code, digit filtering and length correction verified without saving" };
   });
   save("06-profile");
 });
@@ -488,6 +561,13 @@ test("Projects (manager): text, numbers, dates, dropdowns", async ({ page }) => 
   });
   await page.goto("/manager/projects");
   await name.fill("QA project"); await date.fill(iso(14));
+  await tc(page, { id: "TC-DATE-01", category: "9 Date", screen: S, scenario: "Future start with minimum project duration", data: "14 days ahead, one week", expected: "Valid start and duration, Create enabled" }, async () => {
+    await weeks.fill("1");
+    await expect(create).toBeEnabled();
+    const valid = !(await invalid(date)) && !(await invalid(weeks)) && await weeks.inputValue() === "1";
+    await weeks.fill("12");
+    return { pass: valid, actual: valid ? "One week accepted for a future start" : "Invalid date or duration" };
+  });
   await tc(page, { id: "TC-PROJ-10", category: "9 Date", screen: S, scenario: "Leap-year date", data: "2028-02-29", expected: "Accepted" }, async () => {
     await date.fill("2028-02-29");
     const err = await alerts(page);
@@ -512,7 +592,6 @@ test("Projects (manager): text, numbers, dates, dropdowns", async ({ page }) => 
     const n = (Array.isArray(ps) ? ps : ps.items ?? []).filter((p: { name: string }) => p.name === pname).length;
     return { pass: n === 1, actual: `${n} project${n === 1 ? "" : "s"} named "${pname}" listed` };
   });
-  na({ id: "TC-DATE-01", category: "9 Date", screen: S, scenario: "Start date before end date", data: "-", expected: "-" }, "Projects have a start date and a number of weeks, not an end date.");
   save("07-projects");
 });
 

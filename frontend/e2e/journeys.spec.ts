@@ -74,6 +74,9 @@ test("student: the tutor opens a new topic by name and the Learn tab gives theor
   await expect(page.getByText("Welcome,")).toBeVisible();
   await page.goto("/studio/python.lists");
   await expect(page.getByText(/Let's start/).first()).toBeVisible({ timeout: 15_000 });
+  // the tutor teaches in short steps: the idea first, then the next step on request
+  await page.getByTestId("tutor-next-step").click();
+  await expect(page.getByText(/Step 2 of \d+/).first()).toBeVisible({ timeout: 15_000 });
   await expect(page.getByRole("heading", { name: "Theory" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Key points" })).toBeVisible();
   const task = page.getByTestId("lesson-task");
@@ -530,8 +533,17 @@ test("student: the quiz has a set of questions, offers a new set and moves on to
     await page.getByRole("button", { name: "Check", exact: true }).click();
     await page.getByTestId("quiz-next").click();
   }
-  await page.getByTestId("quiz-next-topic").click();
-  await expect(page).not.toHaveURL(/python\.lists$/);
+  // On a roadmap the next topic stays locked until this topic's check is passed (the quiz alone does not clear it),
+  // and the panel says so; without a roadmap for this topic the learner moves straight on.
+  const next = page.getByTestId("quiz-next-topic");
+  const lockedNote = page.getByTestId("quiz-next-locked");
+  await expect(next.or(lockedNote)).toBeVisible();
+  if (await lockedNote.isVisible()) {
+    await expect(lockedNote).toContainText("Pass this topic's check");
+  } else {
+    await next.click();
+    await expect(page).not.toHaveURL(/python\.lists$/);
+  }
 });
 
 test("student: new to a stack skips the diagnostic and gets a roadmap from the basics", async ({ page }) => {
@@ -846,8 +858,8 @@ test("mentor sees a student's activity, stage, mistakes and improvement, with em
 });
 
 test("mentor changes their profile picture: wrong files are refused, the picture is previewed, saved and kept after reload", async ({ page }) => {
-  // a 4×4 red PNG
-  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEElEQVR4nGM4o+QCRwzEcQD6AxMhC4g1TwAAAABJRU5ErkJggg==", "base64");
+  // an 8×8 PNG, red on the left and blue on the right, so moving it in the frame changes what is saved
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAFElEQVR4nGP4z8AAR0jM/wxDSwIA6TA/wRjsoYgAAAAASUVORK5CYII=", "base64");
   await page.goto("/login");
   await page.getByTestId("demo-mentor").click();
   await expect(page.getByText("Welcome,")).toBeVisible();
@@ -861,7 +873,21 @@ test("mentor changes their profile picture: wrong files are refused, the picture
   await page.getByTestId("avatar-file").setInputFiles({ name: "me.png", mimeType: "image/png", buffer: png });
   await expect(editor.getByText("Preview only")).toBeVisible();
   await expect(editor.getByTestId("avatar-image")).toBeVisible();
+  // adjust before saving: zoom in, drag the picture, and the preview follows; Reset puts it back
+  await expect(editor.getByTestId("avatar-cropper")).toBeVisible();
+  const before = await editor.getByTestId("avatar-image").getAttribute("src");
+  await editor.getByTestId("avatar-zoom").fill("2.5");
+  const frame = editor.getByTestId("avatar-crop-frame");
+  const box = (await frame.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 60, box.y + box.height / 2 + 30, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(() => editor.getByTestId("avatar-image").getAttribute("src")).not.toBe(before);
+  await editor.getByTestId("avatar-crop-reset").click();
+  await expect(editor.getByTestId("avatar-zoom")).toHaveValue("1");
   await page.getByTestId("avatar-save").click();
+  await expect(editor.getByTestId("avatar-cropper")).toHaveCount(0);
   await expect(page.getByText("Profile picture saved")).toBeVisible();
   await page.reload();
   await expect(page.getByTestId("avatar-image").first()).toBeVisible();
@@ -888,6 +914,10 @@ test("clearing a number box leaves it empty instead of showing 0", async ({ page
   await expect(page.getByText("Enter a value between 1 and 24")).toBeVisible();
   await hours.fill("3");
   await expect(page.getByText("Enter a value between 1 and 24")).toHaveCount(0);
+  // number boxes take digits only: e, E, + and - are never typed in
+  await hours.fill("");
+  await hours.pressSequentially("e+-E1");
+  await expect(hours).toHaveValue("1");
 });
 
 test("a skill claimed from a certificate gets an uploaded or existing certificate", async ({ page }) => {

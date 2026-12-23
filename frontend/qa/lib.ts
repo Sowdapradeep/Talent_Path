@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { expect, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 export const OUT = join(dirname(fileURLToPath(import.meta.url)), "..", "qa-results");
 mkdirSync(join(OUT, "evidence"), { recursive: true });
@@ -39,7 +39,13 @@ export function na(c: Case, reason: string) {
 
 export function save(group: string) {
   mkdirSync(join(OUT, "cases"), { recursive: true });
-  writeFileSync(join(OUT, "cases", `${group}.json`), JSON.stringify(results.splice(0), null, 2));
+  const rows = results.splice(0);
+  writeFileSync(join(OUT, "cases", `${group}.json`), JSON.stringify(rows, null, 2));
+  // Send only the current run's IDs and verdicts, never form data or past reports.
+  test.info().annotations.push({
+    type: "qa-results",
+    description: JSON.stringify(rows.map(({ id, status }) => ({ id, status }))),
+  });
 }
 
 export async function alerts(page: Page): Promise<string> {

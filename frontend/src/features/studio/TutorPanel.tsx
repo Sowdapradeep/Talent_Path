@@ -1,6 +1,6 @@
 /** Studio: the AI tutor panel, with speech input and the notes download. */
 import { useEffect, useRef, useState } from "react";
-import { Bot, Download, Lightbulb, Mic, MicOff, Send } from "lucide-react";
+import { ArrowRight, Bot, Download, Lightbulb, Mic, MicOff, Send } from "lucide-react";
 import { useToast } from "@/components/toast";
 import { Button } from "@/components/ui/button";
 import { ErrorNote, Textarea } from "@/components/ui/primitives";
@@ -128,6 +128,21 @@ export function TutorPanel({ ctx, problemId, locked, failing, onChange }: { ctx:
       setBusy(false);
     }
   };
+  // The tutor teaches the topic in short steps; the learner asks for each next one (or asks a question first).
+  const progress = ctx.lesson_progress;
+  const moreSteps = !locked && progress != null && progress.shown > 0 && progress.shown < progress.of;
+  const nextStep = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api("/api/studio/tutor/next", { method: "POST", json: { concept_id: ctx.concept.id } });
+      onChange();
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
   const hint = async () => {
     if (!problemId) return;
     setHinting(true);
@@ -165,6 +180,14 @@ export function TutorPanel({ ctx, problemId, locked, failing, onChange }: { ctx:
             {h.author === "user" ? <div className="whitespace-pre-wrap">{h.content}</div> : <Markdown text={h.content} />}
           </div>
         ))}
+        {moreSteps && !busy && (
+          <div className="mr-4 flex flex-wrap items-center gap-2">
+            <Button size="sm" onClick={() => void nextStep()} data-testid="tutor-next-step">
+              Next step <ArrowRight size={14} aria-hidden />
+            </Button>
+            <span className="text-xs text-slate-500">Step {progress.shown} of {progress.of} · or ask a question below</span>
+          </div>
+        )}
         {busy && (
           <div className="mr-6 flex w-fit items-center gap-1 rounded-lg bg-slate-100 px-3 py-2.5" aria-label="Tutor is thinking">
             {[0, 1, 2].map((i) => <span key={i} className="h-1.5 w-1.5 animate-bounce rounded-full bg-slate-400" style={{ animationDelay: `${i * 120}ms` }} />)}

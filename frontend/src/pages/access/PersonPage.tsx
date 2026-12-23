@@ -1,10 +1,11 @@
 // Profile of one person, opened from People (administrators), Mentors (managers) or My students (mentors).
 import { Passport } from "./Passport";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { FileCheck2, ImagePlus, Pencil, Trash2, Upload, X } from "lucide-react";
 import { Avatar } from "@/components/Avatar";
-import { shrinkAvatar } from "@/lib/avatar";
+import { AvatarCropper } from "@/components/AvatarCropper";
+import { type AvatarCrop, CROP_START, cropAvatar, loadAvatar } from "@/lib/avatar";
 import { PageHeader, pageBody } from "@/components/Layout";
 import { Button } from "@/components/ui/button";
 import { Badge, Card, CardBody, CardHeader, ErrorNote, Field, Input, LoadState, Progress, Select } from "@/components/ui/primitives";
@@ -15,7 +16,7 @@ import * as v from "@/lib/validate";
 import { LEAVE_MESSAGE, useUnsavedWarning } from "@/lib/unsaved";
 import { formatDateTime, formatDayMonth } from "@/lib/dates";
 import type { About, LearnerProgress, PersonProfile } from "@/types/people";
-import { certificateFileError } from "@/components/CertificatePicker";
+import { certificateFileError } from "@/lib/certificateFile";
 
 type ProfilePerson = PersonProfile["person"];
 
@@ -56,22 +57,38 @@ function AvatarEditor({ person, onChanged }: { person: ProfilePerson; onChanged:
   const toast = useToast();
   const { refresh } = useAuth();
   const input = useRef<HTMLInputElement>(null);
-  const [preview, setPreview] = useState<string | null>(null);
+  // the chosen picture and where it sits in the round frame; the preview is exactly what will be saved
+  const [picked, setPicked] = useState<{ img: HTMLImageElement; crop: AvatarCrop; preview: string } | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
+  const preview = picked?.preview ?? null;
   const shown = preview ?? person.avatar;
+  // the picture is read through an object URL: release it when the picture is dropped, replaced or the page closes
+  const url = useRef<string | null>(null);
+  const release = () => { if (url.current) URL.revokeObjectURL(url.current); url.current = null; };
+  useEffect(() => release, []);
+  const drop = () => { release(); setPicked(null); };
   const choose = async (file: File | undefined) => {
     setError(null);
     if (!file) return;
-    try { setPreview(await shrinkAvatar(file)); } catch (e) { setPreview(null); setError(e); }
+    try {
+      const img = await loadAvatar(file);
+      release();
+      url.current = img.src;
+      setPicked({ img, crop: CROP_START, preview: cropAvatar(img, CROP_START) });
+    } catch (e) { drop(); setError(e); }
     if (input.current) input.current.value = "";
+  };
+  const move = (crop: AvatarCrop) => {
+    if (!picked) return;
+    try { setPicked({ ...picked, crop, preview: cropAvatar(picked.img, crop) }); } catch (e) { setError(e); }
   };
   const send = async (image: string | null) => {
     setBusy(true); setError(null);
     try {
       if (image) await api("/api/me/avatar", { method: "PUT", json: { image } });
       else await api("/api/me/avatar", { method: "DELETE" });
-      setPreview(null);
+      drop();
       await refresh(); // the sidebar picture updates too
       toast.success(image ? "Profile picture saved" : "Profile picture removed");
       onChanged();
@@ -82,7 +99,7 @@ function AvatarEditor({ person, onChanged }: { person: ProfilePerson; onChanged:
       <Avatar name={person.name} src={shown} className="h-20 w-20 text-2xl" />
       <div className="space-y-2">
         <div className="text-sm font-medium text-slate-700">Profile picture</div>
-        <p className="text-xs text-slate-500">PNG, JPEG or WebP. It is cropped to a square and shrunk before saving.</p>
+        <p className="text-xs text-slate-500">PNG, JPEG or WebP. After choosing, drag and zoom to fit it in the circle.</p>
         <input ref={input} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" id="avatar-file"
           data-testid="avatar-file" onChange={(e) => void choose(e.target.files?.[0])} />
         <div className="flex flex-wrap gap-2">
@@ -90,13 +107,14 @@ function AvatarEditor({ person, onChanged }: { person: ProfilePerson; onChanged:
             <ImagePlus size={14} aria-hidden /> {person.avatar || preview ? "Choose another picture" : "Choose a picture"}
           </Button>
           {preview && <Button type="button" size="sm" loading={busy} onClick={() => void send(preview)} data-testid="avatar-save">Save picture</Button>}
-          {preview && <Button type="button" size="sm" variant="ghost" onClick={() => { setPreview(null); setError(null); }}>Cancel</Button>}
+          {preview && <Button type="button" size="sm" variant="ghost" onClick={() => { drop(); setError(null); }}>Cancel</Button>}
           {!preview && person.avatar && (
             <Button type="button" size="sm" variant="ghost" loading={busy} onClick={() => void send(null)} data-testid="avatar-remove">
               <Trash2 size={14} aria-hidden /> Remove picture
             </Button>
           )}
         </div>
+        {picked && <AvatarCropper img={picked.img} crop={picked.crop} onChange={move} />}
         {preview && <p className="text-xs text-amber-700" role="status">Preview only: select Save picture to keep it.</p>}
         <ErrorNote error={error} />
       </div>

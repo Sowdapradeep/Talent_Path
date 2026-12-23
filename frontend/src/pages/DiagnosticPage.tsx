@@ -10,7 +10,8 @@ import { Badge, Card, CardBody, CardHeader, ErrorNote, Progress, Skeleton } from
 import { api } from "@/lib/api";
 import { useApi } from "@/lib/auth";
 import { cn } from "@/lib/utils";
-import { IoHint, languageName, phoneEditorOptions } from "@/lib/languages";
+import { languageName, phoneEditorOptions } from "@/lib/languages";
+import { IoHint } from "@/components/IoHint";
 import type { DiagnosticAnswer, DiagnosticFeedback, DiagnosticItem, DiagnosticState } from "@/types/learning";
 
 const RESULT_GROUPS = [

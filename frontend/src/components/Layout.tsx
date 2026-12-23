@@ -9,7 +9,7 @@ import { BackToTester } from "@/components/testing/TesterBar";
 import { api, tokenStore, type User } from "@/lib/api";
 import { useApi, useAuth } from "@/lib/auth";
 import { useTheme, type ThemeChoice } from "@/lib/theme";
-import { agentName, describeEvent } from "@/lib/topics";
+import { describeEvent, noticeSource } from "@/lib/topics";
 import { cn } from "@/lib/utils";
 import { homePath } from "@/lib/home";
 import type { Goal } from "@/types/learning";
@@ -406,13 +406,13 @@ export function Layout() {
             {user?.role === "admin" && <Link to="/activity" className="text-xs text-brand-600 hover:underline">All activity</Link>}
           </div>
           <div className="max-h-96 overflow-y-auto">
-            {notes.items.length === 0 && <div className="px-4 py-6 text-center text-sm text-slate-500">No notifications yet. New queries, replies, messages and agent updates show up here.</div>}
+            {notes.items.length === 0 && <div className="px-4 py-6 text-center text-sm text-slate-500">No notifications yet. New queries, replies and messages show up here.</div>}
             {notes.items.map((n) => {
               const query = n.topic.startsWith("query.") ? Number(n.payload.query_id) : NaN;
               const body = (
                 <>
                   <div>{describeEvent(n.topic, n.payload)}</div>
-                  <div className="mt-0.5 text-xs text-slate-500">{n.topic.startsWith("query.") ? "Help desk" : n.topic === "chat.message" || n.topic === "message.received" ? "Messages" : agentName(n.source)}</div>
+                  <div className="mt-0.5 text-xs text-slate-500">{noticeSource(n.topic)}</div>
                 </>
               );
               return Number.isFinite(query) ? (
@@ -487,7 +487,7 @@ export function Layout() {
             <Bell size={16} className="mt-0.5 shrink-0 text-brand-600" aria-hidden />
             <div className="flex-1">
               <div>{describeEvent(n.topic, n.payload)}</div>
-              <div className="mt-0.5 hidden text-xs text-slate-500 sm:block">via {agentName(n.source)} · A2A event {n.topic}</div>
+              <div className="mt-0.5 hidden text-xs text-slate-500 sm:block">{noticeSource(n.topic)}</div>
             </div>
             <button onClick={() => notes.dismiss(n.id)} aria-label="Dismiss" className="text-slate-500 hover:text-slate-700"><X size={14} /></button>
           </div>

@@ -24,9 +24,16 @@ def practice_problems(concept_id: str) -> list[dict]:
             if p["pool"] == "practice" and concept_id in p["concepts"]]
 
 
+_TITLES = {"prof", "dr", "mr", "mrs", "ms", "miss", "sir"}
+
+
 def first_name(user: User) -> str:
-    """How the tutor greets someone: the first word of their name ("Ravi (synthetic associate)" -> "Ravi")."""
-    return (user.name or "there").split("(")[0].strip().split(" ")[0] or "there"
+    """How the tutor greets someone: the first word of their name, skipping a title ("Ravi (synthetic associate)" ->
+    "Ravi", "Prof. Kumar" -> "Kumar")."""
+    words = (user.name or "").split("(")[0].split()
+    while len(words) > 1 and words[0].rstrip(".").lower() in _TITLES:
+        words = words[1:]
+    return words[0] if words else "there"
 
 
 def _sentences(text: str) -> list[str]:
@@ -77,14 +84,14 @@ def lesson(db: Session, user: User, concept: Concept, language: str | None, prob
                 "solved": chosen["id"] in solved,
                 "steps": ["Open the exercise: it loads into the editor with starter code.",
                           "Read the example input and the expected output.",
-                          f"Write the code using {concept.name.lower()}, then press Run tests.",
+                          f"Write the code using {concept.name.lower()}, then press Submit to run the tests.",
                           "Fix what fails until every test passes. Ask the tutor if you are stuck; it gives hints, not the answer."]}
     elif language:
         idea = _try_line(catalog.starter(concept.id)) or _try_line(example)
         task = {"kind": "scratch", "title": f"Try {concept.name.lower()} in the editor",
                 "statement": idea or f"Change the example so it does something new with {concept.name.lower()}, "
                                      f"and predict the output before you run it.",
-                "steps": ["The editor already has a runnable example. Press Run and read the output.",
+                "steps": ["The editor already has a runnable example. Press Run code and read the output.",
                           "Change one thing as the task says, predict the new output, then Run again.",
                           "Take the quick check when you can explain why the output changed."]}
     elif curated and curated.get("try"):
@@ -115,17 +122,62 @@ def lesson(db: Session, user: User, concept: Concept, language: str | None, prob
             "code_language": (curated or {}).get("language") or language}
 
 
+def lesson_steps(lesson: dict) -> list[dict]:
+    """The tutor teaches a topic in short steps, one message each: the idea first, then each lesson step (or one small
+    example), the common mistakes, and last the task. Never everything in one long message."""
+    steps: list[dict] = [{"kind": "idea"}]
+    sections = lesson.get("sections") or []
+    for s in sections:
+        steps.append({"kind": "section", "heading": s.get("heading", ""), "body": s.get("body", ""),
+                      "code": s.get("code"), "output": s.get("output")})
+    example = (lesson.get("example") or {}).get("code")
+    if not sections and example:
+        steps.append({"kind": "example", "code": example, "language": (lesson.get("example") or {}).get("language")})
+    if lesson.get("watch_out"):
+        steps.append({"kind": "watch_out", "points": lesson["watch_out"]})
+    steps.append({"kind": "task", "task": lesson.get("task") or {}})
+    return steps
+
+
+def _steps_shown(db: Session, user_id: int, concept_id: str, total: int) -> int:
+    """How many lesson steps the tutor has given. A lesson opened before steps existed came in one message: done."""
+    metas = [m.meta or {} for m in db.scalars(select(TutorMessage).where(
+        TutorMessage.user_id == user_id, TutorMessage.concept_id == concept_id, TutorMessage.author == "tutor"))]
+    if any(m.get("kind") == "lesson_intro" for m in metas):
+        return total
+    return sum(1 for m in metas if m.get("kind") == "lesson_step")
+
+
+def _give_step(db: Session, user: User, concept_id: str, llm: LLMProvider, ctx: dict, number: int) -> dict:
+    steps = lesson_steps(ctx["lesson"])
+    text = llm.lesson_step(ctx, steps[number - 1], number, len(steps))
+    db.add(TutorMessage(user_id=user.id, concept_id=concept_id, author="tutor", content=text,
+                        meta={"kind": "lesson_step", "step": number, "of": len(steps),
+                              "provider": getattr(llm, "name", "unknown")}))
+    db.flush()
+    return {"step": number, "of": len(steps), "done": number >= len(steps)}
+
+
 def start_lesson(db: Session, user: User, concept_id: str, llm: LLMProvider) -> dict:
-    """The tutor opens a topic the learner has not discussed yet: greeting by name, the idea, then the task."""
+    """The tutor opens a topic the learner has not discussed yet with its first short step: greeting by name, why the
+    topic matters and the core idea. The learner asks for each next step (next_lesson_step)."""
     access.require_learning_mode(db, user)
-    concept = catalog.get_concept(db, concept_id)
+    catalog.get_concept(db, concept_id)
     if db.scalar(select(TutorMessage.id).where(TutorMessage.user_id == user.id, TutorMessage.concept_id == concept_id)):
         return {"started": False}
-    ctx = build_context(db, user, concept_id)
-    db.add(TutorMessage(user_id=user.id, concept_id=concept_id, author="tutor", content=llm.lesson_intro(ctx),
-                        meta={"kind": "lesson_intro", "provider": getattr(llm, "name", "unknown")}))
-    db.flush()
+    _give_step(db, user, concept_id, llm, build_context(db, user, concept_id), 1)
     return {"started": True}
+
+
+def next_lesson_step(db: Session, user: User, concept_id: str, llm: LLMProvider) -> dict:
+    """The next short step of the lesson, or {"done": True} once the task has been given."""
+    access.require_learning_mode(db, user)
+    ctx = build_context(db, user, concept_id)
+    total = len(lesson_steps(ctx["lesson"]))
+    shown = _steps_shown(db, user.id, concept_id, total)
+    if shown >= total:
+        return {"step": total, "of": total, "done": True}
+    return _give_step(db, user, concept_id, llm, ctx, shown + 1)
 
 
 def _problem_for_learning(problem_id: str) -> dict:
@@ -152,6 +204,7 @@ def topic_sequence(db: Session, user: User, concept: Concept) -> dict:
     concept is on it, otherwise the technology's concepts in difficulty order."""
     order: list[str] = []
     progress = None
+    rows: list = []
     try:
         r = roadmaps.roadmap_for(db, user.id, concept_id=concept.id)
         rows = roadmaps.items(db, r)
@@ -171,8 +224,20 @@ def topic_sequence(db: Session, user: User, concept: Concept) -> dict:
 
     def ref(j: int) -> dict | None:
         return {"id": order[j], "name": names.get(order[j], order[j])} if 0 <= j < len(order) else None
+    # on a roadmap the next topic opens only after this topic's check is passed (its item is done) and, when it starts
+    # a new section, after that section's checkpoint: the same rule as the roadmap's locks
+    next_locked, why = False, None
+    if source == "roadmap" and i + 1 < len(order):
+        learn = [it for it in rows if it.kind in ("learn", "remediation")]
+        here = [it for it in learn if it.concept_id == concept.id]
+        nxt = [it for it in learn if it.concept_id == order[i + 1]]
+        locked = roadmaps.locked_item_ids(rows)
+        if here and not all(it.status == "done" for it in here):
+            next_locked, why = True, "Pass this topic's check to open the next topic."
+        elif nxt and all(it.id in locked for it in nxt):
+            next_locked, why = True, "Pass this section's checkpoint on your roadmap to open the next topic."
     return {"source": source, "position": i + 1, "total": len(order), "previous": ref(i - 1), "next": ref(i + 1),
-            "roadmap_progress": progress}
+            "next_locked": next_locked, "next_locked_reason": why, "roadmap_progress": progress}
 
 
 def _scope(db: Session, concept: Concept) -> set[str]:
@@ -223,7 +288,7 @@ def build_context(db: Session, user: User, concept_id: str, problem_id: str | No
     problem = catalog.public_problem(_problem_for_learning(problem_id)) if problem_id else None
     tech = catalog.get_technology(db, concept.technology_id)
     language, practice = catalog.studio_language(tech)
-    return section_pack.build(db, user, concept_id) | {
+    out = section_pack.build(db, user, concept_id) | {
         "learner": {"name": first_name(user)},
         "lesson": lesson(db, user, concept, language, problem_id),
         "mode": "assessment" if access.open_assessment(db, user.id) else "learning",
@@ -247,6 +312,9 @@ def build_context(db: Session, user: User, concept_id: str, problem_id: str | No
         "resources": resources(db, concept),
         "hints_used": hint_level(db, user.id, problem_id) if problem_id else 0,
     }
+    total = len(lesson_steps(out["lesson"]))  # how far the tutor's step-by-step lesson has gone
+    out["lesson_progress"] = {"shown": _steps_shown(db, user.id, concept_id, total), "of": total}
+    return out
 
 
 def run_practice(db: Session, user: User, problem_id: str, code: str, runner: CodeRunner) -> dict:

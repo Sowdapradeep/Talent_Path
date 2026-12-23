@@ -1,7 +1,8 @@
 import { Link } from "react-router-dom";
 import { Bar, BarChart, CartesianGrid, LabelList, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { PageHeader, pageBody } from "@/components/Layout";
-import { barGap, barProps, ChartFrame, gridProps, legendProps, useSeries, tooltipProps, xAxisProps, yAxisProps } from "@/components/charts";
+import { ChartFrame, WrappedTick } from "@/components/charts";
+import { barGap, barProps, gridProps, legendProps, useSeries, tooltipProps, xAxisProps, yAxisProps } from "@/components/chartOptions";
 import { Card, CardBody, CardHeader, ErrorNote, Skeleton } from "@/components/ui/primitives";
 import { useApi } from "@/lib/auth";
 import { pct } from "@/lib/utils";
@@ -26,7 +27,7 @@ export default function AcademicPage() {
                 <ResponsiveContainer>
                   <BarChart data={data} margin={{ top: 20, right: 8, left: -12, bottom: 0 }} {...barGap}>
                     <CartesianGrid {...gridProps} />
-                    <XAxis dataKey="name" {...xAxisProps} />
+                    <XAxis dataKey="name" {...xAxisProps} tick={<WrappedTick />} height={44} />
                     <YAxis {...yAxisProps} allowDecimals={false} />
                     <Tooltip {...tooltipProps} />
                     <Legend {...legendProps} />

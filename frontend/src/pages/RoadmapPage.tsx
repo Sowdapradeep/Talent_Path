@@ -86,7 +86,7 @@ function Overall({ goals, byGoal, overall, open }: { goals: Goal[]; byGoal: Map<
   }).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 8);
 
   return (
-    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
+    <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
       <div className="space-y-4">
       {overall.total > 0 && <Card className="px-5 py-4">
         <div className="mb-2 flex items-baseline justify-between text-sm">
@@ -96,7 +96,7 @@ function Overall({ goals, byGoal, overall, open }: { goals: Goal[]; byGoal: Map<
         <Progress value={overall.ratio} label="Overall progress" />
       </Card>}
 
-      <div className={`grid gap-4 ${goals.length > 1 ? "sm:grid-cols-2 lg:grid-cols-1 2xl:grid-cols-2" : ""}`}>
+      <div className={`grid grid-cols-1 gap-4 ${goals.length > 1 ? "sm:grid-cols-2 lg:grid-cols-1 2xl:grid-cols-2" : ""}`}>
         {goals.map((g) => {
           const r = byGoal.get(g.id);
           const next = r?.items.find((i) => i.status !== "done");
@@ -202,7 +202,7 @@ function GoalRoadmap({ goal, road, onChange, onStopped }: { goal: Goal; road: Ro
   road?.items.forEach((i) => (phases[i.phase] ??= []).push(i));
 
   return (
-    <div className="grid gap-6 lg:grid-cols-3">
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
       <div className="space-y-4 lg:col-span-2">
         <Card className="px-5 py-4">
           <div className="flex flex-wrap items-center justify-between gap-3">

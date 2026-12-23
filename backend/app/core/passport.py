@@ -3,7 +3,6 @@ from datetime import date, timedelta
 from urllib.parse import urlsplit
 import re
 import unicodedata
-import zoneinfo
 
 import phonenumbers
 from sqlalchemy import select
@@ -15,7 +14,7 @@ from app.core.errors import Conflict, Forbidden, Invalid, NotFound
 from app.db.models import Passport, User, Roadmap, RoadmapItem, LearningGoal, Project, Technology, utcnow
 
 COMMON = {
-    "Introduction": "About me:1000|Country:country|Preferred language:100|Time zone:timezone|Mobile number:tel",
+    "Introduction": "About me:1000|Country:country|Mobile number:tel",
     "Links": "LinkedIn:url|GitHub:url|Portfolio:url|LeetCode:url|HackerRank:url",
     "Experience": "Title*|Organization*|Role|Start date*:date|End date:date|Currently working:Yes,No|Responsibilities:1000|Achievements:1000|Evidence:url",
     "Projects": "Title*|Organization|Role|Technologies|Start date*:date|End date:date|Currently working:Yes,No|Description:1000|Contributions:1000|GitHub:url|Live project:url|Evidence:url",
@@ -25,7 +24,7 @@ COMMON = {
 }
 ROLES = {
     "student": {
-        "Education": "University*|Registration number*|Degree*|Specialization|Semester*:1-16|Admission year*:1950-2100|Graduation year*:1951-2110|Grading scale:4,5,10,100|CGPA or percentage:0-100|Active backlogs:0-100",
+        "Education": "University*|Registration number*|Degree*|Specialization|Semester*:1-16|Admission year*:1950-2030|Graduation year*:1951-2030|Grading scale:4,5,10,100|CGPA or percentage:0-100|Active backlogs:0-100",
         # students have no career path yet: what they want from an internship (finished internships go under Experience)
         "Internship": "Looking for an internship*:Yes,No|Preferred role|Technology stack|Preferred location|Available from:date|Internship experience:1000",
         "Assignment": "Assigned mentor|Batch",
@@ -51,14 +50,13 @@ DOMAINS = {"LinkedIn": "linkedin.com", "GitHub": "github.com", "LeetCode": "leet
 
 
 # ---- what each free-text field may contain (the website checks the same rules: frontend/src/lib/passportRules.ts) ----
-LEGACY_FIELDS = {"Headline"}  # removed from the form; dropped quietly when an old row is saved again
+LEGACY_FIELDS = {"Headline", "Preferred language", "Time zone"}  # removed from the form; dropped quietly when an old row is saved again
 _WORDS = " .'-\u2019"           # names of things: letters, spaces and . ' -
 _ORG = _WORDS + ",&()"          # organisations and universities may add , & ( )
 _GENERAL = _ORG + "/+#:0123456789"  # titles, skills and projects: also numbers and / + # : (C++, C#, Node.js)
 _PROSE = _GENERAL + ";!?%\n\r\t"   # longer descriptions: sentence punctuation as well
 RULES = {
     "Country": (" ", "a country in words: letters and spaces only"),
-    "Preferred language": (" ,", "languages in words: letters, spaces and commas only"),
     "About me": (" .,'-\u20190123456789\n\r", "words and numbers (with . , ' -) only"),
     "Certificate": (" 0123456789", "letters, numbers and spaces only"),
     "Issuer": (" 0123456789", "letters, numbers and spaces only"),
@@ -105,7 +103,7 @@ def _text_rule(label: str, kind: str, value: str) -> None:
 
 
 # administrators do not learn or build a portfolio: their passport is contact details only
-ADMIN_SPEC = {"Introduction": "Country:country|Preferred language:100|Time zone:timezone|Mobile number:tel"}
+ADMIN_SPEC = {"Introduction": "Country:country|Mobile number:tel"}
 
 
 def spec(role):
@@ -142,9 +140,6 @@ def clean(schema, row):
                 if value.casefold() not in COUNTRY_NAMES:
                     raise Invalid("Country: choose a country from the suggestions")
                 value = COUNTRY_NAMES[value.casefold()]
-            elif kind == "timezone":
-                if value not in zoneinfo.available_timezones():
-                    raise Invalid("Choose a time zone from the list")
             elif kind == "tel":
                 if not re.fullmatch(r"\+[0-9]{6,15}", value):
                     raise Invalid("Mobile number: use + and the country code, then digits only (e.g. +919876543210)")
@@ -166,7 +161,7 @@ def clean(schema, row):
                 low, high = map(int, kind.split("-"))
                 n = float(value)
                 if not low <= n <= high or label in {"Admission year", "Graduation year", "Semester", "Active backlogs"} and not n.is_integer():
-                    raise Invalid(f"Check the range for {label}")
+                    raise Invalid(f"{label}: enter a whole number from {low} to {high}" if label in {"Admission year", "Graduation year", "Semester", "Active backlogs"} else f"{label}: enter a number from {low} to {high}")
             elif label in {"Registration number", "Employee ID", "Mentor ID"}:
                 if not re.fullmatch(r"[A-Za-z0-9-]{2,20}", value):
                     raise Invalid(f"{label} needs 2–20 letters, digits or hyphens")
@@ -215,7 +210,9 @@ def get_record(db, user):
 def shown_sections(user, record) -> dict:
     """The saved sections as the passport shows them. A student's old Career answers appear as Internship (read
     only here, so the record's revision does not change; they are stored that way when Internship is next saved)."""
-    sections = record.sections or {}
+    # fields removed from the form (Headline, Preferred language, Time zone) are not shown; copies only, the record is untouched
+    sections = {k: [{f: v for f, v in r.items() if f not in LEGACY_FIELDS} if isinstance(r, dict) else r for r in rows]
+                if isinstance(rows, list) else rows for k, rows in (record.sections or {}).items()}
     if user.role == "student" and "Career" in sections and "Internship" not in sections:
         old = (sections["Career"] or [{}])[0]
         row = {new: old[k] for k, new in OLD_STUDENT_CAREER.items() if old.get(k)}

@@ -42,23 +42,19 @@ test("websocket authenticates without URL credentials and delivers notices", asy
     const delivered = new Promise<string>((resolve) => page.on("websocket", (ws) => ws.on("framereceived", (frame) => {
         try {
             const topic = JSON.parse(String(frame.payload)).topic;
-            if (topic === "diagnostic.ready") resolve(topic);
+            if (topic === "chat.message") resolve(topic);
         } catch { /* not a notice */ }
     })));
     await page.getByTestId("demo-student").click();
     const token = await authenticated;
     expect(token).not.toBe("");
     for (const url of urls) expect(new URL(url).search).toBe("");
-    // Other tests (in parallel on CI) may already have given this student a Python goal; an existing
-    // goal is handed back without starting a diagnostic, so stop it first to start a new one.
-    const auth = { Authorization: `Bearer ${token}` };
-    const add = () => page.request.post("/api/goals", { headers: auth, data: { entry_option: "technology", technology_ids: ["python"] } });
-    let goal = await (await add()).json();
-    for (let i = 0; goal.existing && i < 5; i++) {
-        expect((await page.request.post(`/api/goals/${goal.id}/stop`, { headers: auth })).ok()).toBeTruthy();
-        goal = await (await add()).json();
-    }
-    expect(goal.existing).toBe(false);
-    expect(await delivered).toBe("diagnostic.ready");
+    // Agents' own steps are internal and never reach the bell, so a person sends the notice: the mentor writes to
+    // the student, and the student's socket receives it.
+    const me = await (await page.request.get("/api/me", { headers: { Authorization: `Bearer ${token}` } })).json();
+    const mentor = await (await page.request.post("/api/auth/login", { data: { email: "mentor@demo.talentpath.dev", password: "talentpath123" } })).json();
+    const sent = await page.request.post(`/api/chat/${me.id}`, { headers: { Authorization: `Bearer ${mentor.token}` }, data: { body: "Hello from your mentor" } });
+    expect(sent.ok()).toBeTruthy();
+    expect(await delivered).toBe("chat.message");
     for (const url of urls) expect(new URL(url).search).toBe("");
 })

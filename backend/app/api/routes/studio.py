@@ -112,6 +112,15 @@ def tutor_start(body: StartIn, user: User = Depends(current_user), db: Session =
     return out
 
 
+@router.post("/tutor/next")
+def tutor_next(body: StartIn, user: User = Depends(current_user), db: Session = Depends(get_db),
+               llm: LLMProvider = Depends(get_llm)):
+    """The tutor's next short lesson step for this topic (the idea, each step, mistakes to avoid, then the task)."""
+    out = studio.next_lesson_step(db, user, body.concept_id, llm)
+    db.commit()
+    return out
+
+
 @router.post("/tutor")
 def tutor(body: TutorIn, user: User = Depends(current_user), db: Session = Depends(get_db),
           rt: AgentRuntime = Depends(get_runtime), llm: LLMProvider = Depends(get_llm)):

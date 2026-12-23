@@ -77,7 +77,7 @@ function RoundSummary({ s }: { s: VivaSummary | null }) {
           <tbody>
             {s.rounds.map((r) => (
               <tr key={r.round} className="border-t border-slate-100">
-                <td className="py-1">{r.name}</td><td>{pct(r.weight)}</td><td className="font-medium">{pct(r.score)}</td>
+                <td className="py-1">{r.name}{r.about && <div className="text-[11px] text-slate-500">{r.about}</div>}</td><td>{pct(r.weight)}</td><td className="font-medium">{pct(r.score)}</td>
                 <td className="text-right"><Badge tone={r.passed ? "green" : "amber"}>{r.passed ? "strong" : "weak"}</Badge></td>
               </tr>
             ))}
@@ -206,7 +206,8 @@ export default function VivaPage() {
                     {v.progress && (
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500" data-testid="viva-progress">
                         <span>Question {v.progress.question} of {v.progress.planned} · Round {v.progress.round_number} of {v.progress.rounds}: {v.progress.round_name}
-                          {v.progress.followups_used > 0 && ` · follow-ups ${v.progress.followups_used}/${v.progress.followups_max}`}</span>
+                          {v.progress.followups_used > 0 && ` · follow-ups ${v.progress.followups_used}/${v.progress.followups_max}`}
+                          {v.progress.round_about && <span className="block text-slate-500" data-testid="viva-round-about">{v.progress.round_about}</span>}</span>
                         <span className="flex items-center gap-1" aria-label="Time on this question"><Clock size={12} /> {timer}</span>
                       </div>
                     )}

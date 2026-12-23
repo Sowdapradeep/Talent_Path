@@ -8,6 +8,55 @@ import { alerts, na, overflow, ready, save, signIn, signOut, tc } from "./lib";
 
 test.describe.configure({ mode: "serial" });
 
+const SIDEBAR_LINKS = "aside nav a[href]";
+/** Every sidebar address, once the sidebar has rendered. Empty when it never does: callers must treat that as a failure. */
+async function sidebarHrefs(page: Page): Promise<string[]> {
+  const links = page.locator(SIDEBAR_LINKS);
+  await links.first().waitFor({ timeout: 15_000 }).catch(() => undefined);
+  return links.evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""));
+}
+
+// Loading placeholders. The code editor's own one is left out: the editor is downloaded separately from the page.
+const EDITOR_LOADING = ".animate-pulse.rounded-none";
+const LOADING = '[aria-busy="true"], .animate-pulse:not(.rounded-none), .animate-spin';
+
+/** Waits until the page shows its own heading and nothing on it is still loading. */
+async function loaded(page: Page, heading: string | RegExp) {
+  await expect(page.locator("h1").first()).toHaveText(heading, { timeout: 15_000 });
+  await expect(page.locator(LOADING)).toHaveCount(0, { timeout: 20_000 });
+}
+
+/** Waits for fades and colour transitions to end (endless ones, such as spinners, don't count). */
+async function animationsDone(page: Page) {
+  await page.waitForFunction(() => document.getAnimations().every((a) =>
+    a.playState !== "running" || a.effect?.getComputedTiming().iterations === Infinity), undefined, { timeout: 10_000 });
+}
+
+type Theme = "light" | "dark";
+/** Waits until a theme is applied, stored and offered to switch back, and the ink-splash transition is over. */
+async function themeSettled(page: Page, theme: Theme) {
+  await page.waitForFunction((t) => {
+    const root = document.documentElement.classList;
+    return root.contains("dark") === (t === "dark") && !root.contains("theme-ink") && localStorage.getItem("talentpath.theme") === t;
+  }, theme, { timeout: 10_000 });
+  await expect(page.getByRole("button", { name: `Switch to ${theme === "dark" ? "light" : "dark"} theme` })).toBeVisible({ timeout: 15_000 });
+  await animationsDone(page);
+}
+
+/** What each student sidebar link must open: the page heading and, on Start learning, the selected tab. */
+const STUDENT_PAGES: Record<string, { heading: string | RegExp; tab?: string }> = {
+  "/": { heading: /^Welcome, / },
+  "/start?tab=role": { heading: "Start learning", tab: "Career role" },
+  "/start?tab=technology": { heading: "Start learning", tab: "Technology stack" },
+  "/start?tab=recommendation": { heading: "Start learning", tab: "AI recommendation" },
+  "/roadmap": { heading: "My roadmaps" },
+  "/studio": { heading: "Learning Studio" },
+  "/assessment": { heading: "Assessment & viva" },
+  "/skills": { heading: "Verified skill profile" },
+  "/messages": { heading: "Messages" },
+  "/queries": { heading: "Help & queries" },
+};
+
 test("Navigation and routing", async ({ page }) => {
   const S = "Navigation";
   await tc(page, { id: "TC-NAV-01", category: "14 Navigation", screen: S, scenario: "Signed-out visit to a private page", data: "/roadmap", expected: "Sent to Sign in" }, async () => {
@@ -22,15 +71,33 @@ test("Navigation and routing", async ({ page }) => {
     await page.waitForURL((u) => !u.pathname.startsWith("/login"));
     return { pass: page.url().endsWith("/roadmap"), actual: `Landed on ${new URL(page.url()).pathname}` };
   });
-  await tc(page, { id: "TC-NAV-03", category: "14 Navigation", screen: S, scenario: "Every sidebar link opens its page", data: "all student menu links", expected: "Each opens without an error page" }, async () => {
-    const hrefs = await page.locator("aside nav a[href]").evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""));
-    const broken: string[] = [];
+  await tc(page, { id: "TC-NAV-03", category: "14 Navigation", screen: S, scenario: "Every sidebar link opens its page", data: "all student menu links: click each one, then reload it", expected: "All the student links are there; each opens its own page, fully loaded, with no error" }, async () => {
+    const hrefs = await sidebarHrefs(page);
+    const missing = Object.keys(STUDENT_PAGES).filter((h) => !hrefs.includes(h));
+    const broken = missing.map((h) => `${h} (not in the sidebar)`);
+    const opened = async (h: string, want: { heading: string | RegExp; tab?: string }) => {
+      await expect(page).toHaveURL((u) => u.pathname + u.search === h);
+      await loaded(page, want.heading);
+      await expect(page.locator(`aside nav a[href="${h}"]`)).toHaveAttribute("aria-current", "page");
+      if (want.tab) await expect(page.getByRole("tab", { selected: true })).toContainText(want.tab);
+      if (await page.getByText(/Something went wrong|Page not found|has been updated/).count()) throw new Error("error page");
+      if (await page.getByTestId("no-access").count()) throw new Error("no access");
+      if (await page.locator("main").getByRole("button", { name: "Retry" }).count()) throw new Error(`data did not load: ${await alerts(page)}`);
+    };
     for (const h of hrefs) {
-      await page.goto(h);
-      await page.locator("main").first().waitFor();
-      if (await page.getByText(/Something went wrong|Page not found/).count()) broken.push(h);
+      const want = STUDENT_PAGES[h];
+      if (!want) { broken.push(`${h} (no expected page listed in STUDENT_PAGES)`); continue; }
+      try {
+        await page.locator(`aside nav a[href="${h}"]`).click();
+        await opened(h, want);
+        await page.reload(); // the address also works on its own
+        await opened(h, want);
+      } catch (e) {
+        broken.push(`${h} (${(e as Error).message.split("\n")[0]!.slice(0, 120)})`);
+        await page.goto("/").catch(() => undefined); // the next link starts from a working page
+      }
     }
-    return { pass: !broken.length, actual: broken.length ? `Broken: ${broken.join(", ")}` : `${hrefs.length} links open` };
+    return { pass: hrefs.length > 0 && !broken.length, actual: !hrefs.length ? "No links in the sidebar" : broken.length ? `Broken: ${broken.join(", ")}` : `${hrefs.length} links open their pages` };
   });
   await tc(page, { id: "TC-NAV-04", category: "14 Navigation", screen: S, scenario: "Browser back and forward", data: "Overview → Roadmap → Studio, back, forward", expected: "Back = Roadmap, Forward = Studio" }, async () => {
     await page.goto("/"); await page.goto("/roadmap"); await page.goto("/studio");
@@ -95,12 +162,19 @@ test("Buttons and interaction", async ({ page }) => {
     const w3 = (await aside.boundingBox())!.width;
     return { pass: w2 < w1 && w3 > w2, actual: `${Math.round(w1)}px → ${Math.round(w2)}px → ${Math.round(w3)}px` };
   });
-  await tc(page, { id: "TC-BTN-02", category: "13 Buttons / 15 Display", screen: "Sidebar", scenario: "Dark / light theme switch", data: "click the moon, then the sun", expected: "Theme changes and changes back" }, async () => {
-    await page.getByRole("button", { name: "Switch to dark theme" }).click();
-    const dark = await page.evaluate(() => document.documentElement.classList.contains("dark"));
-    await page.getByRole("button", { name: "Switch to light theme" }).click();
-    const light = await page.evaluate(() => !document.documentElement.classList.contains("dark"));
-    return { pass: dark && light, actual: `Dark: ${dark}; back to light: ${light}` };
+  await tc(page, { id: "TC-BTN-02", category: "13 Buttons / 15 Display", screen: "Sidebar", scenario: "Dark / light theme switch", data: "click the moon, reload, then the sun, reload", expected: "Theme changes and changes back; each choice is kept after a reload" }, async () => {
+    const steps: string[] = [];
+    for (const theme of ["dark", "light"] as const) {
+      const settled = () => themeSettled(page, theme).then(() => true, () => false);
+      await page.getByRole("button", { name: `Switch to ${theme} theme` }).click();
+      const applied = await settled();
+      await page.reload();
+      await ready(page);
+      const kept = await settled();
+      steps.push(`${theme}: ${applied ? "applied" : "not applied"}, ${kept ? "kept" : "lost"} after the reload`);
+      if (!applied || !kept) return { pass: false, actual: steps.join("; ") };
+    }
+    return { pass: true, actual: steps.join("; ") };
   });
   await tc(page, { id: "TC-BTN-03", category: "13 Buttons", screen: "Search", scenario: "Search opens with Ctrl+K and finds a page", data: "Ctrl+K, type \"roadmap\", Enter", expected: "Opens the roadmap" }, async () => {
     await page.goto("/");
@@ -129,7 +203,7 @@ test("Buttons and interaction", async ({ page }) => {
 test("Screen sizes and display", async ({ page }) => {
   const S = "All screens";
   await signIn(page, "Student");
-  const hrefs = await page.locator("aside nav a[href]").evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""));
+  const hrefs = await sidebarHrefs(page);
   const sizes: [string, number, number][] = [["Phone", 390, 844], ["Tablet", 768, 1024], ["Laptop", 1366, 768], ["Large desktop", 1920, 1080]];
   for (const [label, w, h] of sizes) {
     await tc(page, { id: `TC-UI-${label.replace(/\s/g, "").toUpperCase()}`, category: "15 Display", screen: S, scenario: `${label} (${w}×${h}): no sideways scrolling`, data: `${hrefs.length} student screens`, expected: "No page wider than the screen" }, async () => {
@@ -142,7 +216,7 @@ test("Screen sizes and display", async ({ page }) => {
         const extra = await overflow(page);
         if (extra > 2) bad.push(`${p} (+${extra}px)`);
       }
-      return { pass: !bad.length, actual: bad.length ? `Too wide: ${bad.join(", ")}` : "All fit" };
+      return { pass: hrefs.length > 0 && !bad.length, actual: !hrefs.length ? "No screens checked: the sidebar has no links" : bad.length ? `Too wide: ${bad.join(", ")}` : "All fit" };
     });
   }
   await page.setViewportSize({ width: 1366, height: 768 });
@@ -154,14 +228,20 @@ test("Screen sizes and display", async ({ page }) => {
     await page.setViewportSize({ width: 1366, height: 768 });
     return { pass: extra <= 2, actual: extra > 2 ? `${extra}px too wide` : "Fits" };
   });
-  na({ id: "TC-UI-BROWSERS", category: "15 Display", screen: S, scenario: "Firefox and Safari", data: "-", expected: "-" }, "Automated runs use Chromium (Chrome and Edge). Firefox and Safari need a manual pass.");
+  na({ id: "TC-UI-BROWSERS", category: "15 Display", screen: S, scenario: "Full Firefox and Safari compatibility", data: "-", expected: "Supported pages work on both browsers" }, "This checklist runs on Chromium. Record separate Firefox and Safari checks independently. WebKit alone does not verify Safari.");
   save("11-display");
 });
 
-async function axe(page: Page, path: string) {
+/** Scans a page once it is really there: its heading is shown, its data has loaded, the theme is right and nothing is fading. */
+async function axe(page: Page, path: string, heading: string | RegExp, theme: Theme) {
   await page.goto(path);
-  await page.locator("main, form, h1").first().waitFor();
+  await loaded(page, heading);
+  await expect(page.locator(EDITOR_LOADING)).toHaveCount(0, { timeout: 10_000 }).catch(() => undefined); // the editor may be unavailable offline
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
   await page.waitForTimeout(800);
+  await animationsDone(page);
+  const dark = await page.evaluate(() => document.documentElement.classList.contains("dark"));
+  if (dark !== (theme === "dark")) throw new Error(`Expected the ${theme} theme, but the page is ${dark ? "dark" : "light"}`);
   const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
   const serious = r.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
   const h1 = await page.locator("h1").count();
@@ -169,28 +249,30 @@ async function axe(page: Page, path: string) {
 }
 
 test("Accessibility (axe, WCAG 2.1 AA)", async ({ page }) => {
-  const check = async (id: string, screen: string, path: string, setup?: () => Promise<void>) =>
+  const check = async (id: string, screen: string, path: string, heading: string | RegExp, setup?: () => Promise<void>, theme: Theme = "light") =>
     tc(page, { id, category: "16 Accessibility", screen, scenario: "Automated WCAG 2.1 AA scan and one main heading", data: path, expected: "No serious or critical problems; exactly one page heading" }, async () => {
       if (setup) await setup();
-      const { serious, h1 } = await axe(page, path);
+      const { serious, h1 } = await axe(page, path, heading, theme);
       const list = serious.map((v) => `${v.id} (${v.nodes.length}): ${v.help}`);
       return { pass: !serious.length && h1 === 1, actual: `${list.length ? list.join("; ") : "No serious problems"}; ${h1} main heading${h1 === 1 ? "" : "s"}` };
     });
-  await check("TC-A11Y-01", "Sign in", "/login");
-  await check("TC-A11Y-02", "Forgot password", "/forgot");
-  await check("TC-A11Y-03", "Privacy notice", "/privacy");
-  await check("TC-A11Y-04", "Overview (student)", "/", () => signIn(page, "Student"));
-  await check("TC-A11Y-05", "Roadmap", "/roadmap");
-  await check("TC-A11Y-06", "Learning Studio", "/studio/python.lists");
-  await check("TC-A11Y-07", "Help & queries", "/queries");
-  await check("TC-A11Y-08", "Profile", "/profile");
-  await check("TC-A11Y-09", "Overview in dark mode", "/", async () => {
+  await check("TC-A11Y-01", "Sign in", "/login", "Sign in");
+  await check("TC-A11Y-02", "Forgot password", "/forgot", "Forgot password");
+  await check("TC-A11Y-03", "Privacy notice", "/privacy", "Privacy notice");
+  await check("TC-A11Y-04", "Overview (student)", "/", /^Welcome, /, () => signIn(page, "Student"));
+  await check("TC-A11Y-05", "Roadmap", "/roadmap", "My roadmaps");
+  await check("TC-A11Y-06", "Learning Studio", "/studio/python.lists", "Lists and tuples");
+  await check("TC-A11Y-07", "Help & queries", "/queries", "Help & queries");
+  await check("TC-A11Y-08", "Profile", "/profile", /^(?!Profile$).+/); // the heading is "Profile" only until the person has loaded
+  await check("TC-A11Y-09", "Overview in dark mode", "/", /^Welcome, /, async () => {
     await page.goto("/");
     await page.getByRole("button", { name: "Switch to dark theme" }).click();
-  });
-  await page.getByRole("button", { name: "Switch to light theme" }).click().catch(() => undefined);
-  await check("TC-A11Y-10", "People (mentor)", "/people/directory", async () => { await signOut(page); await signIn(page, "Mentor"); });
-  await check("TC-A11Y-11", "Projects (manager)", "/manager/projects", async () => { await signOut(page); await signIn(page, "Manager"); });
+    await themeSettled(page, "dark"); // leaving mid-transition would lose the choice
+  }, "dark");
+  // if this fails, the light-theme scans below report the wrong theme
+  await page.getByRole("button", { name: "Switch to light theme" }).click({ timeout: 10_000 }).then(() => themeSettled(page, "light")).catch(() => undefined);
+  await check("TC-A11Y-10", "People (mentor)", "/people/directory", "My students", async () => { await signOut(page); await signIn(page, "Mentor"); });
+  await check("TC-A11Y-11", "Projects (manager)", "/manager/projects", "Project talent selection", async () => { await signOut(page); await signIn(page, "Manager"); });
   na({ id: "TC-A11Y-12", category: "16 Accessibility", screen: "All", scenario: "Screen reader walk-through", data: "-", expected: "-" }, "Needs a person with NVDA or VoiceOver; automated scans cover labels, roles and contrast.");
   save("12-accessibility");
 });

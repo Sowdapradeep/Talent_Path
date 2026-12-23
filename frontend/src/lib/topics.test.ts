@@ -14,3 +14,13 @@ describe("agent event text", () => {
     expect(agentName("learning_path_agent")).toBe("Learning path agent");
   });
 });
+
+describe("noticeSource", () => {
+  it("names who a notification is from in plain words, never an agent", async () => {
+    const { noticeSource } = await import("@/lib/topics");
+    expect(noticeSource("query.reply")).toBe("Help desk");
+    expect(noticeSource("chat.message")).toBe("Messages");
+    expect(noticeSource("message.received")).toBe("Messages");
+    expect(noticeSource("mentor.escalated")).toBe("Mentor request");
+  });
+});

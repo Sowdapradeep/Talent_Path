@@ -1,7 +1,7 @@
 /** Studio: the Learn & practise panel (lesson, practice problems, quick-check quiz and resources). */
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { ChevronRight, CircleCheck, CircleX, Code2, Lightbulb, Sparkles } from "lucide-react";
+import { ChevronRight, CircleCheck, CircleX, Code2, Lightbulb, Lock, Sparkles } from "lucide-react";
 import { useToast } from "@/components/toast";
 import { QuestionText } from "@/components/QuestionText";
 import { Button } from "@/components/ui/button";
@@ -231,6 +231,11 @@ export function LearningPanel({ ctx, problem, intervention, locked, onChoose, on
               </p>
               <div className="flex flex-wrap gap-2">
                 {onNextTopic && <Button size="sm" onClick={onNextTopic} data-testid="quiz-next-topic">Next topic: {ctx.sequence.next?.name} <ChevronRight size={14} aria-hidden /></Button>}
+                {!onNextTopic && ctx.sequence.next && ctx.sequence.next_locked && (
+                  <span className="inline-flex items-center gap-1.5 text-xs text-slate-600" data-testid="quiz-next-locked">
+                    <Lock size={13} aria-hidden /> {ctx.sequence.next_locked_reason}
+                  </span>
+                )}
                 <Button size="sm" variant="outline" onClick={restartQuiz} data-testid="quiz-again">
                   {ctx.quiz.length > quizTotal ? "Try a new set of questions" : "Try the quiz again (new order)"}
                 </Button>

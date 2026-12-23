@@ -81,7 +81,7 @@ export default function ChatPage() {
     <>
       <PageHeader title="Messages" subtitle="Chat with your mentor, manager or the people you look after, and read announcements." />
       <div className="p-0 sm:p-6 lg:p-8">
-        <div className="grid h-[calc(100dvh-11rem)] min-h-[26rem] overflow-hidden border-slate-200 bg-surface sm:rounded-xl sm:border sm:shadow-sm md:grid-cols-[22rem_minmax(0,1fr)]">
+        <div className="grid h-[calc(100dvh-11rem)] min-h-[26rem] grid-cols-1 overflow-hidden border-slate-200 bg-surface sm:rounded-xl sm:border sm:shadow-sm md:grid-cols-[22rem_minmax(0,1fr)]">
           {/* Left: conversations, or the people you can start one with */}
           <aside className={cn("flex min-h-0 flex-col border-slate-200 md:border-r", withParam && "hidden md:flex")} aria-label="Conversations">
             <div className="flex items-center justify-between gap-2 border-b border-slate-200 px-4 py-3">
