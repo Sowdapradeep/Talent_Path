@@ -32,22 +32,28 @@ ME = Depends(current_user)
 
 
 class Section(BaseModel):
+    """Request body for saving a profile section: its rows and the revision it was edited from."""
     revision: int
     rows: list[dict[str, str]] = Field(max_length=30)
 
 
 @router.get("/person/{uid}")
 def read(uid: int, db: Session = DB, user: User = ME):
+    """Return a profile the user may see (their own or a person they manage)."""
     return passport.view(db, user, passport.target_for(db, user, uid))
 
 
 @router.put("/person/{uid}/{section}")
 def update(uid: int, section: str, body: Section, db: Session = DB, user: User = ME):
+    """Save one profile section; refused if the profile changed since it was loaded."""
     return passport.save(db, user, passport.target_for(db, user, uid), section, body.rows, body.revision)
 
 
 @router.post("/summary")
 def summary(db: Session = DB, user: User = ME, llm=Depends(get_llm), limiter=Depends(get_limiter)):
+    """Write a short summary of the user's verified strengths and one suggestion with the AI model (5 a minute), or from
+    the learning record when no model answers.
+    """
     key = f"summary:{user.id}"
     limiter.check(key, 5)
     limiter.hit(key)
@@ -74,6 +80,7 @@ def countries(user: User = ME):
 
 @router.get("/documents")
 def files(db: Session = DB, user: User = ME):
+    """List the user's uploaded documents."""
     return [{"id": f.id, "name": f.name, "kind": f.kind} for f in db.scalars(
         select(ProfileFile).where(ProfileFile.user_id == user.id).order_by(ProfileFile.id.desc()))]
 
@@ -118,6 +125,7 @@ def store_document(db: Session, user: User, kind: str, file: UploadFile) -> Prof
 
 @router.post("/documents/{kind}")
 def upload(kind: str, file: UploadFile, db: Session = DB, user: User = ME):
+    """Upload a document of the given kind to the user's profile."""
     return {"saved": True, "id": store_document(db, user, kind, file).id}
 
 
@@ -147,6 +155,7 @@ def add_certificate(file: UploadFile, certificate: str = Form(...), issuer: str 
 
 
 def owned_file(db, user, fid):
+    """Return the user's own uploaded document, or raise NotFound."""
     doc = db.get(ProfileFile, fid)
     if not doc or doc.user_id != user.id:
         raise NotFound("Document unavailable")
@@ -155,6 +164,7 @@ def owned_file(db, user, fid):
 
 @router.get("/documents/{fid}")
 def download(fid: int, db: Session = DB, user: User = ME):
+    """Download one of the user's documents."""
     doc = owned_file(db, user, fid)
     return Response(doc.data, media_type=doc.mime, headers={"Content-Disposition": f'attachment; filename="{doc.name}"',
                     "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"})
@@ -175,6 +185,7 @@ def skill_certificate(uid: int, fid: int, db: Session = DB, user: User = ME):
 
 @router.delete("/documents/{fid}")
 def delete(fid: int, db: Session = DB, user: User = ME):
+    """Delete one of the user's documents and its links to claimed skills."""
     doc = owned_file(db, user, fid)
     for link in db.scalars(select(SkillCertificate).where(SkillCertificate.file_id == doc.id)):
         db.delete(link)
@@ -185,6 +196,9 @@ def delete(fid: int, db: Session = DB, user: User = ME):
 
 @router.get("/security")
 def security(request: Request, db: Session = DB, user: User = ME):
+    """Return the user's account security state: two-factor sign-in, recovery codes left, email and SMS availability
+    and, for administrators only, active sessions and sign-in history.
+    """
     record = passport.get_record(db, user)
     sid = decode_token(request.headers["authorization"].split(" ",1)[1]).get("sid")
     admin = user.role == "admin"  # active sessions and sign-in history are shown to administrators only
@@ -198,6 +212,9 @@ def security(request: Request, db: Session = DB, user: User = ME):
 
 
 class Confirm(BaseModel):
+    """Request body for an account security action: the current password, the two-factor code, and the new password,
+    email or verification code.
+    """
     password: str = Field(min_length=1, max_length=128)
     otp: str = Field(default="", pattern="^(?:[0-9]{0,6}|[a-fA-F0-9]{16})$")
     new_password: NewPassword | None = None
@@ -207,6 +224,10 @@ class Confirm(BaseModel):
 
 @router.post("/security/{action}")
 def change(action: str, body: Confirm, response: Response, db: Session = DB, user: User = ME, limiter=Depends(get_limiter)):
+    """Run an account security action after checking the current password (8 a minute): set up, enable or disable
+    two-factor sign-in, replace recovery codes, send and check an email or phone verification code, change the
+    password, or sign out everywhere. Other sessions end afterwards.
+    """
     response.headers["Cache-Control"] = "no-store"
     key = f"security:{user.id}"
     limiter.check(key, 8)
@@ -285,11 +306,13 @@ def change(action: str, body: Confirm, response: Response, db: Session = DB, use
 
 
 class Review(BaseModel):
+    """Request body: the profile revision being reviewed."""
     revision: int
 
 
 @router.post("/person/{uid}/{section}/review")
 def review(uid: int, section: str, body: Review, db: Session = DB, user: User = ME):
+    """Mark another person's Education or Credentials section as reviewed."""
     target = passport.target_for(db, user, uid)
     data = passport.view(db, user, target)
     if user.id == uid or section not in {"Education","Credentials"} or not data["data"].get(section):
@@ -304,6 +327,7 @@ def review(uid: int, section: str, body: Review, db: Session = DB, user: User = 
 
 @router.post("/sign-out")
 def sign_out(request: Request, db: Session = DB, user: User = ME):
+    """End the current sign-in session."""
     sid = decode_token(request.headers["authorization"].split(" ",1)[1]).get("sid")
     if sid:
         event = db.scalar(select(ProfileEvent).where(ProfileEvent.session_id==sid, ProfileEvent.user_id==user.id))

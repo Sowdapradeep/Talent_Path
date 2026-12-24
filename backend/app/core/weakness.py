@@ -31,6 +31,7 @@ ERROR_MEANINGS = {
 
 @dataclass
 class Weakness:
+    """A weak concept found from evidence: the reasons, the evidence ids, the error type and the signals behind it."""
     concept_id: str
     reasons: list[str] = field(default_factory=list)
     evidence_ids: list[int] = field(default_factory=list)

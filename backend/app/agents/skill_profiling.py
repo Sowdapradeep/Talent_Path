@@ -4,6 +4,7 @@ from app.agents.base import Agent, AgentContext
 
 
 class SkillProfilingAgent(Agent):
+    """A1 Skill Profiling Agent: keeps claimed, assessed and verified skills apart and updates them from evidence."""
     name = "skill-profiling"
     title = "Skill Profiling Agent"
     description = ("Understands existing knowledge, separates claimed from assessed and verified competencies, "
@@ -15,6 +16,10 @@ class SkillProfilingAgent(Agent):
                          description="Claimed vs assessed vs verified skills with evidence", tags=["profile"])]
 
     def handle(self, ctx: AgentContext) -> None:
+        """React to diagnostic.completed (record the measured concept mastery, emit profile.assessed), profile.updated
+        (refresh the skill profile), competency.verified (close the technology's open assessment, viva and retraining
+        items) and competency.not_met (mark the assessment and viva roadmap items done so retraining comes next).
+        """
         ev = ctx.event
         if ev.topic == "diagnostic.completed":
             for concept_id in ev.payload.get("concepts", []):

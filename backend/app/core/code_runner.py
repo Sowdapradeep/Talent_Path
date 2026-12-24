@@ -27,6 +27,8 @@ MAX_CODE_CHARS = 20_000
 
 @dataclass
 class TestOutcome:
+    """The result of one test case: whether it passed, whether it is hidden, and the input, expected and actual output.
+    """
     index: int
     passed: bool
     hidden: bool
@@ -39,6 +41,9 @@ class TestOutcome:
 
 @dataclass
 class RunResult:
+    """The result of running code: the status, tests passed out of total, each test's outcome, the printed output and
+    any error.
+    """
     status: str  # ok | compile_error | runtime_error | timeout | wrong_answer
     passed: int
     total: int
@@ -57,6 +62,7 @@ class RunResult:
 
 
 class CodeRunner(Protocol):
+    """What a code runner must do: run code in a language with the given standard input and return the result."""
     def run(self, language: str, code: str, stdin: str) -> tuple[str, str, int, bool]:
         """Returns (stdout, stderr, exit_code, timed_out)."""
 
@@ -95,6 +101,8 @@ class LocalRunner:
             raise ExternalServiceError("LocalRunner is disabled in production; configure Judge0")
 
     def run(self, language: str, code: str, stdin: str) -> tuple[str, str, int, bool]:
+        """Run the code on this machine (development only, not a sandbox) with the given input, within the time limit.
+        """
         if language not in self.COMMANDS:
             raise Invalid(f"Language {language} is not supported by the local runner")
         cmd = list(self.COMMANDS[language])
@@ -159,6 +167,9 @@ class Judge0Runner:
         raise ExternalServiceError(f"Code execution service is busy or unavailable: {last}") from last
 
     def run(self, language: str, code: str, stdin: str) -> tuple[str, str, int, bool]:
+        """Run the code in the Judge0 sandbox with the given input, within its CPU time and memory limits and with
+        network access off, and return the output or error.
+        """
         if language not in self.LANGUAGE_IDS:
             raise Invalid(f"Language {language} is not supported by the code execution service")
 

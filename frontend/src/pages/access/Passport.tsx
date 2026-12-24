@@ -16,6 +16,7 @@ import type { LearningReport, PassportView } from "@/types/profile";
 import { formatCalendarDay } from "@/lib/dates";
 import { passportFieldError, passportRowError, telChars, type Country } from "@/lib/passportRules";
 import { CountrySearch, PhoneInput } from "@/components/CountryFields";
+import { GrantSkill } from "@/components/GrantSkill";
 
 type Row = Record<string, string>;
 const root = "/api/passport";
@@ -154,6 +155,7 @@ function Learning({r,mine}:{r:LearningReport;mine:boolean}) {
 export function Passport({d,mine,children,edit}:{d:PersonProfile;mine:boolean;children:ReactNode;edit:()=>void}){
   const endpoint=root+"/person/"+d.person.id;
   const state=useApi<PassportView>(endpoint,[endpoint]);
+  const viewer=useAuth().user;
   const [tab,setTab]=useState("Overview");
   const [editing,setEditing]=useState("");
   const change=(name:string)=>{
@@ -216,6 +218,7 @@ export function Passport({d,mine,children,edit}:{d:PersonProfile;mine:boolean;ch
     {tabs[tab]?.map(name=><Section key={name} name={name} data={data} endpoint={endpoint} saved={state.reload} editing={editing===name} toggle={change}/>)}
     {tab==="Skills & learning"&&r&&<>
       {mine&&<Claims saved={state.reload}/>}
+      {!mine&&viewer?.role==="admin"&&<GrantSkill personId={d.person.id} granted={r.skills.granted??[]} saved={state.reload}/>}
       <Learning r={r} mine={mine}/>
     </>}
     {mine&&tab==="Documents"&&<Documents d={d} data={data}/>}

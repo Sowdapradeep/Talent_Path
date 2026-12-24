@@ -21,6 +21,9 @@ DEMO_PASSWORD = "talentpath123"
 
 
 def seed(db: Session) -> dict:
+    """Load the catalog and, on an empty database only, add three demo colleges and the demo accounts for each role with
+    sample progress. Returns whether anything was seeded.
+    """
     load_catalog(db)
     if db.scalar(select(User).limit(1)) is not None:
         return {"seeded": False}

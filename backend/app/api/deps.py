@@ -14,6 +14,9 @@ from app.db.models import User
 
 
 def get_db(request: Request) -> Iterator[Session]:
+    """Yield a database session for one request: committed when the request succeeds, rolled back on an error, always
+    closed.
+    """
     db = request.app.state.session_factory()
     try:
         yield db
@@ -26,18 +29,24 @@ def get_db(request: Request) -> Iterator[Session]:
 
 
 def get_runtime(request: Request) -> AgentRuntime:
+    """Return the app's agent runtime."""
     return request.app.state.runtime
 
 
 def get_llm(request: Request) -> LLMProvider:
+    """Return the app's AI provider (the model chain or the built-in curated tutor)."""
     return request.app.state.runtime.llm
 
 
 def get_runner(request: Request) -> CodeRunner:
+    """Return a code runner (Judge0 on the server)."""
     return request.app.state.runner_factory()
 
 
 def user_from_token(db: Session, token: str) -> User:
+    """Return the signed-in user for a sign-in token. Raises Unauthorized if the token is invalid or expired, the user
+    no longer exists, the sign-in session ended, the password changed since sign-in, or access was removed.
+    """
     claims = decode_token(token)
     try:
         user_id = int(claims["sub"])
@@ -63,6 +72,7 @@ def user_from_token(db: Session, token: str) -> User:
 
 
 def current_user(authorization: str = Header(default=""), db: Session = Depends(get_db)) -> User:
+    """FastAPI dependency: the user signed in with the request's 'Authorization: Bearer' token."""
     if not authorization.lower().startswith("bearer "):
         raise Unauthorized("Missing bearer token")
     return user_from_token(db, authorization.split(" ", 1)[1])

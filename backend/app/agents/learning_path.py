@@ -4,6 +4,9 @@ from app.agents.base import Agent, AgentContext
 
 
 class LearningPathAgent(Agent):
+    """A3 Learning Path Agent: builds the roadmap and changes it when weaknesses, delays, new curriculum or a failed
+    verification call for it.
+    """
     name = "learning-path"
     title = "Learning Path Agent"
     description = ("Generates personalised, time-aware roadmaps from gaps and prerequisites, and modifies them on "
@@ -15,6 +18,10 @@ class LearningPathAgent(Agent):
                          tags=["roadmap"])]
 
     def handle(self, ctx: AgentContext) -> None:
+        """React to gap.analyzed (build the roadmap, emit roadmap.created), weakness.detected (insert targeted
+        practice), schedule.slipped (reschedule), curriculum.ready (re-plan with the new topics) and
+        competency.not_met (add retraining); each change emits roadmap.modified with the reason.
+        """
         ev = ctx.event
         if ev.topic == "gap.analyzed":
             r = ctx.tool("generate_roadmap", user_id=ev.user_id, goal_id=ev.payload["goal_id"])

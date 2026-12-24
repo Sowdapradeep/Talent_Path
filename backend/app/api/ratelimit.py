@@ -14,11 +14,15 @@ from app.core.errors import DomainError
 
 
 class TooManyRequests(DomainError):
+    """Error for too many attempts in a short time (HTTP 429)."""
     status = 429
     code = "too_many_requests"
 
 
 class RateLimiter:
+    """Counts attempts per key (such as an IP address or an email) in a sliding time window, to slow down password
+    guessing and abuse.
+    """
     def __init__(self) -> None:
         self._hits: dict[str, deque[float]] = defaultdict(deque)
         self._lock = threading.Lock()
@@ -36,13 +40,16 @@ class RateLimiter:
                 raise TooManyRequests("Too many attempts. Please wait a minute and try again.")
 
     def hit(self, key: str) -> None:
+        """Record one attempt for the key."""
         with self._lock:
             self._hits[key].append(time.monotonic())
 
 
 def client_ip(request: Request) -> str:
+    """Return the caller's IP address, or 'unknown'."""
     return request.client.host if request.client else "unknown"
 
 
 def get_limiter(request: Request) -> RateLimiter:
+    """Return the app's rate limiter."""
     return request.app.state.limiter

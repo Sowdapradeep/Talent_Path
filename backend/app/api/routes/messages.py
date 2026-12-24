@@ -16,6 +16,7 @@ router = APIRouter(prefix="/api/messages", tags=["messages"])
 
 
 class SendIn(BaseModel):
+    """Request body for an announcement: subject, text, chosen people (or everyone in scope) and whether to email it."""
     subject: str = Field(min_length=1, max_length=messages.SUBJECT_MAX)
     body: str = Field(min_length=1, max_length=messages.BODY_MAX)
     user_ids: list[int] | None = Field(default=None, max_length=1000)  # None: everyone you manage
@@ -34,12 +35,14 @@ def _link() -> str:
 
 @router.get("/audience")
 def audience(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """List the people the user may send announcements to."""
     return [accounts.person_out(db, u) for u in messages.audience(db, user)]
 
 
 @router.post("", status_code=201)
 def send(body: SendIn, background: BackgroundTasks, user: User = Depends(current_user), db: Session = Depends(get_db),
          rt: AgentRuntime = Depends(get_runtime)):
+    """Send an announcement to the people in scope; emails are sent after the reply."""
     m, recipients = messages.send(db, user, body.subject, body.body, body.user_ids, body.email)
     db.commit()
     for r in recipients:  # each recipient's Messages badge and bell update at once: who wrote, never the text
@@ -51,21 +54,25 @@ def send(body: SendIn, background: BackgroundTasks, user: User = Depends(current
 
 @router.get("/inbox")
 def inbox(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """List the announcements the user received."""
     return messages.inbox(db, user)
 
 
 @router.get("/unread")
 def unread(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Return the number of unread announcements."""
     return {"unread": messages.unread_count(db, user)}
 
 
 @router.post("/{message_id}/read", status_code=204)
 def read(message_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Mark an announcement read."""
     messages.mark_read(db, user, message_id)
 
 
 @router.get("/sent")
 def sent(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """List the announcements the user sent."""
     return messages.sent(db, user)
 
 
@@ -77,6 +84,7 @@ def follow_up(scope: str | None = None, user: User = Depends(current_user), db: 
 
 @router.post("/follow-up/{user_id}/nudge", status_code=201)
 def nudge(user_id: int, background: BackgroundTasks, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Send a stalled learner a reminder written from the follow-up reasons (at most once a day per person)."""
     m, target = messages.nudge(db, user, user_id)
     background.add_task(_mail, [target.email], emails.message(user.role, m.subject, m.body, _link()))
     return {"id": m.id, "emailed": settings.email_enabled}

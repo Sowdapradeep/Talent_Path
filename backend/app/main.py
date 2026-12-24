@@ -99,6 +99,9 @@ def db_gate_size(session_factory) -> int | None:
 
 def create_app(session_factory: sessionmaker | None = None, llm: LLMProvider | None = None,
                runner_factory=None, seed_demo: bool | None = None, bus=None) -> FastAPI:
+    """Build the FastAPI app: database, AI provider, code runner, agent runtime, routes, security headers, rate limiter
+    and the database gate, seeding the demo data when asked.
+    """
     if seed_demo is None:
         seed_demo = settings.seed_demo
     # The interactive API docs map every endpoint: on in development, off in production unless asked for.

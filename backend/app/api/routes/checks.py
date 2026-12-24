@@ -17,6 +17,7 @@ router = APIRouter(prefix="/api/checks", tags=["topic checks"])
 
 
 class StartIn(BaseModel):
+    """Request body: the roadmap item or concept to start a topic check or checkpoint for."""
     item_id: int | None = None
     concept_id: str | None = None
 
@@ -24,6 +25,7 @@ class StartIn(BaseModel):
 @router.post("", status_code=201)
 def start(body: StartIn, user: User = Depends(current_user), db: Session = Depends(get_db),
           llm: LLMProvider = Depends(get_llm), runner: CodeRunner = Depends(get_runner)):
+    """Start a topic check or section checkpoint."""
     access.require(user, "learn.workspace")
     s = topic_check.start(db, user, body.item_id, body.concept_id, llm, runner)
     db.commit()
@@ -32,16 +34,19 @@ def start(body: StartIn, user: User = Depends(current_user), db: Session = Depen
 
 @router.get("/open")
 def open_check(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Return the learner's open check, or null."""
     s = topic_check.open_check(db, user.id)
     return {"check": topic_check.to_dict(db, s) if s else None}
 
 
 @router.get("/{sid}")
 def get(sid: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Return one of the learner's checks."""
     return topic_check.to_dict(db, topic_check.get(db, user, sid))
 
 
 class AnswerIn(BaseModel):
+    """Request body: the question, and the chosen option or the code."""
     item_id: str
     choice: int | None = None
     code: str | None = Field(default=None, max_length=20000)
@@ -50,6 +55,7 @@ class AnswerIn(BaseModel):
 @router.post("/{sid}/answer")
 def answer(sid: int, body: AnswerIn, user: User = Depends(current_user), db: Session = Depends(get_db),
            runner: CodeRunner = Depends(get_runner)):
+    """Answer one question of a check; coding answers are run against their tests."""
     s = topic_check.get(db, user, sid)
     out = topic_check.answer(db, user, s, body.item_id, body.choice, body.code, runner)
     db.commit()
@@ -57,6 +63,7 @@ def answer(sid: int, body: AnswerIn, user: User = Depends(current_user), db: Ses
 
 
 class RunIn(BaseModel):
+    """Request body for a trial run inside a check: the question or problem, the code and optional inputs."""
     item_id: str | None = None
     problem_id: str | None = None  # the coding workspace's name for item_id
     code: str = Field(max_length=20000)
@@ -79,6 +86,7 @@ def run(sid: int, body: RunIn, user: User = Depends(current_user), db: Session =
 
 
 class SubmitIn(BaseModel):
+    """Request body: the problem and the code for a checkpoint's coding question."""
     problem_id: str
     code: str = Field(max_length=20000)
 
@@ -93,6 +101,7 @@ def submit(sid: int, body: SubmitIn, user: User = Depends(current_user), db: Ses
 
 
 class IntegrityIn(BaseModel):
+    """Request body: the kind of event recorded during the check."""
     kind: str = Field(max_length=40)
 
 
@@ -112,6 +121,7 @@ def integrity(sid: int, body: IntegrityIn, user: User = Depends(current_user), d
 
 
 class HelpIn(BaseModel):
+    """Request body for asking the check's chatbot; using it turns the check into practice."""
     item_id: str | None = None
     problem_id: str | None = None
     message: str = Field(default="I am stuck on this question.", max_length=1000)
@@ -121,6 +131,7 @@ class HelpIn(BaseModel):
 @router.post("/{sid}/help")
 def help_(sid: int, body: HelpIn, user: User = Depends(current_user), db: Session = Depends(get_db),
           llm: LLMProvider = Depends(get_llm)):
+    """Ask the check's chatbot about a question. The check then becomes practice that completes nothing."""
     s = topic_check.get(db, user, sid)
     out = topic_check.help_request(db, user, s, _qid(body), body.message, llm, body.code)
     db.commit()
@@ -130,6 +141,7 @@ def help_(sid: int, body: HelpIn, user: User = Depends(current_user), db: Sessio
 @router.post("/{sid}/finish")
 def finish(sid: int, user: User = Depends(current_user), db: Session = Depends(get_db),
            llm: LLMProvider = Depends(get_llm), rt: AgentRuntime = Depends(get_runtime)):
+    """Finish the check: score it, write the analysis, and publish check.finished for the Coach Agent."""
     s = topic_check.get(db, user, sid)
     report = topic_check.finish(db, user, s, llm)
     db.commit()

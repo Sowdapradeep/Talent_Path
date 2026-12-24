@@ -10,12 +10,20 @@ import { levelName } from "@/lib/api";
 import { useApi } from "@/lib/auth";
 import { pct } from "@/lib/utils";
 import { formatDate } from "@/lib/dates";
+import { VerifiedBadges } from "@/components/VerifiedBadge";
+import { badgeSkills } from "@/lib/verifiedBadge";
 import type { PersonalAnalytics, SkillProfile } from "@/types/profile";
 
 export function SkillProfileView({ profile, analytics, own = false }: { profile: SkillProfile; analytics: Pick<PersonalAnalytics, "mastery_by_technology"> | null; own?: boolean }) {
   const series = useSeries();
   return (
     <div className="grid gap-6 lg:grid-cols-3">
+      {(badgeSkills(profile.verified).length > 0 || (profile.granted ?? []).length > 0) && (
+        <Card className="lg:col-span-3">
+          <CardHeader title="Badges" subtitle="Verified: earned by passing a proctored assessment and a voice viva. Granted: given by an administrator, with the reason." />
+          <CardBody><VerifiedBadges verified={profile.verified} granted={profile.granted ?? []} /></CardBody>
+        </Card>
+      )}
       <Card className="lg:col-span-2">
         <CardHeader title="Verified competencies" subtitle="Only an independent assessment plus a viva produce a verified level" />
         <CardBody className="space-y-3">

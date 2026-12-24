@@ -9,6 +9,9 @@ from app.db.models import User
 
 
 class CoachAgent(Agent):
+    """A6 Coach Agent: watches learner activity, detects weak concepts, chooses a re-teaching strategy, escalates to the
+    mentor, and notices a roadmap falling behind.
+    """
     name = "coach"
     title = "Coach Agent"
     description = ("Monitors progress, detects concept-level weaknesses, delays and hint dependence, initiates "
@@ -20,6 +23,11 @@ class CoachAgent(Agent):
                          description="Weakness detection, interventions, escalation", tags=["coach"])]
 
     def handle(self, ctx: AgentContext) -> None:
+        """On roadmap.tick, emit schedule.slipped when the learner is behind plan. On activity (code runs, quiz answers,
+        hints, tutor questions, finished checks), check each concept for weakness; for a weak one emit
+        weakness.detected and intervention.requested with a strategy, and when the strategies are used up escalate a
+        student to their mentor (mentor.escalated) while continuing with a step-by-step trace.
+        """
         ev = ctx.event
         if ev.topic == "roadmap.tick":
             s = ctx.tool("check_schedule", user_id=ev.user_id)

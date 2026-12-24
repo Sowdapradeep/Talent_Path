@@ -49,17 +49,20 @@ LICENSE_NOTE = "Problem from Exercism (exercism.org), MIT License"
 # ---------- where the files come from ----------
 
 class Source(Protocol):
+    """Where Exercism files are read from: GitHub on the server, a local folder in the tests."""
     def get(self, repo: str, path: str) -> str | None:
         """A file of an Exercism repository (track or problem-specifications), or None when it doesn't exist."""
 
 
 class GitHubSource:
+    """Reads Exercism files over HTTPS from Exercism's public GitHub repositories (raw.githubusercontent.com)."""
     BASE = "https://raw.githubusercontent.com/exercism"
 
     def __init__(self) -> None:
         self._client = httpx.Client(timeout=10, follow_redirects=True, headers={"User-Agent": "talentpath-assessment"})
 
     def get(self, repo: str, path: str) -> str | None:
+        """Return one file of an Exercism repository, or None if it does not exist; one retry after a network error."""
         r = None
         for attempt in range(2):  # a read: one retry after a dropped connection or timeout
             try:
@@ -82,6 +85,7 @@ class FolderSource:
         self.root = Path(root)
 
     def get(self, repo: str, path: str) -> str | None:
+        """Return one saved file from the folder, or None if it does not exist."""
         f = self.root / repo / path
         return f.read_text(encoding="utf-8") if f.is_file() else None
 
@@ -713,6 +717,9 @@ def reference(tech: str, slug: str) -> str | None:
 
 @dataclass
 class Choice:
+    """The problems chosen for an assessment attempt, and notes when a level had every problem used already (the oldest
+    returns) or had none (the nearest level is used).
+    """
     problems: list[dict]
     notes: list[str]
 

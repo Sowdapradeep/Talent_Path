@@ -13,6 +13,7 @@ PROTOCOL_VERSION = "0.3.0"
 
 
 class AgentSkill(BaseModel):
+    """One skill listed on an A2A Agent Card: an id, a name, a description and tags."""
     id: str
     name: str
     description: str
@@ -20,6 +21,8 @@ class AgentSkill(BaseModel):
 
 
 class AgentCard(BaseModel):
+    """An agent's A2A Agent Card: who it is, where to reach it, its skills, and the events it subscribes to and emits.
+    """
     name: str
     description: str
     url: str
@@ -34,10 +37,15 @@ class AgentCard(BaseModel):
 
 
 def jsonrpc_error(req_id, code: int, message: str) -> dict:
+    """Build a JSON-RPC 2.0 error response with the given request id, error code and message."""
     return {"jsonrpc": "2.0", "id": req_id, "error": {"code": code, "message": message}}
 
 
 def handle_jsonrpc(runtime, agent_name: str, request: dict) -> dict:
+    """Handle an A2A JSON-RPC 2.0 request for one agent. Only the method message/send is supported; the message needs a
+    data part with a topic the agent subscribes to. The event is delivered straight to that agent, and the result is
+    a completed task whose artifacts are the events the agent emitted; otherwise a JSON-RPC error.
+    """
     req_id = request.get("id")
     if request.get("jsonrpc") != "2.0" or request.get("method") != "message/send":
         return jsonrpc_error(req_id, -32601, "Only JSON-RPC 2.0 method 'message/send' is supported")

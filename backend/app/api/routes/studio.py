@@ -18,15 +18,18 @@ router = APIRouter(prefix="/api/studio", tags=["learning studio"])
 
 @router.get("/overview")
 def overview(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Return the Learning Studio home: current goal, active roadmap, next topics, recent topics and earlier goals."""
     return studio.overview(db, user)
 
 
 class ResumeIn(BaseModel):
+    """Request body: the stopped goal to resume."""
     goal_id: int
 
 
 @router.post("/resume")
 def resume(body: ResumeIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Resume a stopped goal; mastered topics stay mastered."""
     studio.resume_goal(db, user, body.goal_id)
     db.commit()
     return studio.overview(db, user)
@@ -35,11 +38,13 @@ def resume(body: ResumeIn, user: User = Depends(current_user), db: Session = Dep
 @router.get("/context")
 def context(concept_id: str, problem_id: str | None = None, user: User = Depends(current_user),
             db: Session = Depends(get_db)):
+    """Return the shared Studio context for a topic: lesson, task, code, last run and tutor history."""
     access.require(user, "learn.workspace")
     return studio.build_context(db, user, concept_id, problem_id)
 
 
 class RunIn(BaseModel):
+    """Request body: the practice problem and the code."""
     problem_id: str
     code: str = Field(max_length=20_000)
 
@@ -47,6 +52,7 @@ class RunIn(BaseModel):
 @router.post("/run")
 def run(body: RunIn, user: User = Depends(current_user), db: Session = Depends(get_db),
         rt: AgentRuntime = Depends(get_runtime), runner: CodeRunner = Depends(get_runner)):
+    """Run practice code against its tests; publishes code.executed for the Coach Agent."""
     out = studio.run_practice(db, user, body.problem_id, body.code, runner)
     db.commit()
     rt.publish("code.executed", {"submission_id": out["submission_id"], "concepts": out["concepts"],
@@ -55,6 +61,7 @@ def run(body: RunIn, user: User = Depends(current_user), db: Session = Depends(g
 
 
 class ScratchIn(BaseModel):
+    """Request body for a free run in the terminal: the topic, the code and the input."""
     concept_id: str
     code: str = Field(max_length=20_000)
     stdin: str = Field(default="", max_length=studio.SCRATCH_STDIN_LIMIT)
@@ -69,6 +76,7 @@ def scratch(body: ScratchIn, user: User = Depends(current_user), db: Session = D
 
 
 class HintIn(BaseModel):
+    """Request body: the topic and the problem to get a hint for."""
     concept_id: str
     problem_id: str
 
@@ -76,6 +84,7 @@ class HintIn(BaseModel):
 @router.post("/hint")
 def hint(body: HintIn, user: User = Depends(current_user), db: Session = Depends(get_db),
          rt: AgentRuntime = Depends(get_runtime), llm: LLMProvider = Depends(get_llm)):
+    """Give the next hint level for a problem; publishes hint.requested."""
     out = studio.request_hint(db, user, body.concept_id, body.problem_id, llm)
     db.commit()
     rt.publish("hint.requested", {"concepts": [body.concept_id], "problem_id": body.problem_id}, user_id=user.id)
@@ -83,12 +92,14 @@ def hint(body: HintIn, user: User = Depends(current_user), db: Session = Depends
 
 
 class TutorIn(BaseModel):
+    """Request body: the topic, the problem and the learner's message to E.D.I.T.H."""
     concept_id: str
     problem_id: str | None = None
     message: str = Field(min_length=1, max_length=2000)
 
 
 class StartIn(BaseModel):
+    """Request body: the topic to start learning."""
     concept_id: str
 
 
@@ -124,6 +135,7 @@ def tutor_next(body: StartIn, user: User = Depends(current_user), db: Session = 
 @router.post("/tutor")
 def tutor(body: TutorIn, user: User = Depends(current_user), db: Session = Depends(get_db),
           rt: AgentRuntime = Depends(get_runtime), llm: LLMProvider = Depends(get_llm)):
+    """Ask the E.D.I.T.H. tutor; publishes tutor.asked."""
     out = studio.ask_tutor(db, user, body.concept_id, body.problem_id, body.message, llm)
     db.commit()
     rt.publish("tutor.asked", {"concepts": [body.concept_id]}, user_id=user.id)
@@ -131,6 +143,7 @@ def tutor(body: TutorIn, user: User = Depends(current_user), db: Session = Depen
 
 
 class QuizIn(BaseModel):
+    """Request body: the quiz question and the chosen option."""
     item_id: str
     choice: int
 
@@ -138,6 +151,7 @@ class QuizIn(BaseModel):
 @router.post("/quiz")
 def quiz(body: QuizIn, user: User = Depends(current_user), db: Session = Depends(get_db),
          rt: AgentRuntime = Depends(get_runtime)):
+    """Answer a Studio quiz question; publishes quiz.answered."""
     out = studio.answer_quiz(db, user, body.item_id, body.choice)
     db.commit()
     rt.publish("quiz.answered", {"concepts": [out["mastery"]["concept_id"]], "correct": out["correct"]},
@@ -147,6 +161,7 @@ def quiz(body: QuizIn, user: User = Depends(current_user), db: Session = Depends
 
 @router.get("/problems/{problem_id}")
 def problem(problem_id: str, user: User = Depends(current_user)):
+    """Return a practice problem (diagnostic problems are served only inside the diagnostic)."""
     p = catalog.problem(problem_id)
     if p["pool"] == "diagnostic":  # served only inside the diagnostic, as one of its items
         raise NotFound(f"Unknown problem {problem_id}")

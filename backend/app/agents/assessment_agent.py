@@ -7,6 +7,9 @@ from app.agents.base import Agent, AgentContext
 
 
 class AssessmentAgent(Agent):
+    """A5 Assessment Agent: prepares the adaptive diagnostic, prepares the viva after the proctored assessment, and
+    decides verification after the viva.
+    """
     name = "assessment"
     title = "Assessment Agent"
     description = ("Prepares adaptive diagnostics, grades independent assessments, plans code-specific vivas and "
@@ -22,6 +25,10 @@ class AssessmentAgent(Agent):
                          tags=["verification"])]
 
     def handle(self, ctx: AgentContext) -> None:
+        """React to goal.selected (start the diagnostic, or skip it for a learner new to the technology and emit
+        profile.assessed), assessment.finished (prepare the viva and emit viva.ready) and viva.completed (verify the
+        competency and emit competency.verified or competency.not_met).
+        """
         ev = ctx.event
         if ev.topic == "goal.selected" and ev.payload.get("knows_it") is False:
             # new to it: nothing to measure, so no diagnostic; the roadmap starts from the fundamentals

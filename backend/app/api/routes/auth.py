@@ -32,6 +32,7 @@ def _email_fits(v: str) -> str:
 
 
 class RegisterIn(BaseModel):
+    """Request body for open sign-up (only when open sign-up is switched on; TalentPath is invite-only)."""
     email: EmailStr
     name: PersonName
     password: NewPassword
@@ -45,12 +46,14 @@ class RegisterIn(BaseModel):
 
 
 class LoginIn(BaseModel):
+    """Request body for signing in: email, password, and the two-factor or recovery code when it is on."""
     otp: str = Field(default='', pattern=r'^(?:[0-9]{0,6}|[a-fA-F0-9]{16})$')
     email: EmailStr
     password: str = Field(max_length=128)
 
 
 class ProfileIn(BaseModel):
+    """Request body for editing one's own profile; fields not allowed for the role are refused."""
     name: PersonName | None = None
     first_name: NamePart | None = None  # first, middle and last are joined into the name shown everywhere
     middle_name: NamePart | None = None
@@ -72,6 +75,7 @@ class ProfileIn(BaseModel):
 
 
 class ClaimIn(BaseModel):
+    """Request body for one claimed skill: the technology, the level (0–4), the source and the certificate."""
     technology_id: str
     level: int = Field(ge=0, le=4)
     source: str = Field(default="self", pattern="^(self|certificate|experience)$")
@@ -79,6 +83,7 @@ class ClaimIn(BaseModel):
 
 
 def user_out(u: User, db: Session | None = None) -> dict:
+    """Serialise the signed-in user for the website: account and profile fields and the profile picture."""
     fields = ["id", "email", "name", "role", "college_id", "department", "year_of_study", "employee_id",
               "experience_years", "skill_cluster", "current_project", "bench_days", "permanent_location",
               "current_location", "certifications", "interests", "career_goal", "daily_learning_hours", "is_synthetic"]
@@ -99,6 +104,7 @@ def user_out(u: User, db: Session | None = None) -> dict:
 
 @router.get("/colleges")
 def colleges(db: Session = Depends(get_db)):
+    """List all colleges (for sign-up and invite forms)."""
     return [{"id": c.id, "name": c.name, "city": c.city, "is_synthetic": c.is_synthetic}
             for c in db.scalars(select(College).order_by(College.name))]
 
@@ -112,6 +118,9 @@ def public_config():
 
 @router.post("/auth/register", status_code=201)
 def register(body: RegisterIn, db: Session = Depends(get_db)):
+    """Open sign-up for a student or associate. Refused unless open sign-up is switched on, because TalentPath is
+    invite-only.
+    """
     if not settings.open_signup:
         raise Forbidden("TalentPath is invite-only. Ask your mentor or administrator for an invite.",
                         code="invite_only")
@@ -144,6 +153,10 @@ _DUMMY_HASH = hash_password("timing-equaliser-not-a-password")
 
 @router.post("/auth/login")
 def login(body: LoginIn, request: Request, db: Session = Depends(get_db), limiter: RateLimiter = Depends(get_limiter)):
+    """Sign in with email and password (and the two-factor code when it is on). Limited to 20 tries per IP address and 5
+    per email; an unknown email takes as long as a wrong password, so accounts cannot be discovered. Returns the
+    sign-in token and the user.
+    """
     email = body.email.strip().lower()
     keys = (f"login:ip:{client_ip(request)}", f"login:email:{email}")
     limiter.check(keys[0], 20)
@@ -163,6 +176,7 @@ def login(body: LoginIn, request: Request, db: Session = Depends(get_db), limite
 
 
 class ForgotIn(BaseModel):
+    """Request body: the email to send a password-reset link to."""
     email: EmailStr
 
 
@@ -190,6 +204,7 @@ def forgot(body: ForgotIn, request: Request, background: BackgroundTasks, db: Se
 
 
 class ResetIn(BaseModel):
+    """Request body for setting a new password from a reset link."""
     otp: str = Field(default='', pattern=r'^(?:[0-9]{0,6}|[a-fA-F0-9]{16})$')
     token: str = Field(min_length=20, max_length=200)
     password: NewPassword
@@ -197,6 +212,9 @@ class ResetIn(BaseModel):
 
 @router.post("/auth/reset")
 def reset(body: ResetIn, request: Request, db: Session = Depends(get_db), limiter: RateLimiter = Depends(get_limiter)):
+    """Set a new password from a one-time reset link (and the two-factor code when it is on). Rate-limited per IP
+    address.
+    """
     key = f"reset:ip:{client_ip(request)}"
     limiter.check(key, 10)
     try:
@@ -212,10 +230,12 @@ def reset(body: ResetIn, request: Request, db: Session = Depends(get_db), limite
 
 @router.get("/me")
 def me(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Return the signed-in user."""
     return user_out(user, db)
 
 
 class AvatarIn(BaseModel):
+    """Request body: the new profile picture as an image data URL."""
     image: str = Field(max_length=800_000, description="A data URL: data:image/png|jpeg|webp;base64,...")
 
 
@@ -228,6 +248,7 @@ def set_avatar(body: AvatarIn, user: User = Depends(current_user), db: Session =
 
 @router.delete("/me/avatar")
 def remove_avatar(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Remove the signed-in user's profile picture."""
     sessions.audit(db, user, "Removed profile photo")
     activity.remove_avatar(db, user)
     return {"avatar": None}
@@ -236,6 +257,7 @@ def remove_avatar(user: User = Depends(current_user), db: Session = Depends(get_
 @router.put("/me/profile")
 def update_profile(body: ProfileIn, user: User = Depends(current_user), db: Session = Depends(get_db),
                    rt: AgentRuntime = Depends(get_runtime)):
+    """Update the signed-in user's own profile; publishes profile.updated."""
     data = body.model_dump(exclude_none=True)
     associate_only = {"experience_years", "skill_cluster", "bench_days", "current_project", "project_start_date",
                       "project_end_date"}
@@ -286,6 +308,9 @@ def get_claims(user: User = Depends(current_user), db: Session = Depends(get_db)
 @router.put("/me/claims")
 def set_claims(body: list[ClaimIn], user: User = Depends(current_user), db: Session = Depends(get_db),
                rt: AgentRuntime = Depends(get_runtime)):
+    """Replace the signed-in user's claimed skills (one per technology and source); publishes profile.updated. Claims
+    never count as verified.
+    """
     if len({(c.technology_id, c.source) for c in body}) != len(body):
         raise Invalid("Each technology can be claimed once per source")
     sessions.audit(db, user, "Updated self-assessment")
@@ -297,4 +322,5 @@ def set_claims(body: list[ClaimIn], user: User = Depends(current_user), db: Sess
 
 @router.get("/me/skill-profile")
 def skill_profile(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Return the signed-in user's claimed, assessed and verified skills."""
     return profiling.skill_profile(db, user)

@@ -14,13 +14,16 @@ VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "met
 
 
 class Node:
+    """One element of a parsed HTML page: its tag, attributes, parent and children."""
     def __init__(self, tag: str, attrs: dict, parent: "Node | None"):
         self.tag, self.attrs, self.parent, self.children = tag, attrs, parent, []
 
     def text(self) -> str:
+        """Return all the text inside this element."""
         return "".join(c if isinstance(c, str) else c.text() for c in self.children)
 
     def walk(self):
+        """Yield every element inside this one, depth first."""
         for c in self.children:
             if isinstance(c, Node):
                 yield c
@@ -28,6 +31,7 @@ class Node:
 
     @property
     def classes(self) -> set[str]:
+        """Return the element's CSS class names."""
         return set((self.attrs.get("class") or "").split())
 
 

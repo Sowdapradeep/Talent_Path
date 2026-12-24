@@ -17,11 +17,13 @@ router = APIRouter(prefix="/api/college", tags=["college monitoring"])
 
 @router.get("/students")
 def students(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """List the students of the mentor's college (or the manager's granted colleges) with their progress."""
     return [analytics.student_summary(db, s) for s in db.scalars(access.visible_students(db, user).order_by(User.name))]
 
 
 @router.get("/students/{student_id}")
 def student(student_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Return one student's activity, stage, mistakes and improvement."""
     access.require(user, "college.monitor")
     s = db.get(User, student_id)
     if s is None or s.role != "student":
@@ -33,11 +35,13 @@ def student(student_id: int, user: User = Depends(current_user), db: Session = D
 
 @router.get("/analytics/{college_id}")
 def college_analytics(college_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Return analytics for one college the user may see."""
     return analytics.college(db, user, college_id)
 
 
 @router.get("/escalations")
 def escalations(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """List escalations of students who are still stuck, for the user's colleges."""
     access.require(user, "college.monitor")
     colleges = access.granted_college_ids(db, user)
     rows = db.scalars(select(Escalation).where(Escalation.college_id.in_(colleges or {-1}))
@@ -53,12 +57,14 @@ def escalations(user: User = Depends(current_user), db: Session = Depends(get_db
 
 
 class FeedbackIn(BaseModel):
+    """Request body: the mentor's feedback and whether to resolve the escalation."""
     feedback: text(4000)
     resolve: bool = True
 
 
 @router.post("/escalations/{eid}/feedback")
 def feedback(eid: int, body: FeedbackIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Give feedback on an escalation and optionally resolve it."""
     access.require(user, "escalation.receive") if user.role == "mentor" else access.require(user, "college.monitor")
     e = db.get(Escalation, eid)
     if e is None:

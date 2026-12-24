@@ -9,4 +9,5 @@ class JSONResponse(_JSONResponse):
     message, a query subject) never appears in a response as raw HTML, even if something renders it as a page."""
 
     def render(self, content) -> bytes:
+        """Render JSON with <, > and & escaped, so a response can never be read as HTML or script."""
         return super().render(content).replace(b"<", b"\\u003c").replace(b">", b"\\u003e").replace(b"&", b"\\u0026")

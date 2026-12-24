@@ -66,6 +66,9 @@ for i, c in enumerate(data["cases"]):
 
 @dataclass(frozen=True)
 class SqlDomain:
+    """One subject an SQL project can be about (for example customers and orders): table and column names, sample rows,
+    and a second data set for the hidden tests.
+    """
     key: str
     P: str           # parent table: customers
     person: str      # customer

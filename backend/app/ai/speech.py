@@ -14,6 +14,9 @@ MAX_AUDIO_BYTES = 10 * 1024 * 1024  # about 10 minutes of compressed speech; a v
 
 def transcribe(audio: bytes, filename: str = "answer.webm", client: httpx.Client | None = None,
                retries: int = 1) -> str:
+    """Turn a recorded viva answer into text with the configured Whisper server (one retry on network or server errors).
+    Refuses empty or too long recordings; without a Whisper server the browser's own speech input is used instead.
+    """
     if not settings.whisper_url:
         raise ExternalServiceError("Server speech-to-text is not configured; use browser speech input or type your answer",
                                    code="stt_not_configured")

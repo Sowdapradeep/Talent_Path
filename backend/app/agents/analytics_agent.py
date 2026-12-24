@@ -7,6 +7,8 @@ from app.agents.base import Agent, AgentContext
 
 
 class AnalyticsAgent(Agent):
+    """A7 Analytics Agent: hears every event and keeps counts per topic and per verification outcome for the dashboards.
+    """
     name = "analytics"
     title = "Analytics Agent"
     description = ("Tracks progress and competency improvement, and produces personal, college, workforce and "
@@ -22,12 +24,14 @@ class AnalyticsAgent(Agent):
         self.verifications: Counter = Counter()
 
     def handle(self, ctx: AgentContext) -> None:
+        """Count the event by topic and, for competency.verified or competency.not_met, by technology and outcome."""
         ev = ctx.event
         self.topic_counts[ev.topic] += 1
         if ev.topic in ("competency.verified", "competency.not_met"):
             self.verifications[(ev.payload["technology_id"], ev.topic)] += 1
 
     def snapshot(self) -> dict:
+        """Return the counts so far: events per topic and verification outcomes per technology."""
         return {"events_by_topic": dict(self.topic_counts),
                 "verifications": [{"technology_id": t, "outcome": o, "count": n}
                                   for (t, o), n in self.verifications.items()]}

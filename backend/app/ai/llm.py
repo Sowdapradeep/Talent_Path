@@ -59,17 +59,42 @@ def _first_sentences(text: str, n: int) -> str:
 
 
 class LLMProvider(Protocol):
+    """What the rest of the app needs from an AI provider: tutoring, hints, re-teaching, viva questions, check help,
+    lesson steps, check analysis and catalog JSON.
+    """
     name: str
 
-    def tutor_reply(self, ctx: dict, message: str) -> str: ...
-    def hint(self, ctx: dict, level: int) -> str: ...
-    def explain(self, ctx: dict, strategy: str) -> str: ...
-    def rephrase_question(self, question: str, code: str) -> str: ...
-    def check_help(self, ctx: dict, message: str) -> str: ...
-    def lesson_step(self, ctx: dict, step: dict, number: int, total: int) -> str: ...
-    def analyze_check(self, report: dict) -> str: ...
-    def reteach(self, ctx: dict) -> str: ...
-    def catalog_json(self, system: str, prompt: str) -> str | None: ...
+    def tutor_reply(self, ctx: dict, message: str) -> str:
+        """Answer the learner's message in the tutor chat, using the shared Studio context (topic, task, code, last
+        run).
+        """
+        ...
+    def hint(self, ctx: dict, level: int) -> str:
+        """Give a hint at level 1 (concept nudge), 2 (point at the failing test or error) or 3 (outline the steps),
+        never the solution.
+        """
+        ...
+    def explain(self, ctx: dict, strategy: str) -> str:
+        """Re-teach the concept with the given strategy (simpler explanation, worked example or step-by-step trace)."""
+        ...
+    def rephrase_question(self, question: str, code: str) -> str:
+        """Rephrase a viva question so it refers to the candidate's own code, keeping its meaning."""
+        ...
+    def check_help(self, ctx: dict, message: str) -> str:
+        """Help with a topic-check question without giving the answer (asking turns the attempt into practice)."""
+        ...
+    def lesson_step(self, ctx: dict, step: dict, number: int, total: int) -> str:
+        """Write one short step of the tutor's lesson for the topic (step number of total)."""
+        ...
+    def analyze_check(self, report: dict) -> str:
+        """Write a short analysis of a finished check: strengths, weaknesses and one next step."""
+        ...
+    def reteach(self, ctx: dict) -> str:
+        """Write a short re-teach of a topic the learner found hard, from how they did."""
+        ...
+    def catalog_json(self, system: str, prompt: str) -> str | None:
+        """Return the model's JSON for a new technology stack or career role, or None when no model is available."""
+        ...
 
 
 CHECK_HELP_SYSTEM = (
@@ -162,16 +187,19 @@ def _not_a_repeat(reply: str, ctx: dict, lesson: dict) -> str:
 
 
 def catalog_lesson(cid: str) -> dict:
+    """Return the curated lesson content of a concept from the catalog (empty when there is none)."""
     from app.core import catalog  # local: catalog is a core module, the AI layer only reads its data
     return catalog.lesson_content(cid) or {}
 
 
 def catalog_why(cid: str) -> str | None:
+    """Return the catalog's 'why we use it' text for a concept."""
     from app.core import catalog
     return catalog.why(cid)
 
 
 def catalog_starter(cid: str) -> str | None:
+    """Return the catalog's starter code for a concept's practice task."""
     from app.core import catalog
     return catalog.starter(cid)
 
@@ -227,6 +255,9 @@ def _outside_section(lower: str, ctx: dict) -> str | None:
 
 
 class FakeLLM:
+    """The built-in curated tutor: deterministic answers from curated teaching content. Used in development and tests,
+    and as the fallback when no AI model answers.
+    """
     name = "fake"
 
     def _concept(self, ctx: dict) -> tuple[str, str, str]:
@@ -314,6 +345,9 @@ class FakeLLM:
         return _not_a_repeat(reply, ctx, lesson)
 
     def hint(self, ctx: dict, level: int) -> str:
+        """Give a curated hint: level 1 the concept, level 2 the failing test or error from the last run, level 3 the
+        steps to take.
+        """
         cid, name, notes = self._concept(ctx)
         problem = ctx.get("problem") or {}
         run = (ctx.get("last_submission") or {}).get("result") or {}
@@ -333,6 +367,7 @@ class FakeLLM:
                 "3) walk through it to produce the output in the required order." + tail)
 
     def explain(self, ctx: dict, strategy: str) -> str:
+        """Re-teach the concept from its curated notes in the chosen strategy, naming the weakness reasons."""
         cid, name, notes = self._concept(ctx)
         weak = ctx.get("weakness") or {}
         why = "; ".join(weak.get("reasons", []))
@@ -351,15 +386,19 @@ class FakeLLM:
         return f"{intro}\n\n{body}"
 
     def rephrase_question(self, question: str, code: str) -> str:
+        """Return the viva question unchanged (offline there is nothing to rephrase with)."""
         return question
 
     def viva_questions(self, system: str, prompt: str) -> str | None:
+        """Return None: offline, the viva uses its templates, which quote the candidate's own code."""
         return None  # offline: the viva uses its templates, which quote the candidate's own code
 
     def viva_mark(self, question: str, rubric: list, answer: str) -> float | None:
+        """Return None: offline, the key-idea rubric marks the answer."""
         return None  # offline: the key-idea rubric marks the answer
 
     def catalog_json(self, system: str, prompt: str) -> str | None:
+        """Return None: a new stack or role needs the AI model, so nothing is invented from templates."""
         return None  # offline: a new stack or role needs the AI model; nothing is invented from templates
 
     def lesson_step(self, ctx: dict, step: dict, number: int, total: int) -> str:
@@ -448,14 +487,18 @@ class FakeLLM:
             ("Practice", practice)], lesson.get("language") or c.get("language") or _guess_language(cid), more_hint=False)
 
     def analyze_check(self, report: dict) -> str:
+        """Write the check analysis from fixed rules (no AI)."""
         return _fallback_analysis(report)
 
 
 class ModelBackend(Protocol):
+    """One AI model service (Groq, Grok or Gemini) that turns a system prompt and a prompt into text."""
     name: str
 
     def generate(self, system: str, prompt: str, max_tokens: int = 600, temperature: float = 0.4,
-                 timeout: float | None = None) -> str: ...
+                 timeout: float | None = None) -> str:
+        """Return the model's text for the system prompt and prompt, within the token, temperature and time limits."""
+        ...
 
 
 class GrokBackend:
@@ -473,6 +516,9 @@ class GrokBackend:
 
     def generate(self, system: str, prompt: str, max_tokens: int = 600, temperature: float = 0.4,
                  timeout: float | None = None) -> str:
+        """Call the OpenAI-compatible chat completions API (used for xAI Grok and, through GroqBackend, for Groq) and
+        return the reply text.
+        """
         extra = self._reasoning()
         headroom = extra.pop("headroom", 0)
         r = self.client.post(f"{self.base_url}/chat/completions",
@@ -518,6 +564,7 @@ class GeminiBackend:
 
     def generate(self, system: str, prompt: str, max_tokens: int = 600, temperature: float = 0.4,
                  timeout: float | None = None) -> str:
+        """Call Google Gemini's generateContent API and return the reply text."""
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent"
         body = {"systemInstruction": {"parts": [{"text": system}]},
                 "contents": [{"role": "user", "parts": [{"text": prompt}]}],
@@ -587,22 +634,30 @@ class ModelLLM:
             return fallback()
 
     def tutor_reply(self, ctx: dict, message: str) -> str:
+        """Answer in the tutor chat with the AI model, in the tutor's short reply format; on failure the curated tutor
+        answers.
+        """
         return self._safe(lambda: self._generate(TUTOR_SYSTEM + TUTOR_REPLY_FORMAT,
                                                  f"{self._context_block(ctx)}\n\nLearner: {message}"),
                           lambda: self.fallback.tutor_reply(ctx, message))
 
     def hint(self, ctx: dict, level: int) -> str:
+        """Give a level 1–3 hint with the AI model without writing the solution; on failure the curated hint."""
         p = (f"{self._context_block(ctx)}\n\nGive hint level {level} of 3 (1 = concept nudge, 2 = point at the failing "
              f"test or error, 3 = outline the steps). Do not write the solution.")
         return self._safe(lambda: self._generate(TUTOR_SYSTEM, p), lambda: self.fallback.hint(ctx, level))
 
     def explain(self, ctx: dict, strategy: str) -> str:
+        """Re-teach the concept with the AI model in the chosen strategy, using the weakness evidence; on failure the
+        curated explanation.
+        """
         p = (f"{self._context_block(ctx)}\nWeakness evidence: {ctx.get('weakness')}\n\nTeach this concept again using "
              f"the strategy '{strategy}' (simpler_explanation = everyday analogy; worked_example = a small different "
              f"example; step_by_step_trace = trace values line by line). Do not solve the exercise.")
         return self._safe(lambda: self._generate(TUTOR_SYSTEM, p), lambda: self.fallback.explain(ctx, strategy))
 
     def lesson_step(self, ctx: dict, step: dict, number: int, total: int) -> str:
+        """Write one short, personal lesson step with the AI model; on failure the curated step."""
         c = ctx.get("concept") or {}
         lesson = ctx.get("lesson") or {}
         name, tech = c.get("name"), c.get("technology_name")
@@ -626,6 +681,7 @@ class ModelLLM:
         return self._safe(lambda: self._generate(TUTOR_SYSTEM, p), lambda: self.fallback.lesson_step(ctx, step, number, total))
 
     def check_help(self, ctx: dict, message: str) -> str:
+        """Help with a topic-check question with the AI model without giving the answer; on failure the curated help."""
         q = ctx.get("question") or {}
         p = (f"Concept: {ctx.get('concept')}\nQuestion the learner is answering: {q.get('prompt')}\n"
              + (f"Learner's code so far:\n{ctx['code']}\n" if ctx.get("code") else "")
@@ -633,6 +689,9 @@ class ModelLLM:
         return self._safe(lambda: self._generate(CHECK_HELP_SYSTEM, p), lambda: self.fallback.check_help(ctx, message))
 
     def analyze_check(self, report: dict) -> str:
+        """Write a short, encouraging analysis of a finished check with the AI model (under 120 words); on failure the
+        rule-based analysis.
+        """
         p = ("Write a short, encouraging analysis (under 120 words) of this assessment: strengths, weaknesses, and one "
              "concrete next step. Any chatbot use makes the attempt practice that completes nothing; use the "
              "learner's questions (doubts) to name what they do not understand yet, and end by telling them to "
@@ -667,6 +726,7 @@ class ModelLLM:
             return None
 
     def reteach(self, ctx: dict) -> str:
+        """Write a short re-teach of a hard topic with the AI model; on failure the curated re-teach."""
         c = ctx.get("concept") or {}
         p = (f"Topic: {c.get('name')} ({c.get('id')}). Notes: {c.get('notes')}\nWhy we use it: {c.get('why')}\n"
              f"How the learner did: {ctx.get('label')} ({'; '.join(ctx.get('reasons') or [])})\n"
@@ -675,6 +735,9 @@ class ModelLLM:
         return self._safe(lambda: self._generate(RETEACH_SYSTEM, p), lambda: self.fallback.reteach(ctx))
 
     def rephrase_question(self, question: str, code: str) -> str:
+        """Rephrase a viva question to refer to the candidate's code with the AI model; on failure the question is kept
+        as it is.
+        """
         p = (f"Rephrase this viva question so it refers to the candidate's actual code. Keep its meaning; one sentence."
              f"\nQuestion: {question}\nCode:\n{code[:3000]}")
         return self._safe(lambda: self._generate("You are a fair technical examiner.", p), lambda: question)
@@ -700,6 +763,9 @@ _provider: LLMProvider | None = None
 
 
 def get_llm() -> LLMProvider:
+    """Return the app's AI provider, created once: the model chain from the configured keys (Groq, second Groq key,
+    Grok, Gemini), or the built-in curated tutor when no key is set or TALENTPATH_LLM is fake.
+    """
     global _provider
     if _provider is None:
         backends = backends_from_settings() if settings.llm_provider != "fake" else []
@@ -711,5 +777,6 @@ def get_llm() -> LLMProvider:
 
 
 def set_llm(provider: LLMProvider) -> None:
+    """Replace the app's AI provider (used by tests)."""
     global _provider
     _provider = provider

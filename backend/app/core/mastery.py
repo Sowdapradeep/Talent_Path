@@ -17,6 +17,9 @@ from app.db.models import ConceptMastery, Evidence, utcnow
 
 @dataclass
 class MasteryValue:
+    """A learner's mastery of one concept: the score, the weight of evidence, the state (unknown, not understood,
+    partial or mastered) and the evidence ids.
+    """
     concept_id: str
     score: float = 0.0
     weight: float = 0.0

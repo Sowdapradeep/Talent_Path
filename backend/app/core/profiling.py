@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.core import catalog
 from app.core import knowledge_graph as kg
+from app.core import skill_grants
 from app.core.errors import Invalid, NotFound
 from app.core.mastery import mastery_map
 from app.db.models import (CareerRole, Concept, LearningGoal, ProfileFile, SkillCertificate, SkillClaim, Technology,
@@ -203,6 +204,7 @@ def skill_profile(db: Session, user: User) -> dict:
         })
     certs = certificates_for(db, user.id)
     return {
+        "granted": skill_grants.active_for(db, user.id),
         "claimed": [{"technology_id": t, "level": lvl, "note": "Self-reported: decides what to assess only",
                      "certificate": certs.get(t)}
                     for t, lvl in sorted(claims.items())],

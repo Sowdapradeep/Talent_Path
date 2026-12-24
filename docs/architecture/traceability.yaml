@@ -10,8 +10,8 @@ components:
     name: Web client
     section: "4.2"
     status: implemented
-    code: [frontend/src/main.tsx, frontend/src/components/Layout.tsx, frontend/src/components/toast.tsx, frontend/src/components/charts.tsx, frontend/src/components/ui/primitives.tsx, frontend/src/pages/, frontend/src/lib/api.ts, frontend/src/lib/validate.ts, frontend/src/lib/topics.ts, frontend/src/lib/theme.ts, frontend/src/components/SearchPalette.tsx, frontend/src/pages/ActivityPage.tsx, frontend/src/components/BrandLoader.tsx, frontend/src/components/NoAccess.tsx, frontend/src/lib/unsaved.ts, frontend/src/lib/home.ts, frontend/src/lib/avatar.ts, frontend/src/components/Avatar.tsx, frontend/public/loader.css, frontend/public/ink-splash.svg, frontend/index.html, frontend/src/types/, frontend/src/lib/speech.ts, frontend/src/lib/passportRules.ts, frontend/src/components/CountryFields.tsx, frontend/eslint.config.js, frontend/vitest.config.ts]
-    tests: [frontend/src/lib/passportRules.test.ts, frontend/e2e/journeys.spec.ts, frontend/qa/forms.qa.ts, frontend/qa/app.qa.ts, frontend/src/lib/validate.test.ts, frontend/src/lib/dates.test.ts, frontend/src/lib/speech.test.ts, frontend/src/lib/topics.test.ts]
+    code: [frontend/src/main.tsx, frontend/src/components/Layout.tsx, frontend/src/components/toast.tsx, frontend/src/components/charts.tsx, frontend/src/components/ui/primitives.tsx, frontend/src/pages/, frontend/src/lib/api.ts, frontend/src/lib/validate.ts, frontend/src/lib/topics.ts, frontend/src/lib/theme.ts, frontend/src/components/SearchPalette.tsx, frontend/src/pages/ActivityPage.tsx, frontend/src/components/BrandLoader.tsx, frontend/src/components/NoAccess.tsx, frontend/src/lib/unsaved.ts, frontend/src/lib/home.ts, frontend/src/lib/avatar.ts, frontend/src/components/Avatar.tsx, frontend/public/loader.css, frontend/public/ink-splash.svg, frontend/index.html, frontend/src/types/, frontend/src/lib/speech.ts, frontend/src/lib/passportRules.ts, frontend/src/components/CountryFields.tsx, frontend/src/components/VerifiedBadge.tsx, frontend/src/lib/verifiedBadge.ts, frontend/eslint.config.js, frontend/vitest.config.ts]
+    tests: [frontend/src/lib/passportRules.test.ts, frontend/src/components/VerifiedBadge.test.tsx, frontend/e2e/journeys.spec.ts, frontend/qa/forms.qa.ts, frontend/qa/app.qa.ts, frontend/src/lib/validate.test.ts, frontend/src/lib/dates.test.ts, frontend/src/lib/speech.test.ts, frontend/src/lib/topics.test.ts]
   - id: C02
     name: REST API
     section: "4.2"
@@ -41,8 +41,8 @@ components:
     name: Skill profile & concept mastery
     section: "4.2"
     status: implemented
-    code: [backend/app/core/profiling.py, backend/app/core/mastery.py, backend/app/api/routes/auth.py, frontend/src/components/AboutYouCard.tsx, backend/app/core/passport.py, backend/app/api/routes/passport.py, frontend/src/components/CertificatePicker.tsx]
-    tests: [backend/tests/test_mastery_and_weakness.py, backend/tests/test_verification_flow.py, backend/tests/test_studio_workspace.py, backend/tests/test_passport.py, backend/tests/test_skill_certificates.py, frontend/e2e/passport.spec.ts, frontend/e2e/journeys.spec.ts]
+    code: [backend/app/core/profiling.py, backend/app/core/mastery.py, backend/app/api/routes/auth.py, frontend/src/components/AboutYouCard.tsx, backend/app/core/passport.py, backend/app/api/routes/passport.py, frontend/src/components/CertificatePicker.tsx, backend/app/core/skill_grants.py, frontend/src/components/GrantSkill.tsx]
+    tests: [backend/tests/test_mastery_and_weakness.py, backend/tests/test_verification_flow.py, backend/tests/test_studio_workspace.py, backend/tests/test_passport.py, backend/tests/test_skill_certificates.py, backend/tests/test_skill_grants.py, frontend/e2e/passport.spec.ts, frontend/e2e/journeys.spec.ts]
   - id: C07
     name: Assessment engine (adaptive diagnostic, independent assessment)
     section: "4.2"

@@ -30,6 +30,9 @@ def _session(db: Session, user: User, sid: int) -> AssessmentSession:
 
 
 def session_out(db: Session, s: AssessmentSession) -> dict:
+    """Serialise an assessment attempt for the website: its problems, the learner's submissions, warnings, the viva and
+    the result.
+    """
     subs = {pid: db.get(Submission, sid) for pid, sid in s.state["submissions"].items()}
     v = db.scalar(select(VivaSession).where(VivaSession.assessment_id == s.id))
     return {"id": s.id, "technology_id": s.technology_id, "status": s.status, "mode": "assessment",
@@ -43,6 +46,7 @@ def session_out(db: Session, s: AssessmentSession) -> dict:
 
 
 class StartIn(BaseModel):
+    """Request body: the technology to be assessed in."""
     technology_id: str
 
 
@@ -66,16 +70,19 @@ def available(user: User = Depends(current_user), db: Session = Depends(get_db))
 
 @router.get("/assessments/open")
 def open_session(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Return the learner's open proctored assessment, or null."""
     s = access.open_assessment(db, user.id)
     return session_out(db, s) if s else None
 
 
 @router.get("/assessments/{sid}")
 def get_session(sid: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Return one of the learner's assessment attempts."""
     return session_out(db, _session(db, user, sid))
 
 
 class SubmitIn(BaseModel):
+    """Request body: the problem and the learner's code."""
     problem_id: str
     code: str = Field(max_length=20_000)
 
@@ -83,10 +90,12 @@ class SubmitIn(BaseModel):
 @router.post("/assessments/{sid}/submit")
 def submit(sid: int, body: SubmitIn, user: User = Depends(current_user), db: Session = Depends(get_db),
            runner: CodeRunner = Depends(get_runner)):
+    """Submit code for one problem of the assessment; it runs against every test, including hidden ones."""
     return core.submit_independent(db, user, _session(db, user, sid), body.problem_id, body.code, runner)
 
 
 class RunIn(SubmitIn):
+    """Request body for a trial run: the problem, the code and optional custom inputs."""
     # the learner's own test cases; omitted: the problem's examples
     inputs: list[str] | None = Field(default=None, max_length=core.MAX_CUSTOM_INPUTS)
 
@@ -99,6 +108,7 @@ def run(sid: int, body: RunIn, user: User = Depends(current_user), db: Session =
 
 
 class HelpIn(BaseModel):
+    """Request body for asking the assessment's chatbot: the problem, the question and optionally the code."""
     problem_id: str
     message: str = Field(min_length=1, max_length=1000)
     code: str | None = Field(default=None, max_length=20_000)
@@ -107,6 +117,7 @@ class HelpIn(BaseModel):
 @router.post("/assessments/{sid}/help")
 def help_(sid: int, body: HelpIn, user: User = Depends(current_user), db: Session = Depends(get_db),
           llm: LLMProvider = Depends(get_llm)):
+    """Ask the assessment's own chatbot. Using it turns the attempt into practice, which does not count."""
     out = core.help_independent(db, user, _session(db, user, sid), body.problem_id, body.message, body.code, llm)
     db.commit()
     return out
@@ -115,6 +126,9 @@ def help_(sid: int, body: HelpIn, user: User = Depends(current_user), db: Sessio
 @router.post("/assessments/{sid}/finish")
 def finish(sid: int, user: User = Depends(current_user), db: Session = Depends(get_db),
            rt: AgentRuntime = Depends(get_runtime), llm: LLMProvider = Depends(get_llm)):
+    """Finish the assessment. An attempt that counts (passed, no chatbot used) publishes assessment.finished so the viva
+    is prepared.
+    """
     s = _session(db, user, sid)
     result = core.finish_independent(db, user, s, llm)
     db.commit()
@@ -125,6 +139,7 @@ def finish(sid: int, user: User = Depends(current_user), db: Session = Depends(g
 
 
 class IntegrityIn(BaseModel):
+    """Request body: the kind of proctoring event (for example leaving full screen)."""
     kind: str = Field(max_length=40)
 
 
@@ -154,6 +169,9 @@ def _viva(db: Session, user: User, vid: int) -> VivaSession:
 
 
 def viva_out(db: Session, v: VivaSession, llm: LLMProvider | None = None) -> dict:
+    """Serialise a viva for the website: the current question, progress, attempts taken and, when finished, the scores
+    and re-teach.
+    """
     sub = db.get(Submission, v.submission_id)
     q = viva_core.current_question(v)
     taken = len(db.scalars(select(VivaSession.id).where(VivaSession.assessment_id == v.assessment_id)).all())
@@ -176,6 +194,7 @@ def viva_out(db: Session, v: VivaSession, llm: LLMProvider | None = None) -> dic
 @router.get("/viva/{vid}")
 def get_viva(vid: int, user: User = Depends(current_user), db: Session = Depends(get_db),
              llm: LLMProvider = Depends(get_llm)):
+    """Return the viva state; a finished viva's re-teach is generated once and kept."""
     out = viva_out(db, _viva(db, user, vid), llm)
     db.commit()  # the re-teach is generated once and kept
     return out
@@ -195,6 +214,7 @@ def viva_retake(vid: int, user: User = Depends(current_user), db: Session = Depe
 
 
 class VivaAnswerIn(BaseModel):
+    """Request body: the answer text and whether it was spoken or typed."""
     text: str = Field(min_length=1, max_length=4000)
     input_mode: str = Field(default="text", pattern="^(text|voice)$")
 
@@ -202,6 +222,9 @@ class VivaAnswerIn(BaseModel):
 @router.post("/viva/{vid}/answer")
 def viva_answer(vid: int, body: VivaAnswerIn, user: User = Depends(current_user), db: Session = Depends(get_db),
                 rt: AgentRuntime = Depends(get_runtime), llm: LLMProvider = Depends(get_llm)):
+    """Mark one viva answer and return the next question or follow-up. When the viva is done, publish viva.completed and
+    return the verification result.
+    """
     v = _viva(db, user, vid)
     code = db.get(Submission, v.submission_id).code
     out = viva_core.answer(db, user, v, body.text, rephrase=lambda q: llm.rephrase_question(q, code),
@@ -220,6 +243,7 @@ def viva_answer(vid: int, body: VivaAnswerIn, user: User = Depends(current_user)
 @router.post("/viva/{vid}/end")
 def viva_end(vid: int, user: User = Depends(current_user), db: Session = Depends(get_db),
              rt: AgentRuntime = Depends(get_runtime)):
+    """End the viva early; it is marked with the answers given and viva.completed is published."""
     v = _viva(db, user, vid)
     viva_core.end_early(db, user, v)
     db.commit()
@@ -234,11 +258,13 @@ def viva_end(vid: int, user: User = Depends(current_user), db: Session = Depends
 
 @router.post("/viva/transcribe")
 async def transcribe(audio: UploadFile = File(...), user: User = Depends(current_user)):
+    """Turn an uploaded audio answer into text with the server's Whisper service, when configured."""
     # read one byte past the limit, not the whole upload: transcribe() refuses anything longer
     return {"text": speech.transcribe(await audio.read(speech.MAX_AUDIO_BYTES + 1), audio.filename or "answer.webm")}
 
 
 @router.get("/verifications")
 def verifications(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """List the learner's verification results, newest first."""
     rows = db.scalars(select(VerifiedSkill).where(VerifiedSkill.user_id == user.id).order_by(VerifiedSkill.id.desc()))
     return [verification.report(db, r) for r in rows]

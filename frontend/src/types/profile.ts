@@ -4,8 +4,12 @@ import type { CertificateRef } from "@/components/CertificatePicker";
 
 export type ConceptScore = { concept_id: string; name: string; score: number; evidence_count: number };
 
+export type SkillGrant = { id: number; technology_id: string; technology: string; level: number; reason: string; granted_at: string };
+
 /** GET /api/me/skill-profile: claimed (self-reported), assessed (mastery from evidence) and verified skills. */
 export type SkillProfile = {
+  /** Skill levels an administrator granted by hand, with the reason: shown as granted, never as verified. */
+  granted: SkillGrant[];
   claimed: { technology_id: string; level: number; note: string; certificate: CertificateRef | null }[];
   assessed: { technology_id: string; mastered: ConceptScore[]; partial: ConceptScore[]; not_understood: ConceptScore[] }[];
   verified: {

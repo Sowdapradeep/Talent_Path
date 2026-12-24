@@ -7,6 +7,9 @@ from dataclasses import dataclass, field
 
 @dataclass(frozen=True)
 class Settings:
+    """All server settings, read once from TALENTPATH_* and provider environment variables: environment, database,
+    sign-in tokens, AI keys, code runner, event bus, email and links.
+    """
     env: str = field(default_factory=lambda: os.getenv("TALENTPATH_ENV", "development"))
     database_url: str = field(
         default_factory=lambda: os.getenv("TALENTPATH_DATABASE_URL", "sqlite:///./talentpath.db")
@@ -69,14 +72,17 @@ class Settings:
 
     @property
     def smtp_enabled(self) -> bool:
+        """True when SMTP email is fully configured (host, user and password)."""
         return bool(self.smtp_host and self.smtp_user and self.smtp_password)
 
     @property
     def email_enabled(self) -> bool:
+        """True when email can be sent, by SMTP or by Resend."""
         return self.smtp_enabled or bool(self.resend_api_key and self.mail_from)
 
     @property
     def is_production(self) -> bool:
+        """True when running as the production server."""
         return self.env == "production"
 
 

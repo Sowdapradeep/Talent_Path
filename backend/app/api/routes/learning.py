@@ -43,16 +43,21 @@ def catalog_view(user: User | None = Depends(optional_user), db: Session = Depen
 
 @router.get("/catalog/graph")
 def graph_view(db: Session = Depends(get_db)):
+    """Return the knowledge graph (concepts and prerequisite links) as JSON."""
     return kg.to_json(kg.graph(db))
 
 
 @router.get("/recommendations")
 def recommendations(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Return AI recommendations for the learner, from their interests, with the reasons."""
     access.require(user, "learn.recommendations")
     return recommendation.recommend(db, user)
 
 
 class GoalIn(BaseModel):
+    """Request body for choosing a goal: how the learner enters (role, technology or recommendation), what they chose,
+    and whether they already know it.
+    """
     entry_option: str = Field(pattern="^(role|technology|recommendation)$")
     role_id: str | None = None
     technology_ids: list[str] = Field(default_factory=list, max_length=10)
@@ -64,6 +69,9 @@ class GoalIn(BaseModel):
 @router.post("/goals", status_code=201)
 def create_goal(body: GoalIn, user: User = Depends(current_user), db: Session = Depends(get_db),
                 rt: AgentRuntime = Depends(get_runtime)):
+    """Choose a learning goal; publishes goal.selected, which starts the diagnostic (or skips it for a beginner) and the
+    curriculum.
+    """
     access.require(user, "learn.select_role" if body.role_id else "learn.select_technology")
     goal, created = profiling.add_goal(db, user, body.entry_option, body.role_id, body.technology_ids)
     db.commit()
@@ -82,6 +90,7 @@ def list_goals(user: User = Depends(current_user), db: Session = Depends(get_db)
 
 @router.post("/goals/{goal_id}/stop")
 def stop_goal(goal_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Stop a goal; the remaining roadmaps are rebalanced over the learner's time."""
     goal = profiling.stop_goal(db, user, goal_id)
     roadmap.rebalance(db, user)
     db.commit()
@@ -89,6 +98,7 @@ def stop_goal(goal_id: int, user: User = Depends(current_user), db: Session = De
 
 
 def goal_out(db: Session, goal, user: User) -> dict:
+    """Serialise a goal for the website: what was chosen, the diagnostic, the levels required and the roadmap."""
     diag = db.scalar(select(AssessmentSession).where(AssessmentSession.goal_id == goal.id,
                                                      AssessmentSession.kind == "diagnostic")
                      .order_by(AssessmentSession.id.desc()))
@@ -103,6 +113,7 @@ def goal_out(db: Session, goal, user: User) -> dict:
 
 @router.get("/goals/active")
 def active_goal(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Return the learner's current goal."""
     return goal_out(db, profiling.active_goal(db, user.id), user)
 
 
@@ -117,12 +128,14 @@ def _diag(db: Session, user: User, session_id: int) -> AssessmentSession:
 
 @router.get("/diagnostic/{session_id}")
 def diagnostic_state(session_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Return the diagnostic's state and its current question."""
     s = _diag(db, user, session_id)
     return {"id": s.id, "goal_id": s.goal_id, "status": s.status, "item": assessment.current_item(db, s) if s.status == "open" else None,
             "progress": assessment.progress(s), "result": s.result or None}
 
 
 class AnswerIn(BaseModel):
+    """Request body for a diagnostic answer: the question, the chosen option or code, or 'not learned yet'."""
     item_id: str
     choice: int | None = None  # option items
     code: str | None = Field(default=None, max_length=20_000)  # coding items
@@ -133,6 +146,9 @@ class AnswerIn(BaseModel):
 def diagnostic_answer(session_id: int, body: AnswerIn, user: User = Depends(current_user),
                       db: Session = Depends(get_db), rt: AgentRuntime = Depends(get_runtime),
                       runner: CodeRunner = Depends(get_runner)):
+    """Answer one diagnostic question; the next question is harder after a right answer and easier after a wrong one.
+    When the diagnostic ends, publish diagnostic.completed.
+    """
     s = _diag(db, user, session_id)
     out = assessment.answer_diagnostic(db, user, s, body.item_id, body.choice, body.code, runner, skip=body.skip)
     db.commit()
@@ -145,6 +161,7 @@ def diagnostic_answer(session_id: int, body: AnswerIn, user: User = Depends(curr
 
 @router.get("/goals/{goal_id}/gaps")
 def gaps(goal_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Return the gap analysis of one of the learner's goals."""
     goal = next((g for g in profiling.active_goals(db, user.id) if g.id == goal_id), None)
     if goal is None:
         raise NotFound("Goal not found or not active")
@@ -180,6 +197,7 @@ def get_roadmaps(user: User = Depends(current_user), db: Session = Depends(get_d
 
 @router.post("/roadmap/regenerate")
 def regenerate(goal_id: int | None = None, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Build the roadmap again for the current goal (or the given goal)."""
     goal = profiling.active_goal(db, user.id)
     if goal_id is not None:
         goal = next((g for g in profiling.active_goals(db, user.id) if g.id == goal_id), None)
@@ -201,6 +219,7 @@ def complete(item_id: int, user: User = Depends(current_user), db: Session = Dep
 
 @router.get("/analytics/me")
 def my_analytics(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Return the learner's own progress and mastery figures."""
     return analytics.personal(db, user)
 
 

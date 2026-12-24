@@ -25,6 +25,10 @@ def _user_id(app, token: str) -> int | None:
 
 @router.websocket("/ws")
 async def notifications(ws: WebSocket):
+    """WebSocket for live notifications. The sign-in token must arrive as the first message within 5 seconds (never in
+    the address). The first poll replays the last two minutes, then new notifications are pushed as they arrive, and
+    the sign-in is checked again regularly.
+    """
     app = ws.app
     if ws.url.query:
         await ws.close(code=4401)

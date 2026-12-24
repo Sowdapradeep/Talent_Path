@@ -13,6 +13,9 @@ from app.db.session import SessionLocal, engine
 
 
 def main(argv: list[str]) -> int:
+    """Command line for the server operator: 'invite-admin EMAIL' prints a one-time invite link for the first
+    administrator; 'wipe --yes' recreates all tables empty. Returns the exit code.
+    """
     if len(argv) == 2 and argv[0] == "invite-admin":
         with SessionLocal() as db:
             raw = accounts.bootstrap_admin(db, argv[1])

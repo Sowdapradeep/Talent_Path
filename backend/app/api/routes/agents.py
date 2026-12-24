@@ -17,6 +17,7 @@ router = APIRouter(tags=["agents (A2A / MCP)"])
 
 @router.get("/a2a/agents")
 def agent_cards(request: Request, rt: AgentRuntime = Depends(get_runtime)):
+    """List the A2A Agent Cards of all eight agents."""
     return rt.cards(str(request.base_url).rstrip("/"))
 
 
@@ -40,6 +41,9 @@ def _require_own_records(db: Session, user: User, payload: dict) -> None:
 @router.post("/a2a/{agent_name}")
 def a2a_message(agent_name: str, body: dict, user: User = Depends(current_user),
                 rt: AgentRuntime = Depends(get_runtime), db: Session = Depends(get_db)):
+    """Send an A2A message/send request to one agent. The event is always about the signed-in user, may name only their
+    own records, and project matching needs a manager.
+    """
     # Clients may only address events about themselves; managers may also trigger project matching.
     req_id = body.get("id")
     params = body.get("params")
@@ -65,10 +69,12 @@ def a2a_message(agent_name: str, body: dict, user: User = Depends(current_user),
 
 @router.get("/mcp/tools")
 def mcp_tools(agent: str | None = None, rt: AgentRuntime = Depends(get_runtime)):
+    """List the MCP tools (all, or one agent's) and every agent's grants."""
     return {"tools": rt.registry.list_for(agent), "grants": rt.registry.grants()}
 
 
 @router.get("/api/agents/metrics")
 def metrics(user: User = Depends(current_user), rt: AgentRuntime = Depends(get_runtime)):
+    """Agent counts for managers: events per topic, verification outcomes and dead letters."""
     access.require(user, "workforce.analytics")
     return rt.agents["analytics"].snapshot() | {"dead_letters": len(getattr(rt.bus, "dead_letters", []))}

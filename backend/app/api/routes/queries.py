@@ -16,16 +16,19 @@ router = APIRouter(prefix="/api/queries", tags=["help desk"])
 
 
 class QueryIn(BaseModel):
+    """Request body for a help-desk query: subject, text and category."""
     subject: line(200, 3)
     body: text(5000, 3)
     category: str = "other"
 
 
 class MessageIn(BaseModel):
+    """Request body: a reply to a query."""
     body: text(5000)
 
 
 class StatusIn(BaseModel):
+    """Request body: the new status of a query."""
     status: str
 
 
@@ -38,6 +41,7 @@ def _mail_all(to: list[str], message: tuple[str, str]) -> None:
 @router.post("", status_code=201)
 def create(body: QueryIn, background: BackgroundTasks, user: User = Depends(current_user), db: Session = Depends(get_db),
            rt: AgentRuntime = Depends(get_runtime)):
+    """Raise a help-desk query; administrators are notified and emailed."""
     q = queries.create(db, user, body.subject, body.body, body.category)
     db.commit()
     queries.notify(rt, db, q, user, new=True)
@@ -48,16 +52,19 @@ def create(body: QueryIn, background: BackgroundTasks, user: User = Depends(curr
 
 @router.get("")
 def list_queries(status: str | None = None, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """List the queries the user may see (their own, or all for administrators)."""
     return [queries.summary(db, q) for q in queries.list_for(db, user, status)]
 
 
 @router.get("/{query_id}")
 def get_query(query_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Return a query with its messages."""
     return queries.detail(db, queries.get(db, user, query_id))
 
 
 @router.get("/{query_id}/attachments/{attachment_id}")
 def get_attachment(query_id: int, attachment_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Download an attachment of a query, such as a tester's screenshot."""
     a = queries.attachment(db, user, query_id, attachment_id)
     return Response(a.data, media_type=a.content_type, headers={"Cache-Control": "private, max-age=3600"})
 
@@ -65,6 +72,7 @@ def get_attachment(query_id: int, attachment_id: int, user: User = Depends(curre
 @router.post("/{query_id}/messages")
 def add_message(query_id: int, body: MessageIn, background: BackgroundTasks, user: User = Depends(current_user),
                 db: Session = Depends(get_db), rt: AgentRuntime = Depends(get_runtime)):
+    """Reply to a query; the other side is notified and emailed."""
     q = queries.reply(db, user, query_id, body.body)
     db.commit()
     queries.notify(rt, db, q, user, new=False)
@@ -80,4 +88,5 @@ def add_message(query_id: int, body: MessageIn, background: BackgroundTasks, use
 
 @router.put("/{query_id}/status")
 def set_status(query_id: int, body: StatusIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Set a query's status (open, answered or resolved)."""
     return queries.detail(db, queries.set_status(db, user, query_id, body.status))

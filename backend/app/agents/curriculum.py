@@ -17,6 +17,9 @@ LESSONS_AHEAD = 3  # lessons written for the next topics on a roadmap
 
 
 class CurriculumAgent(Agent):
+    """A8 Curriculum Agent: builds each technology's four-stage curriculum and writes and reviews the next lessons ahead
+    of the learner.
+    """
     name = "curriculum"
     title = "Curriculum Agent"
     description = ("Builds each technology's curriculum from the basics to a master class in four stages, and writes "
@@ -32,6 +35,10 @@ class CurriculumAgent(Agent):
         self.start = start  # runtime callback: start(job) runs the job in the background
 
     def handle(self, ctx: AgentContext) -> None:
+        """On goal.selected, start building the curriculum of any goal technology that still needs one. On
+        roadmap.created (or a roadmap re-planned for the curriculum), start writing the lessons of the next
+        unfinished topics that have none yet.
+        """
         ev = ctx.event
         if ev.topic == "goal.selected":
             goal = ctx.db.get(LearningGoal, ev.payload["goal_id"])

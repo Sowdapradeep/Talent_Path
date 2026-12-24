@@ -205,6 +205,7 @@ def verified(runner: CodeRunner, problem: dict) -> bool:
 
 @dataclass
 class Choice:
+    """The projects chosen for a stack assessment attempt, and notes about the choice."""
     problems: list[dict]
     notes: list[str]
 

@@ -58,6 +58,9 @@ def _authorized(request: Request) -> bool:
 
 @router.post("/mcp")
 async def mcp(request: Request, agent: str):
+    """The MCP endpoint (JSON-RPC 2.0) for outside MCP clients, protected by TALENTPATH_MCP_TOKEN: list tools and call
+    them as the named agent, within that agent's grants.
+    """
     if not settings.mcp_token:
         return _error(None, INVALID_REQUEST, "MCP endpoint disabled: TALENTPATH_MCP_TOKEN is not configured", 503)
     if not _authorized(request):

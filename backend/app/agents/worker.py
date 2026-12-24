@@ -36,6 +36,9 @@ def forward_statements_forever(interval_s: float = 30.0) -> None:  # pragma: no 
 
 
 def main() -> None:  # pragma: no cover - exercised in the Compose deployment
+    """Run the agents as a separate worker process on the Redis Streams bus (Stage 3). Refuses to start unless
+    TALENTPATH_EVENT_BUS is redis.
+    """
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     if settings.event_bus != "redis":
         raise SystemExit("The agent worker needs TALENTPATH_EVENT_BUS=redis; with the in-memory bus agents run in the API.")

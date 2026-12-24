@@ -97,6 +97,13 @@ Website code conventions and quality measurements: [frontend/FRONTEND_CODE_QUALI
 
 Details, including the earlier Netlify/Render option and the full Docker Compose stack: [docs/deploy.md](docs/deploy.md).
 
+## Code documentation
+
+- Every backend module starts with a docstring saying what it does and, where it applies, which component (C01–C27) or agent (A1–A8) it implements.
+- Every public function, method and class in `backend/app` has a docstring: business rules in `app/core`, the eight agents in `app/agents`, the AI chain in `app/ai`, the API routes in `app/api`, and the database tables in `app/db`.
+- API route docstrings also appear in the interactive API docs at `/docs` when the backend runs in development.
+- The architecture document (`docs/architecture/`) explains the design; `traceability.yaml` links each component to its code and tests.
+
 ## Keeping the document and the code in step
 
 - Every component (C01–C27) and agent (A1–A8) in the document has an entry in `traceability.yaml` with its code and tests.

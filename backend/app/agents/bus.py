@@ -23,6 +23,9 @@ MAX_DELIVERIES = 3
 
 @dataclass
 class Event:
+    """One event on the bus: a topic, a payload, the agent or API that sent it, the learner it concerns, a unique id and
+    a timestamp.
+    """
     topic: str
     payload: dict
     source: str
@@ -31,10 +34,12 @@ class Event:
     ts: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
 
     def to_json(self) -> str:
+        """Serialise the event to JSON (used by the Redis Streams bus)."""
         return json.dumps(asdict(self))
 
     @staticmethod
     def from_json(s: str) -> "Event":
+        """Rebuild an event from its JSON form."""
         return Event(**json.loads(s))
 
 
@@ -42,6 +47,9 @@ Handler = Callable[[Event], None]
 
 
 class InMemoryBus:
+    """Stage 2 event bus inside the API process. Events are delivered in publish order to every subscriber of the topic
+    (or of '*'); a failing handler is retried up to MAX_DELIVERIES times, then the event is kept as a dead letter.
+    """
     def __init__(self) -> None:
         self._subs: list[tuple[str, str, Handler]] = []
         self._queue: deque[Event] = deque()
@@ -50,9 +58,11 @@ class InMemoryBus:
         self.history: list[Event] = []
 
     def subscribe(self, topic: str, handler: Handler, consumer: str) -> None:
+        """Register a handler for a topic ('*' for every topic) under a consumer name."""
         self._subs.append((topic, consumer, handler))
 
     def publish(self, event: Event) -> None:
+        """Queue the event and deliver it, and any events the handlers publish in turn, one after another in order."""
         self._queue.append(event)
         if self._draining:
             return
@@ -96,6 +106,8 @@ class RedisStreamsBus:
         self._subs: list[tuple[str, str, Handler]] = []
 
     def subscribe(self, topic: str, handler: Handler, consumer: str) -> None:
+        """Register a handler for a topic and create the consumer's group on the Redis stream if it does not exist yet.
+        """
         self._subs.append((topic, consumer, handler))
         try:
             self.r.xgroup_create(self.STREAM, consumer, id="$", mkstream=True)
@@ -104,6 +116,7 @@ class RedisStreamsBus:
                 raise
 
     def publish(self, event: Event) -> None:
+        """Append the event to the Redis stream (trimmed to about 100,000 entries)."""
         self.r.xadd(self.STREAM, {"data": event.to_json()}, maxlen=100_000, approximate=True)
 
     def _handle(self, consumer: str, name: str, msg_id: str, fields: dict) -> None:
@@ -142,6 +155,9 @@ class RedisStreamsBus:
         return handled
 
     def run_consumer(self, consumer: str, block_ms: int = 5000) -> None:  # pragma: no cover - endless loop
+        """Keep reading and handling events for one consumer group; after a Redis restart or network error, wait briefly
+        and continue.
+        """
         while True:
             try:
                 self.poll_once(consumer, block_ms)
@@ -150,4 +166,5 @@ class RedisStreamsBus:
                 time.sleep(2)
 
     def dead_letters(self) -> list[dict]:
+        """Return the events that failed MAX_DELIVERIES times, from the dead-letter stream."""
         return [f for _, f in self.r.xrange(self.DEAD)]

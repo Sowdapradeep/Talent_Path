@@ -10,14 +10,17 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
 def utcnow() -> datetime:
+    """Return the current UTC time without time-zone information, as stored in the database."""
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 class Base(DeclarativeBase):
+    """Base class of all database tables."""
     pass
 
 
 class UserRole(str, enum.Enum):
+    """The roles a person can have: student, mentor, associate, manager, administrator and tester."""
     student = "student"
     mentor = "mentor"
     associate = "associate"
@@ -29,6 +32,7 @@ class UserRole(str, enum.Enum):
 # ---------- organisation & identity ----------
 
 class College(Base):
+    """A partner college. Students and mentors belong to one; managers are granted access to some."""
     __tablename__ = "colleges"
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(200), unique=True)
@@ -37,6 +41,7 @@ class College(Base):
 
 
 class User(Base):
+    """A person's account: email, name, bcrypt password hash, role, college and profile details."""
     __tablename__ = "users"
     id: Mapped[int] = mapped_column(primary_key=True)
     email: Mapped[str] = mapped_column(String(200), unique=True, index=True)
@@ -67,6 +72,7 @@ class User(Base):
 
 
 class ManagerCollegeGrant(Base):
+    """A manager's access to one college's analytics and people."""
     __tablename__ = "manager_college_grants"
     manager_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
     college_id: Mapped[int] = mapped_column(ForeignKey("colleges.id"), primary_key=True)
@@ -212,6 +218,7 @@ class Message(Base):
 
 
 class MessageRecipient(Base):
+    """One recipient of an announcement, with when they read it."""
     __tablename__ = "message_recipients"
     __table_args__ = (UniqueConstraint("message_id", "user_id"),)
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -234,6 +241,7 @@ class ChatMessage(Base):
 # ---------- skill catalog (data, not code) ----------
 
 class CareerRole(Base):
+    """A career role learners can choose, such as DevOps Engineer."""
     __tablename__ = "career_roles"
     id: Mapped[str] = mapped_column(String(60), primary_key=True)
     name: Mapped[str] = mapped_column(String(120))
@@ -241,6 +249,7 @@ class CareerRole(Base):
 
 
 class Technology(Base):
+    """A technology learners can study, such as Python, with its category and the language its code runs in."""
     __tablename__ = "technologies"
     id: Mapped[str] = mapped_column(String(60), primary_key=True)
     name: Mapped[str] = mapped_column(String(120))
@@ -249,6 +258,7 @@ class Technology(Base):
 
 
 class Concept(Base):
+    """One topic of a technology, with its difficulty and teaching notes."""
     __tablename__ = "concepts"
     id: Mapped[str] = mapped_column(String(80), primary_key=True)
     technology_id: Mapped[str] = mapped_column(ForeignKey("technologies.id"), index=True)
@@ -259,6 +269,7 @@ class Concept(Base):
 
 
 class RoleTechnology(Base):
+    """A technology a career role needs, and the level it needs."""
     __tablename__ = "role_technologies"
     role_id: Mapped[str] = mapped_column(ForeignKey("career_roles.id"), primary_key=True)
     technology_id: Mapped[str] = mapped_column(ForeignKey("technologies.id"), primary_key=True)
@@ -266,12 +277,14 @@ class RoleTechnology(Base):
 
 
 class ConceptPrereq(Base):
+    """A prerequisite link in the knowledge graph: one concept must be known before another."""
     __tablename__ = "concept_prereqs"
     concept_id: Mapped[str] = mapped_column(ForeignKey("concepts.id"), primary_key=True)
     prereq_id: Mapped[str] = mapped_column(ForeignKey("concepts.id"), primary_key=True)
 
 
 class TechRelation(Base):
+    """A link between two technologies, with the reason (used for recommendations)."""
     __tablename__ = "tech_relations"
     from_tech: Mapped[str] = mapped_column(ForeignKey("technologies.id"), primary_key=True)
     to_tech: Mapped[str] = mapped_column(ForeignKey("technologies.id"), primary_key=True)
@@ -281,6 +294,9 @@ class TechRelation(Base):
 # ---------- learning ----------
 
 class LearningGoal(Base):
+    """What a learner chose to learn: how they entered (role, technology or recommendation), the role and technologies,
+    and its status.
+    """
     __tablename__ = "learning_goals"
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
@@ -292,6 +308,9 @@ class LearningGoal(Base):
 
 
 class SkillClaim(Base):
+    """A level a person claims in a technology, by self-rating, a certificate or experience. Claims are shown but never
+    count as verified.
+    """
     __tablename__ = "skill_claims"
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
@@ -325,6 +344,9 @@ class Evidence(Base):
 
 
 class ConceptMastery(Base):
+    """How well a learner knows a concept, from evidence: the score, the weight of evidence behind it, its state and the
+    evidence ids.
+    """
     __tablename__ = "concept_mastery"
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
     concept_id: Mapped[str] = mapped_column(ForeignKey("concepts.id"), primary_key=True)
@@ -336,6 +358,7 @@ class ConceptMastery(Base):
 
 
 class Roadmap(Base):
+    """A learner's personal plan for a goal, with its version and status."""
     __tablename__ = "roadmaps"
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
@@ -350,6 +373,9 @@ class Roadmap(Base):
 
 
 class RoadmapItem(Base):
+    """One step of a roadmap: its position, phase, kind (learn, remediation, assessment or viva), estimated hours,
+    planned day, status and reason.
+    """
     __tablename__ = "roadmap_items"
     id: Mapped[int] = mapped_column(primary_key=True)
     roadmap_id: Mapped[int] = mapped_column(ForeignKey("roadmaps.id"), index=True)
@@ -366,6 +392,7 @@ class RoadmapItem(Base):
 
 
 class TutorMessage(Base):
+    """One message in the tutor chat, from the learner or the tutor, for a concept."""
     __tablename__ = "tutor_messages"
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
@@ -377,6 +404,7 @@ class TutorMessage(Base):
 
 
 class Intervention(Base):
+    """A re-teach the agents started for a weak concept: the strategy, the reasons and the evidence."""
     __tablename__ = "interventions"
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
@@ -393,6 +421,7 @@ class Intervention(Base):
 # ---------- assessment & verification ----------
 
 class AssessmentSession(Base):
+    """A diagnostic or an independent (proctored) assessment attempt, with its state and result."""
     __tablename__ = "assessment_sessions"
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
@@ -407,6 +436,7 @@ class AssessmentSession(Base):
 
 
 class Submission(Base):
+    """Code a learner submitted for a problem, with the run result."""
     __tablename__ = "submissions"
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
@@ -422,6 +452,7 @@ class Submission(Base):
 
 
 class VivaSession(Base):
+    """A voice viva for an assessment: the plan of questions, the turns, the scores and the result."""
     __tablename__ = "viva_sessions"
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
@@ -450,7 +481,23 @@ class VerifiedSkill(Base):
     verified_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
+class SkillGrant(Base):
+    """A skill level an administrator granted by hand, with the reason (for example a certification checked outside
+    TalentPath). Always shown as granted, never as verified, and never counted by candidate ranking."""
+    __tablename__ = "skill_grants"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    technology_id: Mapped[str] = mapped_column(ForeignKey("technologies.id"))
+    level: Mapped[int] = mapped_column(Integer)
+    reason: Mapped[str] = mapped_column(String(300))
+    granted_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    granted_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    revoked_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
 class Escalation(Base):
+    """A student flagged to their college's mentors as still stuck on a concept, with the mentor's feedback."""
     __tablename__ = "escalations"
     id: Mapped[int] = mapped_column(primary_key=True)
     student_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
@@ -466,6 +513,7 @@ class Escalation(Base):
 # ---------- projects (manager talent selection) ----------
 
 class Project(Base):
+    """A manager's project: role, start date, duration, location, headcount and the people selected."""
     __tablename__ = "projects"
     id: Mapped[int] = mapped_column(primary_key=True)
     manager_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
@@ -480,6 +528,7 @@ class Project(Base):
 
 
 class ProjectRequirement(Base):
+    """A technology a project needs, and the level required."""
     __tablename__ = "project_requirements"
     project_id: Mapped[int] = mapped_column(ForeignKey("projects.id"), primary_key=True)
     technology_id: Mapped[str] = mapped_column(ForeignKey("technologies.id"), primary_key=True)
@@ -489,6 +538,9 @@ class ProjectRequirement(Base):
 # ---------- agent audit ----------
 
 class EventLog(Base):
+    """Every event on the bus, stored: topic, source, learner, payload and which agent handled it. Feeds notifications
+    and Agent activity.
+    """
     __tablename__ = "event_log"
     id: Mapped[int] = mapped_column(primary_key=True)
     event_id: Mapped[str] = mapped_column(String(40), index=True)
@@ -539,6 +591,7 @@ class BankQuestion(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 class Passport(Base):
+    """A person's profile record: the profile sections, verified contact details, and two-factor sign-in settings."""
     __tablename__ = "passports"
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
     sections: Mapped[dict] = mapped_column(JSON, default=dict)
@@ -553,6 +606,7 @@ class Passport(Base):
 
 
 class ProfileFile(Base):
+    """A document a person uploaded to their profile, such as a certificate."""
     __tablename__ = "profile_files"
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
@@ -563,6 +617,7 @@ class ProfileFile(Base):
 
 
 class ProfileEvent(Base):
+    """An entry in a person's account log: who did what and when, including sign-in sessions."""
     __tablename__ = "profile_events"
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)

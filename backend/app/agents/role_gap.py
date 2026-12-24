@@ -5,6 +5,9 @@ from app.agents.base import Agent, AgentContext
 
 
 class RoleGapAgent(Agent):
+    """A2 Role and Gap Analysis Agent: compares a learner's measured skills with their goal, makes recommendations, and
+    ranks candidates for projects.
+    """
     name = "role-gap"
     title = "Role and Gap Analysis Agent"
     description = ("Analyses selected roles and technology stacks, identifies technology- and concept-level gaps, "
@@ -19,6 +22,9 @@ class RoleGapAgent(Agent):
                          tags=["manager"])]
 
     def handle(self, ctx: AgentContext) -> None:
+        """React to profile.assessed (analyse the gaps, emit gap.analyzed), recommendation.requested (emit
+        recommendations.ready) and project.created (rank candidates on verified skills, emit candidates.ranked).
+        """
         ev = ctx.event
         if ev.topic == "profile.assessed":
             gaps = ctx.tool("analyze_gaps", user_id=ev.user_id, goal_id=ev.payload["goal_id"])

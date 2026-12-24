@@ -40,10 +40,13 @@ def _tokens(text: str) -> list[str]:
 # ---------- embedders ----------
 
 class Embedder(Protocol):
+    """What a text embedder must do: turn texts into vectors, with the minimum similarity that counts as a match."""
     name: str
     min_similarity: float  # below this cosine similarity a chunk is noise, not context
 
-    def embed(self, texts: list[str]) -> list[list[float]]: ...
+    def embed(self, texts: list[str]) -> list[list[float]]:
+        """Return one vector per text."""
+        ...
 
 
 class HashingEmbedder:
@@ -67,6 +70,7 @@ class HashingEmbedder:
         return [x / norm for x in v]
 
     def embed(self, texts: list[str]) -> list[list[float]]:
+        """Return a feature-hashing vector per text (words and character trigrams)."""
         return [self._vector(t) for t in texts]
 
 
@@ -82,6 +86,7 @@ class HttpEmbedder:
         self.name = f"tei:{self.base_url}"
 
     def embed(self, texts: list[str]) -> list[list[float]]:
+        """Return vectors from the Text Embeddings Inference service, sending the texts in batches."""
         out: list[list[float]] = []
         for i in range(0, len(texts), self.batch):
             part = texts[i:i + self.batch]

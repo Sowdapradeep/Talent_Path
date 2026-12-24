@@ -17,20 +17,24 @@ from app.db.models import (AssessmentSession, Escalation, Intervention, Learning
 
 
 class UserArg(BaseModel):
+    """MCP tool arguments: a user id."""
     user_id: int
 
 
 class UserConcept(BaseModel):
+    """MCP tool arguments: a user id and a concept id."""
     user_id: int
     concept_id: str
 
 
 class UserGoal(BaseModel):
+    """MCP tool arguments: a user id and a learning goal id."""
     user_id: int
     goal_id: int
 
 
 class RoadmapStep(BaseModel):
+    """MCP tool arguments for inserting a roadmap step: the user, the concept, the reason and the teaching strategy."""
     user_id: int
     concept_id: str
     reason: str
@@ -38,6 +42,7 @@ class RoadmapStep(BaseModel):
 
 
 class Retraining(BaseModel):
+    """MCP tool arguments for adding retraining: the user, the technology, the concepts to retrain and the reason."""
     user_id: int
     technology_id: str
     concept_ids: list[str]
@@ -45,6 +50,9 @@ class Retraining(BaseModel):
 
 
 class InterventionArgs(BaseModel):
+    """MCP tool arguments for an intervention: the user, the concept, the strategy, the weakness reasons, the evidence
+    ids and the error type.
+    """
     user_id: int
     concept_id: str
     strategy: str
@@ -54,6 +62,7 @@ class InterventionArgs(BaseModel):
 
 
 class EscalationArgs(BaseModel):
+    """MCP tool arguments for escalating to a mentor: the student, the concept, the reason and the evidence ids."""
     user_id: int
     concept_id: str
     reason: str
@@ -61,38 +70,45 @@ class EscalationArgs(BaseModel):
 
 
 class VerifyArgs(BaseModel):
+    """MCP tool arguments for verifying a competency: the user, the assessment and the viva."""
     user_id: int
     assessment_id: int
     viva_id: int
 
 
 class AssessmentArg(BaseModel):
+    """MCP tool arguments: a user id and an assessment id."""
     user_id: int
     assessment_id: int
 
 
 class ProjectArg(BaseModel):
+    """MCP tool arguments: a manager id and a project id."""
     manager_id: int
     project_id: int
 
 
 class SearchArgs(BaseModel):
+    """MCP tool arguments for searching teaching content: the query and, optionally, the concept."""
     query: str
     concept_id: str | None = None
 
 
 class TechArg(BaseModel):
+    """MCP tool arguments: a user id and a technology id."""
     user_id: int
     technology_id: str
 
 
 class KindDone(BaseModel):
+    """MCP tool arguments for marking roadmap items done: the user, the technology and the kind of item."""
     user_id: int
     technology_id: str
     kind: str
 
 
 def build_registry(llm: LLMProvider) -> ToolRegistry:
+    """Create the MCP tool registry with all 21 tools the agents may use, each backed by a core business rule."""
     reg = ToolRegistry()
 
     @reg.register("get_skill_profile", "Claimed, assessed and verified skills of a user", UserArg)

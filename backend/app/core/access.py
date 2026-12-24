@@ -27,7 +27,7 @@ CAPABILITIES: dict[str, set[str]] = {
                            "workforce.analytics", "project.create", "project.compare", "project.select", "people.invite",
                            "people.message"},
     # Virtusa administrators give access: colleges, managers, mentors, associates. They do not learn here.
-    "admin": {"admin.manage", "catalog.review", "people.message"},
+    "admin": {"admin.manage", "catalog.review", "people.message", "skill.grant"},
     # Testers switch into test accounts ("View as") and report issues; their own account does nothing else.
     "tester": {"test.report"},
 }

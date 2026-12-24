@@ -35,6 +35,9 @@ NOTIFY_TOPICS = {"chat.message", "message.received", "query.new", "query.reply",
 
 
 class AgentRuntime:
+    """Starts the eight agents: grants their MCP tools, subscribes them to the bus, logs every event, and serves
+    notifications from the event log.
+    """
     def __init__(self, session_factory: sessionmaker, bus=None, llm: LLMProvider | None = None,
                  background: bool = True) -> None:
         self.session_factory = session_factory
@@ -48,6 +51,7 @@ class AgentRuntime:
             self.register(agent)
 
     def register(self, agent: Agent) -> None:
+        """Add an agent: grant its tools and subscribe it to each of its topics."""
         self.agents[agent.name] = agent
         self.registry.grant(agent.name, agent.tools)
         for topic in agent.subscribes:
@@ -55,6 +59,7 @@ class AgentRuntime:
 
     # ---- publishing ----
     def publish(self, topic: str, payload: dict, user_id: int | None = None, source: str = "api") -> Event:
+        """Publish an event from the API (or another source), recording it in the event log first; returns the event."""
         ev = Event(topic=topic, payload=payload, source=source, user_id=user_id)
         self._log(ev, handled_by=None)
         self.bus.publish(ev)
@@ -104,6 +109,9 @@ class AgentRuntime:
 
     # ---- curriculum work (A8): slow AI calls, run outside the event that asked for them ----
     def start_curriculum(self, job: dict) -> None:
+        """Run a Curriculum Agent job (build a curriculum or write lessons), in a background thread on the server. Does
+        nothing without an AI model, so nothing is invented.
+        """
         if getattr(self.llm, "name", "fake") == "fake":
             return  # no AI model: the listed topics are used as they are, nothing is invented
         if self.background:
@@ -152,6 +160,9 @@ class AgentRuntime:
     # (Redis Streams deployment) reach the API's WebSocket exactly like in-process ones.
     def notifications(self, user_id: int, after: int = 0, recent_seconds: int | None = None,
                       limit: int = 50, latest: bool = False) -> list[dict]:
+        """Return a learner's notifications from the event log (only notifying topics), after a given sequence number or
+        within recent seconds, oldest first or the latest ones, each marked read or unread.
+        """
         limit = max(1, min(limit, 100))
         with self.session_factory() as db:
             state = db.get(NotificationState, user_id)
@@ -168,6 +179,9 @@ class AgentRuntime:
                      "ts": e.created_at.isoformat(), "read": e.id <= last_read_seq} for e in rows]
 
     def mark_notifications_read(self, user_id: int, seq: int | None = None) -> int:
+        """Mark the learner's notifications read up to a sequence number (all of them when none is given); returns the
+        new last-read number.
+        """
         with self.session_factory() as db:
             target = seq
             if target is None:
@@ -190,4 +204,5 @@ class AgentRuntime:
             return row.last_read_seq if row is not None else max(0, target)
 
     def cards(self, base_url: str) -> list[dict]:
+        """Return the A2A Agent Cards of all agents, with addresses under the given base URL."""
         return [a.card(base_url).model_dump() for a in self.agents.values()]

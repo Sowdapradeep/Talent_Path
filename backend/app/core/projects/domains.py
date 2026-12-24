@@ -6,6 +6,9 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class Domain:
+    """One subject a project can be about (books, products, events and so on), with its names, fields, sample data and
+    search word, so retakes differ.
+    """
     key: str
     Entity: str          # Book
     entity: str          # book
@@ -18,9 +21,11 @@ class Domain:
 
     @property
     def Entities(self) -> str:
+        """The plural name with a capital letter, such as 'Books'."""
         return self.entities[:1].upper() + self.entities[1:]
 
     def item(self, i: int, **extra) -> dict:
+        """Return sample item number i as a dictionary of the two fields, plus any extra fields given."""
         f1, f2 = self.samples[i]
         return {self.f1: f1, self.f2: f2, **extra}
 
@@ -33,10 +38,12 @@ class Domain:
         return "   " if self.kind == "text" else -5
 
     def f2_rule(self) -> str:
+        """Describe the rule for the second field in words, for the problem statement."""
         return ("a non-empty string of at most 100 characters" if self.kind == "text"
                 else "a number (not text) that is 0 or more")
 
     def f2_example(self):
+        """Return an example value of the second field."""
         return self.samples[0][1]
 
 

@@ -21,10 +21,14 @@ _MORE = re.compile(r"^\s*(more|tell me more|explain more|more detail|in detail|e
 
 
 def wants_more(message: str) -> bool:
+    """Return True if the learner asks for more detail ('more', 'tell me more', 'in detail' and similar), so the tutor
+    may answer at greater length.
+    """
     return bool(_MORE.search(message)) or "in detail" in message.lower() or "more detail" in message.lower()
 
 
 def trim_code(code: str, max_lines: int = MAX_CODE_LINES) -> str:
+    """Shorten code to at most max_lines lines, ending with a 'shortened' comment in the code's own comment style."""
     lines = code.strip("\n").splitlines()
     if len(lines) <= max_lines:
         return "\n".join(lines)
